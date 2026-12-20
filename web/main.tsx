@@ -1,0 +1,366 @@
+import { render } from "preact";
+import { useState, useRef, useEffect } from "preact/hooks";
+import init, { Client } from "./pkg/spacelibre_web";
+import { languages, tr, setLanguage, type Preference } from "../ui/i18n";
+import { mark, theme, names } from "../ui/theme";
+import { Console, type Pane } from "../ui/terminal";
+import { initial, id } from "../ui/model";
+import { Btn, I } from "../ui/controls";
+import {
+  Sun,
+  Moon,
+  LogOut,
+  Server,
+  ArrowRight,
+  PanelLeft,
+  Terminal,
+  Search,
+  Plus,
+  X,
+  LockKeyhole,
+} from "lucide";
+import { words } from "./words";
+import "../ui/style.css";
+import "./style.css";
+declare const __VERSION__: string;
+interface Target {
+  id: string;
+  name: string;
+  user: string;
+  port: number;
+  address: string;
+}
+interface Access {
+  account: string;
+  targets: Target[];
+}
+type Tab = Pane & { target: string };
+const endpoint = new URL("/session", location.href);
+endpoint.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+
+function exportLog(text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  const a = document.createElement("a");
+  a.download = "session.ansi";
+  a.href = url;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function bridge(socket: WebSocket, core: Client) {
+  window.ipc = {
+    postMessage(raw) {
+      const { rid, op, payload } = JSON.parse(raw);
+      if (op === "log") {
+        exportLog(payload.text);
+        window.receive({ rid, result: true });
+        return;
+      }
+      if (socket.readyState !== WebSocket.OPEN)
+        throw Error(words().disconnected);
+      const command = core.request(op, JSON.stringify(payload));
+      if (command) socket.send(command);
+      window.receive({ rid, result: null });
+    },
+  };
+  socket.onmessage = (e) => {
+    const routed = core.event(e.data);
+    if (routed) window.receive(JSON.parse(routed));
+  };
+}
+function App() {
+  const [access, setAccess] = useState<Access>();
+  const [tabs, setTabs] = useState<Tab[]>([]);
+  const [active, activate] = useState("");
+  const socket = useRef<WebSocket | undefined>(undefined);
+  const [busy, pending] = useState(false);
+  const [error, fail] = useState<"invalid" | "disconnected">();
+  const [filter, search] = useState("");
+  const [collapsed, collapse] = useState(false);
+  const [notice, tell] = useState("");
+  const [v, set] = useState({
+    ...initial,
+    dark: matchMedia("(prefers-color-scheme: dark)").matches,
+  });
+  const w = words();
+  useEffect(() => theme(v), [v]);
+  useEffect(() => {
+    let timer: number;
+    const report = (e: Event) => {
+      tell((e as CustomEvent).detail);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => tell(""), 3000);
+    };
+    window.addEventListener("notice", report);
+    const leave = () => logout();
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("notice", report);
+      window.removeEventListener("pagehide", leave);
+    };
+  }, []);
+  function logout() {
+    socket.current?.close();
+    socket.current = undefined;
+    window.ipc = undefined;
+    setTabs([]);
+    activate("");
+    setAccess(undefined);
+    search("");
+    tell("");
+    fail(undefined);
+    pending(false);
+    collapse(false);
+  }
+  function login(form: HTMLFormElement) {
+    if (busy) return;
+    if (!window.isSecureContext) {
+      fail("invalid");
+      return;
+    }
+    const data = new FormData(form);
+    let token = String(data.get("token")).trim();
+    const account = String(data.get("account")).trim();
+    form.reset();
+    pending(true);
+    fail(undefined);
+    const connection = new WebSocket(endpoint);
+    socket.current = connection;
+    let core: Client | undefined;
+    const timer = setTimeout(() => connection.close(), 12000);
+    connection.onopen = () => {
+      connection.send(JSON.stringify({ account, token }));
+      token = "";
+    };
+    connection.onclose = () => {
+      clearTimeout(timer);
+      token = "";
+      core?.free();
+      if (socket.current === connection) {
+        logout();
+        fail(core ? "disconnected" : "invalid");
+      }
+    };
+    connection.onmessage = (event) => {
+      clearTimeout(timer);
+      if (socket.current !== connection) return;
+      try {
+        core = new Client(event.data);
+        bridge(connection, core);
+        setAccess(JSON.parse(event.data));
+        pending(false);
+      } catch {
+        connection.close();
+      }
+    };
+  }
+  function connect(t: Target) {
+    const pane: Tab = { id: id(), kind: "ssh", title: t.name, target: t.id };
+    setTabs((old) => [...old, pane]);
+    activate(pane.id);
+    if (innerWidth <= 720) collapse(true);
+  }
+  function close(pane: Tab) {
+    if (!confirm(tr("Close this pane?"))) return;
+    const rest = tabs.filter((x) => x.id !== pane.id);
+    setTabs(rest);
+    if (active === pane.id) activate(rest.at(-1)?.id || "");
+    if (!rest.length) collapse(false);
+  }
+  const options = (
+    <div class="web-options">
+      <select
+        name="language"
+        aria-label={tr("Interface language")}
+        value={v.language}
+        onChange={async (e) => {
+          const language = e.currentTarget.value as Preference;
+          if (await setLanguage(language)) set((old) => ({ ...old, language }));
+        }}
+      >
+        <option value="auto">{tr("System language")}</option>
+        {Object.entries(languages).map(([code, name]) => (
+          <option value={code}>{name}</option>
+        ))}
+      </select>
+      <select
+        aria-label={tr("Appearance")}
+        value={v.palette}
+        onChange={(e) => set({ ...v, palette: Number(e.currentTarget.value) })}
+      >
+        {names().map((x, i) => (
+          <option value={i}>{x}</option>
+        ))}
+      </select>
+      <Btn
+        icon={v.dark ? Sun : Moon}
+        title={tr("Switch theme")}
+        onClick={() => set({ ...v, dark: !v.dark })}
+      />
+    </div>
+  );
+  const targets =
+    access?.targets.filter((t) =>
+      [t.name, t.user, t.address]
+        .join(" ")
+        .toLowerCase()
+        .includes(filter.toLowerCase()),
+    ) || [];
+  const cards = targets.map((t) => (
+    <button
+      class="endpoint"
+      disabled={tabs.length >= 8}
+      onClick={() => connect(t)}
+    >
+      <I icon={Server} />
+      <span class="grow">
+        <b dir="auto">{t.name}</b>
+        <code>
+          {t.user}@{t.address}:{t.port}
+        </code>
+      </span>
+      <I icon={Plus} size={16} />
+    </button>
+  ));
+  return access ? (
+    <div class="web-page">
+      <div class="web-top">
+        <Btn
+          title={tr("Toggle sidebar")}
+          icon={PanelLeft}
+          onClick={() => collapse(!collapsed)}
+        />
+        <img alt="spacelibre" src={mark(v.palette, v.dark)} />
+        <div class="grow" />
+        {options}
+        <code>{access.account}</code>
+        <Btn title={w.logout} icon={LogOut} onClick={logout} />
+      </div>
+      <div class="web-content">
+        {!collapsed && (
+          <section class="web-nav">
+            <h2>{w.hosts}</h2>
+            <div class="line filter">
+              <I icon={Search} size={16} />
+              <input
+                placeholder={tr("Filter hosts")}
+                value={filter}
+                onInput={(e) => search(e.currentTarget.value)}
+              />
+            </div>
+            {cards}
+            {!cards.length && (
+              <p>{filter ? tr("No matching hosts") : w.empty}</p>
+            )}
+            <div class="grow" />
+            <small>WASM · v{__VERSION__}</small>
+          </section>
+        )}
+        <section class="web-stage">
+          {tabs.length > 0 ? (
+            <div class="web-tabs">
+              {tabs.map((tab) => (
+                <div class={"row " + (tab.id === active ? "selected" : "")}>
+                  <button class="plain" onClick={() => activate(tab.id)}>
+                    <I icon={Terminal} size={16} />
+                    {tab.title}
+                  </button>
+                  <Btn
+                    icon={X}
+                    title={tr("Close tab")}
+                    onClick={() => close(tab)}
+                  />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div class="web-start">
+              <img src={mark(v.palette, v.dark, true)} alt="" />
+              <h1>{tr("Connect")}</h1>
+              <p>
+                {tr(
+                  "Verify the host fingerprint through a trusted channel before connecting.",
+                )}
+              </p>
+              {collapsed && cards}
+            </div>
+          )}
+          {tabs.map((pane) => (
+            <div key={pane.id} class="panes" hidden={pane.id !== active}>
+              <Console
+                pane={pane}
+                v={v}
+                selected={pane.id === active}
+                visible={pane.id === active}
+                select={() => activate(pane.id)}
+                close={() => close(pane)}
+                siblings={[]}
+                broadcast={false}
+              />
+            </div>
+          ))}
+        </section>
+      </div>
+      {notice && <output>{notice}</output>}
+    </div>
+  ) : (
+    <div class="web-login">
+      <div class="web-top">{options}</div>
+      <div class="signin">
+        <div class="brand-panel">
+          <img alt="spacelibre" src={mark(v.palette, true)} />
+          <div class="web-orbits"></div>
+          <div class="product">
+            <I icon={Terminal} size={30} />
+            <b>SSH</b>
+            <span>Web · WASM</span>
+          </div>
+          <code>v{__VERSION__}</code>
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            login(e.currentTarget);
+          }}
+        >
+          <h1>{w.login}</h1>
+          <label>
+            {w.account}
+            <input
+              dir="ltr"
+              name="account"
+              autoComplete="username"
+              pattern={"[a-z0-9_\\-]{1,64}"}
+              required
+            />
+          </label>
+          <label>
+            {w.token}
+            <input
+              dir="ltr"
+              name="token"
+              type="password"
+              autoComplete="current-password"
+              required
+            />
+          </label>
+          <button disabled={busy} class="primary">
+            {busy ? tr("Connecting…") : w.login}
+            <I icon={ArrowRight} />
+          </button>
+          {error && <span role="alert">{w[error]}</span>}
+          <div class="row">
+            <I icon={LockKeyhole} size={14} />
+            <code>{location.host}</code>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+const root = document.querySelector("#app")!;
+Promise.all([init(), setLanguage("auto")])
+  .then(() => render(<App />, root))
+  .catch(() => {
+    root.textContent = "WebAssembly · " + tr("Retry");
+  });

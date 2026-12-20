@@ -1,0 +1,5 @@
+/pkg/
+/target/
+/dist/
+/data/
+/*.local.json

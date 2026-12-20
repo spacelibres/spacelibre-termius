@@ -1,0 +1,308 @@
+body {
+  margin: 0;
+}
+.web-login,
+.web-page {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.web-login {
+  overflow: auto;
+  padding: clamp(14px, 3vw, 54px);
+  background:
+    radial-gradient(
+      ellipse at 20% 30%,
+      color-mix(in srgb, var(--action) 9%, transparent),
+      transparent 60%
+    ),
+    var(--bg);
+}
+.web-top,
+.web-options,
+.web-content,
+.web-tabs,
+.product,
+.web-start,
+.signin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.web-top {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.web-top img {
+  width: 162px;
+}
+.web-options {
+  gap: 6px;
+}
+.web-options select {
+  border-color: transparent;
+  background: transparent;
+  font-size: 13px;
+  max-width: 154px;
+  text-overflow: ellipsis;
+}
+.web-options option {
+  background: var(--panel);
+}
+.web-options select:hover {
+  border-color: var(--action);
+}
+.signin {
+  margin: auto;
+  flex-shrink: 0;
+  align-self: center;
+  width: min(850px, 100%);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 60px color-mix(in srgb, var(--deep) 12%, transparent);
+  border-radius: 24px;
+  overflow: hidden;
+  align-items: stretch;
+  gap: 0;
+}
+.signin form,
+.brand-panel,
+.web-nav,
+.web-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.signin form,
+.brand-panel {
+  flex: 1;
+  padding: clamp(28px, 4.8vw, 60px);
+  gap: 20px;
+}
+.signin h1 {
+  font-size: 26px;
+  margin: 0 0 8px;
+}
+.signin input,
+.signin .primary {
+  min-height: 44px;
+}
+.signin [role="alert"] {
+  color: var(--bad);
+}
+.signin .row {
+  color: var(--dim);
+  justify-content: center;
+}
+.brand-panel {
+  background: var(--deep);
+  position: relative;
+  overflow: hidden;
+  color: var(--card);
+  justify-content: flex-end;
+  isolation: isolate;
+}
+.brand-panel img {
+  width: 250px;
+  max-width: 100%;
+  margin-bottom: auto;
+}
+.brand-panel code,
+.product span {
+  color: color-mix(in srgb, var(--primaryOnDark) 45%, var(--card));
+}
+.product b {
+  font-size: 28px;
+}
+.product span {
+  font:
+    15px Consolas,
+    monospace;
+}
+.web-orbits {
+  position: absolute;
+  z-index: -1;
+  width: 158%;
+  height: 20%;
+  border: 1px solid var(--primaryOnDark);
+  border-radius: 50%;
+  left: -29%;
+  top: 37%;
+  transform: rotate(-13deg);
+  box-shadow:
+    0 0 0 18px var(--deep),
+    0 0 0 19px color-mix(in srgb, var(--primaryOnDark) 45%, var(--deep)),
+    0 0 0 37px var(--deep),
+    0 0 0 38px color-mix(in srgb, var(--primaryOnDark) 20%, var(--deep));
+}
+.web-orbits:before,
+.web-orbits:after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  background: var(--planetOnDark);
+  width: 16px;
+  aspect-ratio: 1;
+  top: 91%;
+  left: 40%;
+}
+.web-orbits:after {
+  width: 9px;
+  left: 59%;
+  top: -1%;
+  background: var(--accent);
+}
+.web-page > .web-top {
+  padding: 10px 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.web-content,
+.web-stage {
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+  align-items: stretch;
+}
+.web-nav {
+  width: 280px;
+  gap: 10px;
+  padding: 24px 16px;
+  background: var(--panel);
+  overflow: auto;
+  border-inline-end: 1px solid var(--border);
+}
+.web-nav h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+.web-nav .filter {
+  flex: none;
+  max-width: 100%;
+}
+.endpoint {
+  width: 100%;
+  text-align: start;
+  height: auto;
+  padding: 12px 10px;
+  min-width: 0;
+  gap: 12px;
+}
+.endpoint > svg,
+.web-nav small {
+  color: var(--action);
+}
+.endpoint code {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.web-start {
+  align-self: center;
+  margin: auto;
+  text-align: center;
+  max-width: 420px;
+  flex-direction: column;
+  padding: 24px;
+  overflow: auto;
+}
+.web-start img {
+  width: 85px;
+}
+.web-start p,
+.web-start h1 {
+  margin: 0;
+}
+.web-start p {
+  color: var(--dim);
+}
+.web-tabs {
+  overflow-x: auto;
+  padding: 4px;
+  background: var(--panel);
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+}
+.web-tabs > .row {
+  border-radius: 8px;
+  gap: 2px;
+  padding-inline-start: 8px;
+}
+.web-tabs .selected {
+  color: var(--action);
+  background: var(--tint);
+}
+.web-page output {
+  position: fixed;
+  bottom: 20px;
+  inset-inline-end: 20px;
+  background: var(--panel);
+  padding: 12px 18px;
+  border-radius: 10px;
+  box-shadow: 0 6px 16px #0002;
+}
+.web-page .panes[hidden] {
+  display: none;
+}
+.web-page .console {
+  min-width: 0;
+}
+[dir="rtl"] .signin .primary svg {
+  transform: scaleX(-1);
+}
+@media (max-width: 720px) {
+  .signin {
+    flex-direction: column;
+    width: min(430px, 100%);
+    margin-block: 18px auto;
+  }
+  .brand-panel {
+    padding: 20px 28px;
+    gap: 12px;
+    flex: none;
+  }
+  .brand-panel img {
+    width: 190px;
+  }
+  .product b {
+    font-size: 18px;
+  }
+  .product svg {
+    width: 20px;
+  }
+  .brand-panel code,
+  .web-orbits {
+    display: none;
+  }
+  .web-options select {
+    width: 31vw;
+    max-width: 125px;
+    padding: 6px;
+  }
+  .web-page > .web-top {
+    gap: 4px;
+    padding: 6px;
+  }
+  .web-page .web-top img,
+  .web-page .web-top > code {
+    display: none;
+  }
+  .web-options {
+    gap: 2px;
+  }
+  .web-content {
+    position: relative;
+  }
+  .web-nav {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: min(90vw, 335px);
+    z-index: 5;
+    box-shadow: 0 10px 30px #0002;
+  }
+  .web-stage {
+    width: 100%;
+  }
+}

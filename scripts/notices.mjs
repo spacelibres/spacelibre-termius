@@ -7,23 +7,36 @@ import {
   statSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-const metadata = JSON.parse(
-  execFileSync(
-    "cargo",
-    [
-      "metadata",
-      "--format-version",
-      "1",
-      "--locked",
-      "--filter-platform",
-      process.env.RUST_TARGET ||
-        execFileSync("rustc", ["-vV"], { encoding: "utf8" })
-          .match(/^host: (.+)$/m)[1]
-          .trim(),
-    ],
-    { maxBuffer: 16 * 1024 * 1024 },
-  ),
-);
+const host =
+  process.env.RUST_TARGET ||
+  execFileSync("rustc", ["-vV"], { encoding: "utf8" })
+    .match(/^host: (.+)$/m)[1]
+    .trim();
+const packages = new Map();
+for (const [manifest, target] of [
+  ["Cargo.toml", host],
+  ["web/Cargo.toml", host],
+  ["web/Cargo.toml", "wasm32-unknown-unknown"],
+]) {
+  const metadata = JSON.parse(
+    execFileSync(
+      "cargo",
+      [
+        "metadata",
+        "--format-version",
+        "1",
+        "--locked",
+        "--manifest-path",
+        manifest,
+        "--filter-platform",
+        target,
+      ],
+      { maxBuffer: 16 * 1024 * 1024 },
+    ),
+  );
+  for (const pkg of metadata.packages)
+    if (pkg.source) packages.set(pkg.id, pkg);
+}
 const index = [];
 const texts = new Map();
 function add(pkg, dir, url) {
@@ -44,7 +57,7 @@ function add(pkg, dir, url) {
     [pkg.name, pkg.version, pkg.license || "", ids.join(" "), url].join("  "),
   );
 }
-for (const pkg of metadata.packages.filter((x) => x.source))
+for (const pkg of packages.values())
   add(
     pkg,
     dirname(pkg.manifest_path),

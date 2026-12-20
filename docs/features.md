@@ -1,4 +1,4 @@
-# Windows 功能对照与验收记录
+# 功能对照与验收记录
 
 2026-12-20 检查了本机 Microsoft Store 包 `Crystalnix.Termius`，版本 `10.4.1.0`，x64。功能条目参照 [Termius Windows](https://www.termius.com/free-ssh-client-for-windows) 和 [Termius 官方功能表](https://termius.com/pricing)。公开功能表随时间和套餐变化，不能证明此安装版本或当前账户拥有每个条目。未登录原软件、读取其用户资料、复制其实现或逐屏比对。
 
@@ -6,6 +6,8 @@
 
 | 功能 | 本项目实现 | 验证与边界 |
 | --- | --- | --- |
+| 跨平台安装 | Windows x64 NSIS 和便携 ZIP、Ubuntu 24.04 amd64 DEB、macOS Intel / Apple Silicon 通用 PKG | Windows 验证安装、卸载和启动。Linux 和 macOS 通过 CI 构建和包内容检查，未实机逐项验收桌面交互 |
+| 浏览器与多用户 | [Rust WASM 及网关](web.md)、账号令牌、逐主机授权、撤权、独立已知主机文件、SSH 标签页 | Chrome 双用户回环验证。网关可接触终端内容。仅密码与键盘交互认证。浏览器无 SFTP、端口转发或本机终端 |
 | SSH 交互终端 | Windows OpenSSH、ConPTY、xterm.js、重连、查找、复制粘贴 | 真实本机 SSH 子进程通过公钥、密码、HTTP 与 SOCKS5 代理登录。WebView2 的真实终端冒烟测试使用 CMD。未逐项验证远端全屏 TUI |
 | SFTP | 双栏、多选、上传下载队列、进度、暂停、继续、取消、双向断点续传、建目录、重命名、删除、chmod、文本编辑 | 回环测试覆盖传输、续传与内容冲突、中文、原子替换、目录操作和 chmod 报文。测试服务器模拟 POSIX 权限，队列交互使用模拟 IPC，暂停取消另用 Rust 字节流验证。暂不含递归、队列持久化和远端对远端 |
 | 本地终端、Telnet、串口、Mosh | PowerShell、CMD、WSL；Telnet 基础选项协商；COM 8N1；调用外部 mosh.exe | 已验证 CMD 和 Telnet 分包协商。WSL、真实串口和 Mosh 服务器未实测 |

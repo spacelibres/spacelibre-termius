@@ -1,6 +1,6 @@
 # spacelibre SSH
 
-面向 Windows、macOS 和 Linux 的桌面 SSH 工具。Rust 负责会话、代理、SFTP、凭据与本地存储。Preact、TypeScript 和 xterm.js 界面嵌入可执行文件，使用 Wry 与系统 WebView 渲染。SSH 传输与主机密钥校验由系统 OpenSSH 执行。
+支持 Windows、macOS、Linux 和浏览器 WASM 模式的 SSH 工具。Rust 负责会话、代理、SFTP、凭据与本地存储。Preact、TypeScript 和 xterm.js 界面嵌入可执行文件，使用 Wry 与系统 WebView 渲染。SSH 传输与主机密钥校验由系统 OpenSSH 执行。
 
 ## 安装
 
@@ -9,6 +9,8 @@
 | Windows x64 | 运行 `*-windows-x64-setup.exe`，安装到当前用户，开始菜单启动。需要 WebView2 和 OpenSSH。卸载保留用户保险库。 |
 | Ubuntu 24.04 x64 | 使用 `sudo apt install ./spacelibre-ssh-*-amd64.deb`。需要图形桌面、Secret Service 与 zenity。 |
 | macOS Intel 和 Apple Silicon | 双击 `*-macos-universal.pkg`，安装到「应用程序」。需要系统钥匙串。 |
+
+每个安装包包含独立的网关程序。Windows 开始菜单打开 **spacelibre SSH Web**，按 `1` 创建账号，`2` 分配主机，`3` 启动服务，然后打开 [本机登录页](http://127.0.0.1:8787)。macOS、Linux 启动方式、多用户授权与 HTTPS 部署见[网关指南](docs/web.md)。浏览器使用 Rust WebAssembly 和 xterm.js，网关通过系统 OpenSSH 连接获授权的目标。网关能够接触终端输入及 SSH 口令，只在可信环境使用。
 
 桌面端构建暂未使用发布者证书签名和公证，操作系统可能阻止安装。Unix 下使用系统 Shell，凭据加密密钥保存在系统钥匙串，保险库位于 Linux 的 `$XDG_DATA_HOME/spacelibre/terminal`（默认 `~/.local/share`）或 macOS 的 `~/Library/Application Support/spacelibre/terminal`。Windows Hello 仅适用于 Windows。
 
@@ -38,7 +40,7 @@
 
 ## 界面语言
 
-在顶部语言菜单或「设置」中切换，选择「系统语言」可恢复自动识别。支持中文（简体、繁体）、英语、日语、韩语、西班牙语、葡萄牙语、法语、德语、意大利语、俄语、阿拉伯语、印地语、印度尼西亚语、越南语、泰语、土耳其语、荷兰语、波兰语、波斯语、乌克兰语、希伯来语和瑞典语，共 22 种语言、23 个选项。语言包随 EXE 离线提供。偏好保存在本地保险库中。
+在顶部语言菜单或「设置」中切换，选择「系统语言」可恢复自动识别。支持中文（简体、繁体）、英语、日语、韩语、西班牙语、葡萄牙语、法语、德语、意大利语、俄语、阿拉伯语、印地语、印度尼西亚语、越南语、泰语、土耳其语、荷兰语、波兰语、波斯语、乌克兰语、希伯来语和瑞典语，共 22 种语言、23 个选项。语言包随桌面程序与网关提供。桌面偏好保存在本地保险库中。
 
 应用自身的菜单、对话框和常用错误使用所选语言。系统对话框、OpenSSH、远端程序的输出保持原文。部分译文由本地机器翻译起草，经重点术语校正，尚未全部经过母语校对。
 
@@ -66,11 +68,15 @@ npm run release
 
 ```powershell
 python -m pip install paramiko==5.1.0
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.129 --locked
+npm run gateway
+npm run test:web
 git fetch --tags
 ./scripts/verify.ps1 -Release
 ```
 
-脚本检查版本、提交和标签，执行 TypeScript 构建、浏览器界面测试、Rust 测试、Clippy、WebView2 隔离启动、Release 测试和 EXE 元数据校验。生成 `output\spacelibre-ssh-版本-windows-x64.zip` 与第三方声明。回环测试只监听 127.0.0.1，使用临时账户数据、临时密钥与专用 known_hosts。测试覆盖 SFTP、两种代理登录，以及本地、远程和动态转发的双向数据收发。
+脚本检查版本、提交和标签，执行 TypeScript 构建、浏览器界面测试、Rust 测试、Clippy、WebView2 隔离启动、WASM 构建与双用户浏览器测试、Release 测试和 EXE 元数据校验。生成 `output\spacelibre-ssh-版本-windows-x64.zip` 与第三方声明。回环测试只监听 127.0.0.1，使用临时账户数据、临时密钥与专用 known_hosts。测试覆盖 SFTP、两种代理登录，以及本地、远程和动态转发的双向数据收发。
 
 使用 NSIS 3 编译 Windows 安装器，运行 `./scripts/installer.ps1 -Smoke`。Linux 和 macOS 的构建步骤见 [桌面打包工作流](.github/workflows/desktop.yml)。构建产物由 GitHub Actions 保存，不会提交二进制到源码目录。
 
@@ -79,7 +85,7 @@ git fetch --tags
 初始基线为 0.0.0。每个通过验证的里程碑只递增末位，同一提交包含代码、锁文件和 `CHANGELOG.md`。不改写已发布的带注释标签。
 
 1. 完成改动，运行针对性测试。在变更日志最上方添加新版本、北京时间日期、具体变化和验证范围。
-2. 执行 `node scripts/version.mjs --bump`，然后运行 `npm run build` 与 `cargo check` 同步 Cargo.lock。使用 `./scripts/verify.ps1 -Pending` 检查待提交版本。
+2. 执行 `node scripts/version.mjs --bump`，然后运行 `npm run build` 与 `cargo check`、`cargo check --manifest-path web/Cargo.toml` 同步两份 Cargo.lock。使用 `./scripts/verify.ps1 -Pending` 检查待提交版本。
 3. 审核差异后提交并创建对应的 `git tag -a v0.0.N`。执行 `node scripts/history.mjs`，用 `git push --atomic origin main --follow-tags` 一起推送分支和标签。
 
 ## 视觉资源

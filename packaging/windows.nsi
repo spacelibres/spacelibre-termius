@@ -50,6 +50,8 @@ Section
   SetShellVarContext current
   SetOutPath "$INSTDIR"
   File "${BINPATH}"
+  File "..\web\target\release\spacelibre-gateway.exe"
+  File "..\docs\web.md"
   File "..\README.md"
   File "..\CHANGELOG.md"
   File "..\docs\features.md"
@@ -61,6 +63,7 @@ Section
   IfErrors register done
   register:
     CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${BIN}"
+    CreateShortcut "$SMPROGRAMS\spacelibre SSH Web.lnk" "$INSTDIR\spacelibre-gateway.exe"
     WriteRegStr HKCU "${KEY}" "DisplayName" "${APP}"
     WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
     WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\${BIN}"
@@ -77,9 +80,12 @@ Section "Uninstall"
   ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
   StrCmp $0 $INSTDIR 0 files
     Delete "$SMPROGRAMS\${APP}.lnk"
+    Delete "$SMPROGRAMS\spacelibre SSH Web.lnk"
     DeleteRegKey HKCU "${KEY}"
   files:
     Delete "$INSTDIR\${BIN}"
+    Delete "$INSTDIR\spacelibre-gateway.exe"
+    Delete "$INSTDIR\web.md"
     Delete "$INSTDIR\README.md"
     Delete "$INSTDIR\CHANGELOG.md"
     Delete "$INSTDIR\features.md"

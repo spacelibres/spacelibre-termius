@@ -3,13 +3,20 @@ set -euo pipefail
 version=$(node -p "require('./package.json').version")
 for target in aarch64-apple-darwin x86_64-apple-darwin; do
   cargo build --release --locked --target "$target"
+  cargo build --release --locked --target "$target" --manifest-path web/Cargo.toml --target-dir web/target --bin spacelibre-gateway
 done
 root=$(mktemp -d)
 app="$root/spacelibre SSH.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 lipo -create target/{aarch64,x86_64}-apple-darwin/release/spacelibre-termius -output "$app/Contents/MacOS/spacelibre-termius"
 lipo "$app/Contents/MacOS/spacelibre-termius" -verify_arch arm64 x86_64
-cp README.md CHANGELOG.md docs/features.md output/THIRD-PARTY-NOTICES.txt "$app/Contents/Resources/"
+mkdir -p "$app/Contents/Helpers"
+gateway="$app/Contents/Helpers/spacelibre-gateway"
+lipo -create web/target/{aarch64,x86_64}-apple-darwin/release/spacelibre-gateway -output "$gateway"
+lipo "$gateway" -verify_arch arm64 x86_64
+codesign --force --sign - "$gateway"
+test "$("$gateway" --version)" = "$version"
+cp README.md CHANGELOG.md docs/features.md docs/web.md output/THIRD-PARTY-NOTICES.txt "$app/Contents/Resources/"
 icons=$(mktemp -d)/app.iconset
 mkdir "$icons"
 for n in 16 32 128 256 512; do
@@ -35,3 +42,4 @@ codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 pkgbuild --root "$root" --identifier cn.spacelibre.ssh --version "$version" --install-location /Applications "output/spacelibre-ssh-$version-macos-universal.pkg"
 pkgutil --payload-files "output/spacelibre-ssh-$version-macos-universal.pkg" | grep 'Contents/MacOS/spacelibre-termius$'
+pkgutil --payload-files "output/spacelibre-ssh-$version-macos-universal.pkg" | grep 'Contents/Helpers/spacelibre-gateway$'

@@ -33,9 +33,12 @@ password = secrets.token_urlsafe()
 user = ssh.RSAKey.generate(2048)
 key = base / "identity"
 key.touch()
-owner = subprocess.check_output(["whoami"], text=True).strip()
-subprocess.run(["icacls", str(key), "/inheritance:r", "/grant:r", owner + ":F"],
-               stdout=subprocess.DEVNULL, check=True)
+if os.name == "nt":
+    owner = subprocess.check_output(["whoami"], text=True).strip()
+    subprocess.run(["icacls", str(key), "/inheritance:r", "/grant:r", owner + ":F"],
+                   stdout=subprocess.DEVNULL, check=True)
+else:
+    key.chmod(0o600)
 user.write_private_key_file(str(key))
 
 
@@ -59,6 +62,25 @@ class Server(ssh.ServerInterface):
         return ssh.OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
 
     def check_channel_pty_request(self, *args):
+        return True
+
+    def check_channel_shell_request(self, channel):
+        if sys.argv[2:3] != ["auth"]:
+            return False
+
+        def reply():
+            channel.sendall(b"loopback shell ready\r\n")
+            channel.settimeout(15)
+            incoming = b""
+            while len(incoming) < 64:
+                data = channel.recv(64)
+                if not data:
+                    return
+                incoming += data
+                if b"check" in incoming:
+                    channel.sendall(b"browser SSH OK\r\n")
+                    return
+        threading.Thread(target=reply, daemon=True).start()
         return True
 
     def check_channel_exec_request(self, channel, command):

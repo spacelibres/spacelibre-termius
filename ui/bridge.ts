@@ -51,7 +51,8 @@ export function call<T = void>(
     }
     const rid = ++seq;
     pending.set(rid, { resolve, reject, progress });
-    window.ipc.postMessage(JSON.stringify({ rid, op, payload }));
+    try{ window.ipc.postMessage(JSON.stringify({rid,op,payload})); }
+    catch(e){pending.delete(rid);reject(e)}
   });
 }
 export const errorText = (e: unknown) =>

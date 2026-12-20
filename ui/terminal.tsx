@@ -57,7 +57,7 @@ export function Console({
   close: () => void;
   siblings: Pane[];
   broadcast: boolean;
-  archive: (body: string) => void;
+  archive?: (body: string) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [attempt, restart] = useState(0);
@@ -217,21 +217,23 @@ export function Console({
           }}
         />
         <Btn title={tr("Find")} icon={Search} onClick={() => search(!find)} />
-        <Btn
-          title={tr("Archive to vault")}
-          icon={Archive}
-          onClick={() => {
-            const buf = api.current!.term.buffer.active;
-            let text = "";
-            for (let i = 0; i < buf.length; i++) {
-              const line = buf.getLine(i);
-              if (!line) continue;
-              if (i && !line.isWrapped) text += "\n";
-              text += line.translateToString(true);
-            }
-            archive(text.trimEnd());
-          }}
-        />
+        {archive && (
+          <Btn
+            title={tr("Archive to vault")}
+            icon={Archive}
+            onClick={() => {
+              const buf = api.current!.term.buffer.active;
+              let text = "";
+              for (let i = 0; i < buf.length; i++) {
+                const line = buf.getLine(i);
+                if (!line) continue;
+                if (i && !line.isWrapped) text += "\n";
+                text += line.translateToString(true);
+              }
+              archive(text.trimEnd());
+            }}
+          />
+        )}
         <Btn
           title={tr("Copy selection")}
           icon={Copy}

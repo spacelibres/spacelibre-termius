@@ -6,7 +6,31 @@ on:
 permissions:
   contents: read
 jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: rustup target add wasm32-unknown-unknown
+      - name: Install wasm-bindgen CLI
+        run: |
+          curl -fsSL --retry 3 https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz -o "$RUNNER_TEMP/bindgen.tar.gz"
+          echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  $RUNNER_TEMP/bindgen.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/bindgen.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+      - run: npm run build:web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-client
+          path: web/dist
+          if-no-files-found: error
   desktop:
+    needs: web
     strategy:
       fail-fast: false
       matrix:
@@ -31,6 +55,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
       - run: npm run build
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-client
+          path: web/dist
+      - run: cargo build --release --locked --manifest-path web/Cargo.toml --target-dir web/target --bin spacelibre-gateway
+      - run: cargo test --release --locked --manifest-path web/Cargo.toml --target-dir web/target
       - run: cargo build --release --locked
       - run: cargo test --release --locked
       - run: node scripts/notices.mjs

@@ -23,6 +23,12 @@ $proc = Start-Process -FilePath (Join-Path $target 'debug/spacelibre-termius.exe
 if ($proc.ExitCode -ne 0) { throw "WebView2 smoke test failed with $($proc.ExitCode)" }
 Write-Output 'Desktop smoke test passed.'
 if ($Release) {
+    Invoke-CheckedStep npm.cmd @('run','gateway')
+    Invoke-CheckedStep cargo @('fmt','--manifest-path','web/Cargo.toml','--check')
+    Invoke-CheckedStep cargo @('clippy','--manifest-path','web/Cargo.toml','--target-dir','web/target','--release','--locked','--all-targets','--','-D','warnings')
+    Invoke-CheckedStep cargo @('clippy','--manifest-path','web/Cargo.toml','--target-dir','web/target','--release','--locked','--lib','--target','wasm32-unknown-unknown','--','-D','warnings')
+    Invoke-CheckedStep cargo @('test','--manifest-path','web/Cargo.toml','--target-dir','web/target','--release','--locked')
+    Invoke-CheckedStep npm.cmd @('run','test:web')
     Invoke-CheckedStep cargo @('build','--locked','--release')
     Invoke-CheckedStep cargo @('test','--locked','--release','--','--include-ignored')
     $exe = Get-Item -LiteralPath (Join-Path $target 'release/spacelibre-termius.exe')
@@ -31,6 +37,6 @@ if ($Release) {
     Invoke-CheckedStep node @('scripts/notices.mjs')
     $out = New-Item -ItemType Directory -Path 'output' -Force
     $zip = Join-Path $out.FullName "spacelibre-ssh-$version-windows-x64.zip"
-    Compress-Archive -LiteralPath @($exe.FullName,'README.md','CHANGELOG.md','docs/features.md','output/THIRD-PARTY-NOTICES.txt') -DestinationPath $zip -Force
+    Compress-Archive -LiteralPath @($exe.FullName,'README.md','CHANGELOG.md','docs/features.md','docs/web.md','web/target/release/spacelibre-gateway.exe','output/THIRD-PARTY-NOTICES.txt') -DestinationPath $zip -Force
     Get-FileHash -Algorithm SHA256 -LiteralPath $zip
 }

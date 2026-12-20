@@ -25,6 +25,18 @@ for (const [index, commit] of commits.entries()) {
     ),
     commit,
   );
+  if (index >= 16) {
+    assert.ok(
+      read("web/Cargo.toml").includes('version = "' + version + '"'),
+      commit,
+    );
+    assert.ok(
+      read("web/Cargo.lock").includes(
+        'name = "spacelibre-web"\nversion = "' + version + '"',
+      ),
+      commit,
+    );
+  }
   const entries = Array.from(
     read("CHANGELOG.md").matchAll(
       /^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d\d-\d\d$/gm,
