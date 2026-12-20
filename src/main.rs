@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod askpass;
 
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -35,6 +36,7 @@ type Proxy = EventLoopProxy<Message>;
 
 struct App {
     sessions: HashMap<String, (u64, Sender<Action>)>,
+    files: HashMap<String, tokio::sync::mpsc::UnboundedSender<Request>>,
     path: PathBuf,
     proxy: Proxy,
 }
@@ -79,6 +81,54 @@ fn dialog(op: &str, p: &Value) -> Result<Value> {
 impl App {
     fn handle(&mut self, r: Request) {
         match r.op.as_str() {
+            "files" => {
+                let id = r.payload["id"].as_str().unwrap_or_default().to_string();
+                match r.payload["action"].as_str() {
+                    Some("open") => {
+                        let proxy = self.proxy.clone();
+                        let (sender, mut jobs) = tokio::sync::mpsc::unbounded_channel::<Request>();
+                        self.files.insert(id, sender);
+                        thread::spawn(move || {
+                            let runtime = match tokio::runtime::Builder::new_current_thread()
+                                .enable_all()
+                                .build()
+                            {
+                                Ok(rt) => rt,
+                                Err(e) => {
+                                    reply(&proxy, r.rid, Err(e.into()));
+                                    return;
+                                }
+                            };
+                            runtime.block_on(async move {
+                                let open = async {
+                                    let host = serde_json::from_value(r.payload["host"].clone())?;
+                                    spacelibre_termius::sftp::Browser::connect(&host).await
+                                };
+                                let browser = tokio::select! {
+                                    _=jobs.recv()=>return,
+                                    result=open=>match result{
+                                        Ok(b)=>b,Err(e)=>{reply(&proxy,r.rid,Err(e));return}
+                                    }
+                                };
+                                reply(&proxy, r.rid, Ok(Value::Null));
+                                while let Some(job) = jobs.recv().await {
+                                    reply(&proxy, job.rid, browser.execute(&job.payload).await)
+                                }
+                            });
+                        });
+                    }
+                    Some("close") => {
+                        self.files.remove(&id);
+                        reply(&self.proxy, r.rid, Ok(Value::Null));
+                    }
+                    _ => {
+                        let seq = r.rid;
+                        if !self.files.get(&id).is_some_and(|tx| tx.send(r).is_ok()) {
+                            reply(&self.proxy, seq, Err(anyhow::anyhow!("请重新连接 SFTP")))
+                        }
+                    }
+                }
+            }
             "pick" | "import" | "log" => {
                 let proxy = self.proxy.clone();
                 thread::spawn(move || reply(&proxy, r.rid, dialog(&r.op, &r.payload)));
@@ -202,6 +252,7 @@ fn desktop() -> Result<()> {
         proxy: events.create_proxy(),
         path: root.join("vault.bin"),
         sessions: HashMap::new(),
+        files: HashMap::new(),
     };
     let proxy = events.create_proxy();
     let mut context = WebContext::new(Some(root.join("webview")));
@@ -254,7 +305,7 @@ fn desktop() -> Result<()> {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                if !app.sessions.is_empty()
+                if (!app.sessions.is_empty() || !app.files.is_empty())
                     && rfd::MessageDialog::new()
                         .set_title("退出 spacelibre SSH")
                         .set_description("关闭全部终端和转发连接？")
@@ -275,6 +326,9 @@ fn desktop() -> Result<()> {
 }
 
 fn main() {
+    if std::env::var_os("SPACELIBRE_ASKPASS").is_some() {
+        std::process::exit(askpass::prompt());
+    }
     if let Err(e) = desktop() {
         rfd::MessageDialog::new()
             .set_title("spacelibre SSH")

@@ -794,3 +794,62 @@ pre {
     align-items: stretch;
   }
 }
+
+.files {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.filepanel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.filelist {
+  height: 49vh;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: auto;
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border-bottom: 1px solid var(--border);
+}
+.file:hover,
+.file:focus-within {
+  background: var(--tint);
+}
+.file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file button {
+  height: 30px;
+  font-size: 13px;
+}
+.filetools {
+  display: none;
+}
+.file:hover .filetools,
+.file:focus-within .filetools {
+  display: flex;
+}
+.file:hover code,
+.file:focus-within code {
+  display: none;
+}
+.filemessage {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 16px;
+}
+.fileeditor {
+  height: 56vh;
+  resize: vertical;
+  white-space: pre;
+  tab-size: 4;
+}

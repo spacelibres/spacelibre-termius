@@ -27,12 +27,30 @@ try {
         const { op, rid, payload } = JSON.parse(raw);
         if (op === "save") localStorage.vault = JSON.stringify(payload);
         if (op === "start") window.lastSession = payload;
-        const result =
+        let result =
           op === "load"
             ? JSON.parse(localStorage.vault || "null")
             : op === "known"
               ? []
               : null;
+        if (op === "files") {
+          if (payload.action === "local")
+            result = {
+              path: "C:\\demo",
+              rows: [{ name: "sample.txt", size: 1225 }],
+            };
+          if (payload.action === "list")
+            result = {
+              path: "/home/test",
+              parent: "/home",
+              rows: [
+                { name: "work", dir: true },
+                { name: "readme.md", size: 219 },
+              ],
+            };
+          if (payload.action === "read") result = "Example content";
+          if (payload.action === "upload") result = 1225;
+        }
         queueMicrotask(() => window.receive({ rid, result }));
       },
     };
@@ -52,6 +70,17 @@ try {
   await page.reload();
   await page.getByText("dev@127.0.0.1:2202").waitFor();
   await shot("hosts");
+  await btn("浏览 SFTP").click();
+  await btn("上传").click();
+  await page.getByText(/上传完成/).waitFor();
+  await page.getByText("readme.md").hover();
+  await btn("编辑文本").click();
+  assert.equal(
+    await page.locator(".fileeditor").inputValue(),
+    "Example content",
+  );
+  await btn("返回").click();
+  await btn("关闭").click();
   await btn("编辑主机").click();
   assert.equal(await input("address").inputValue(), "127.0.0.1");
   await btn("取消").click();

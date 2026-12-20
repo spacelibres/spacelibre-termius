@@ -63,9 +63,11 @@ import { Console, type Tab, type Pane, focus, send, insert } from "./terminal";
 import { theme, mark, names, presets } from "./theme";
 import { call, notify, report, errorText } from "./bridge";
 import "./style.css";
+import { Files } from "./files";
 declare const __VERSION__: string;
 const pages = {
   hosts: ["主机", Server],
+  files: ["SFTP", FolderSync],
   workspaces: ["工作区", PanelsTopLeft],
   identities: ["密钥与身份", KeyRound],
   rules: ["端口转发", Network],
@@ -106,6 +108,7 @@ function App({ vault }: { vault: Vault }) {
   const [snippet, choose] = useState<Snippet>();
   const [known, keys] = useState<string[][]>([]);
   const [imports, preview] = useState<Host[]>();
+  const [browser, browse] = useState<Host>();
   const [address, setAddress] = useState("");
   const active = tabs.find((t) => t.id === current);
   const pane = active?.panes.find((p) => p.id === selected) || active?.panes[0];
@@ -243,6 +246,12 @@ function App({ vault }: { vault: Vault }) {
   function connectQuick(raw: string) {
     try {
       const h = quick(raw);
+      if (/^sftp:\/\//i.test(raw.trim())) {
+        browse(h);
+        showConnect(false);
+        setAddress("");
+        return;
+      }
       launch([launchFor(v, h)], !!active?.vertical, split && connect);
       setAddress("");
     } catch (e) {
@@ -317,6 +326,49 @@ function App({ vault }: { vault: Vault }) {
   );
   function homeView() {
     switch (page) {
+      case "files":
+        return (
+          <>
+            <form
+              class="line"
+              onSubmit={(e) => {
+                e.preventDefault();
+                connectQuick("sftp://" + address.replace(/^sftp:\/\//i, ""));
+              }}
+            >
+              <input
+                placeholder="user@hostname:22"
+                value={address}
+                required
+                onInput={(e) => setAddress(e.currentTarget.value)}
+              />
+              <button class="primary">连接 SFTP</button>
+            </form>
+            <section class="rows">
+              {v.hosts
+                .filter((h) => h.protocol === "ssh")
+                .map((h) => (
+                  <article>
+                    <I icon={FolderOpen} />
+                    <b class="grow">{h.name}</b>
+                    <code>{h.address}</code>
+                    <button onClick={() => browse(effective(v, h))}>
+                      浏览文件
+                    </button>
+                  </article>
+                ))}
+            </section>
+            {!v.hosts.some((h) => h.protocol === "ssh") && (
+              <Empty
+                icon={FolderSync}
+                title="连接到文件服务器"
+                detail="在上方输入地址，或从主机库选择已保存的 SSH 主机。"
+              >
+                <button onClick={hostForm}>新建主机</button>
+              </Empty>
+            )}
+          </>
+        );
       case "hosts":
         return (
           <>
@@ -514,6 +566,13 @@ function App({ vault }: { vault: Vault }) {
                       <div class="row">
                         <small>{h.protocol.toUpperCase()}</small>
                         <span class="grow tags">{h.tags}</span>
+                        {h.protocol === "ssh" && (
+                          <Btn
+                            title="浏览 SFTP"
+                            icon={FolderOpen}
+                            onClick={() => browse(info)}
+                          />
+                        )}
                         <Btn
                           title="收藏"
                           active={h.favorite}
@@ -954,6 +1013,12 @@ function App({ vault }: { vault: Vault }) {
               </>
             )}
             <div class="grow" />
+            {pane?.kind === "ssh" && pane.host && (
+              <button onClick={() => browse(pane.host)}>
+                <I icon={FolderOpen} />
+                SFTP
+              </button>
+            )}
             <select
               class="snippet"
               value=""
@@ -1063,6 +1128,7 @@ function App({ vault }: { vault: Vault }) {
           </form>
         </Dialog>
       )}
+      {browser && <Files host={browser} close={() => browse(undefined)} />}
       {snippet && (
         <Dialog title={snippet.name} close={() => choose(undefined)}>
           <form

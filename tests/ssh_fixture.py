@@ -1,0 +1,141 @@
+"""Disposable loopback-only SSH/SFTP server for the Rust integration test."""
+import os
+import logging
+import socket
+import sys
+import subprocess
+import threading
+from pathlib import Path
+import paramiko as ssh
+
+# Client disconnects are intentional during the unknown-host rejection test.
+logging.getLogger("paramiko.transport").setLevel(logging.CRITICAL)
+
+base = Path(sys.argv[1]).resolve()
+root = base / "remote"
+root.mkdir()
+host = ssh.RSAKey.generate(2048)
+user = ssh.RSAKey.generate(2048)
+key = base / "identity"
+key.touch()
+owner = subprocess.check_output(["whoami"], text=True).strip()
+subprocess.run(["icacls", str(key), "/inheritance:r", "/grant:r", owner + ":F"],
+               stdout=subprocess.DEVNULL, check=True)
+user.write_private_key_file(str(key))
+
+
+class Server(ssh.ServerInterface):
+    def check_auth_publickey(self, username, key):
+        if username == "test" and key == user:
+            return ssh.AUTH_SUCCESSFUL
+        return ssh.AUTH_FAILED
+
+    def get_allowed_auths(self, username):
+        return "publickey"
+
+    def check_channel_request(self, kind, chanid):
+        if kind == "session":
+            return ssh.OPEN_SUCCEEDED
+        return ssh.OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
+
+    def check_channel_pty_request(self, *args):
+        return True
+
+    def check_channel_exec_request(self, channel, command):
+        # A fixed echo only. Never execute anything sent over the network.
+        def echo():
+            channel.sendall(b"loopback ready\r\n")
+            channel.send_exit_status(0)
+            channel.close()
+        threading.Timer(0.1, echo).start()
+        return True
+
+
+def path(name):
+    p = (root / name.lstrip("/")).resolve()
+    if not p.is_relative_to(root):
+        raise PermissionError()
+    return p
+
+
+class Files(ssh.SFTPServerInterface):
+    def list_folder(self, name):
+        return [ssh.SFTPAttributes.from_stat(f.stat(), f.name) for f in path(name).iterdir()]
+
+    def stat(self, name):
+        try:
+            return ssh.SFTPAttributes.from_stat(path(name).stat())
+        except OSError:
+            return ssh.SFTP_NO_SUCH_FILE
+
+    lstat = stat
+
+    def open(self, name, flags, attr):
+        try:
+            fd = os.open(path(name), flags | os.O_BINARY, 0o600)
+        except OSError:
+            return ssh.SFTP_FAILURE
+        handle = ssh.SFTPHandle(flags)
+        if flags & os.O_WRONLY:
+            handle.writefile = os.fdopen(fd, "wb")
+        else:
+            handle.readfile = os.fdopen(fd, "rb")
+        return handle
+
+    def mkdir(self, name, attr):
+        path(name).mkdir()
+        return ssh.SFTP_OK
+
+    def rmdir(self, name):
+        path(name).rmdir()
+        return ssh.SFTP_OK
+
+    def remove(self, name):
+        path(name).unlink()
+        return ssh.SFTP_OK
+
+    def rename(self, src, dst):
+        path(src).rename(path(dst))
+        return ssh.SFTP_OK
+
+    def posix_rename(self, src, dst):
+        path(src).replace(path(dst))
+        return ssh.SFTP_OK
+
+
+class ExtendedSFTP(ssh.SFTPServer):
+    # Paramiko handles POSIX rename but does not advertise the extension.
+    def _send_server_version(self):
+        kind, payload = self._read_packet()
+        assert kind == ssh.sftp.CMD_INIT
+        reply = ssh.Message()
+        reply.add_int(3)
+        reply.add_string("posix-rename@openssh.com")
+        reply.add_string("1")
+        self._send_packet(ssh.sftp.CMD_VERSION, reply)
+        return int.from_bytes(payload[:4], "big")
+
+
+def serve(client):
+    with ssh.Transport(client) as transport:
+        transport.add_server_key(host)
+        transport.set_subsystem_handler("sftp", ExtendedSFTP, Files)
+        try:
+            transport.start_server(server=Server())
+        except (EOFError, ConnectionResetError, ssh.SSHException):
+            return
+        channel = transport.accept(10)
+        if channel:
+            transport.join(45)
+
+
+with socket.socket() as listener:
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    listener.settimeout(60)
+    port = listener.getsockname()[1]
+    (base / "known").write_text(f"[127.0.0.1]:{port} {host.get_name()} {host.get_base64()}\n")
+    print(port, flush=True)
+    while True:
+        client, _ = listener.accept()
+        threading.Thread(target=serve, args=(client,), daemon=True).start()
