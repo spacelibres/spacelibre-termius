@@ -1,0 +1,30 @@
+{
+  "name": "spacelibre-termius",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build && node scripts/icon.mjs",
+    "desktop": "npm run build && cargo run --locked",
+    "release": "npm run build && cargo build --locked --release",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-search": "^0.16.0",
+    "@xterm/addon-serialize": "^0.14.0",
+    "@xterm/xterm": "^6.0.0",
+    "lucide": "^1.94.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^26.6.12",
+    "png-to-ico": "^3.0.2",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

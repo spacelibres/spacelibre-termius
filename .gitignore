@@ -1,0 +1,9 @@
+/target
+/node_modules
+/dist
+/test-results
+*.log
+*.pfx
+.env*
+*.pem
+*.key

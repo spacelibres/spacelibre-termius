@@ -1,0 +1,270 @@
+use anyhow::{Result, bail, ensure};
+use serde::Deserialize;
+use std::path::PathBuf;
+
+#[derive(Clone, Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Host {
+    pub address: String,
+    pub port: u16,
+    pub user: String,
+    pub key: String,
+    pub cert: String,
+    pub jump: String,
+    pub agent: bool,
+    pub x11: bool,
+    pub env: String,
+    pub keep_alive: u16,
+    pub startup: String,
+    pub baud: u32,
+}
+
+#[derive(Clone, Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Forward {
+    pub mode: String,
+    pub listen: u16,
+    pub target: String,
+    pub destination: u16,
+}
+
+pub fn system(name: &str) -> PathBuf {
+    PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()))
+        .join("System32")
+        .join(name)
+}
+
+pub fn ssh(program: &str) -> PathBuf {
+    system("OpenSSH").join(program)
+}
+
+fn token(value: &str, extra: &str) -> bool {
+    !value.is_empty()
+        && !value.starts_with('-')
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c) || extra.contains(c))
+}
+
+pub fn check_address(value: &str) -> Result<()> {
+    ensure!(
+        token(value, "") || value.parse::<std::net::Ipv6Addr>().is_ok(),
+        "请输入域名、IPv4 或 IPv6 地址"
+    );
+    Ok(())
+}
+
+fn check_hop(hop: &str) -> Result<()> {
+    let mut addr = hop;
+    if let Some((user, dest)) = hop.split_once('@') {
+        ensure!(token(user, ""), "跳板机用户名无效");
+        addr = dest;
+    }
+    let (domain, rest) = if let Some(v) = addr.strip_prefix('[') {
+        v.split_once(']')
+            .ok_or_else(|| anyhow::anyhow!("跳板机 IPv6 格式错误"))?
+    } else {
+        addr.split_at(addr.find(':').unwrap_or(addr.len()))
+    };
+    check_address(domain)?;
+    if !rest.is_empty() {
+        ensure!(
+            rest.strip_prefix(':')
+                .and_then(|p| p.parse::<u16>().ok())
+                .is_some_and(|p| p > 0),
+            "跳板机端口无效"
+        );
+    }
+    Ok(())
+}
+
+impl Host {
+    pub fn validate(&self) -> Result<()> {
+        check_address(&self.address)?;
+        ensure!(self.port > 0, "请填写有效端口");
+        ensure!(
+            self.user.is_empty() || token(&self.user, "\\@+"),
+            "用户名格式无效"
+        );
+        for path in [&self.key, &self.cert] {
+            ensure!(
+                !path.contains(['\r', '\n', '"', '\0', '%']),
+                "密钥文件路径无效"
+            );
+        }
+        if !self.jump.is_empty() {
+            for hop in self.jump.split(',') {
+                check_hop(hop)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn args(&self, kind: &str, rule: Option<&Forward>) -> Result<Vec<String>> {
+        self.validate()?;
+        let mut args = vec![
+            "-o".into(),
+            "StrictHostKeyChecking=ask".into(),
+            "-o".into(),
+            "ConnectTimeout=20".into(),
+            "-o".into(),
+            format!("ServerAliveInterval={}", self.keep_alive),
+            "-p".into(),
+            self.port.to_string(),
+        ];
+        if !self.user.is_empty() {
+            args.extend(["-l".into(), self.user.clone()]);
+        }
+        if !self.key.is_empty() {
+            args.extend([
+                "-o".into(),
+                "IdentitiesOnly=yes".into(),
+                "-i".into(),
+                self.key.clone(),
+            ]);
+        }
+        if !self.cert.is_empty() {
+            args.extend([
+                "-o".into(),
+                format!("CertificateFile=\"{}\"", self.cert.replace('\\', "/")),
+            ]);
+        }
+        if !self.jump.is_empty() {
+            args.extend(["-J".into(), self.jump.clone()]);
+        }
+        match kind {
+            "ssh" => {
+                if self.agent {
+                    args.push("-A".into());
+                }
+                if self.x11 {
+                    args.push("-X".into());
+                }
+                for line in self.env.lines().filter(|s| !s.is_empty()) {
+                    let Some((name, value)) = line.split_once('=') else {
+                        bail!("环境变量格式应为 NAME=value")
+                    };
+                    ensure!(
+                        token(name, "") && !value.contains(['"', '\n', '\r', '\\']),
+                        "环境变量格式无效"
+                    );
+                    args.extend(["-o".into(), format!("SetEnv={name}=\"{value}\"")]);
+                }
+                args.push("-tt".into());
+            }
+            "sftp" => args.extend(["-T".into(), "-s".into()]),
+            "forward" => {
+                let Some(f) = rule else {
+                    bail!("缺少转发规则")
+                };
+                ensure!(f.listen > 0, "监听端口无效");
+                args.extend(["-N".into(), "-o".into(), "ExitOnForwardFailure=yes".into()]);
+                let binding = format!("127.0.0.1:{}", f.listen);
+                match f.mode.as_str() {
+                    "dynamic" => args.extend(["-D".into(), binding]),
+                    "local" | "remote" => {
+                        check_address(&f.target)?;
+                        ensure!(f.destination > 0, "目标端口无效");
+                        let dest = if f.target.contains(':') {
+                            format!("[{}]", f.target)
+                        } else {
+                            f.target.clone()
+                        };
+                        args.extend([
+                            if f.mode == "local" { "-L" } else { "-R" }.into(),
+                            format!("{binding}:{dest}:{}", f.destination),
+                        ]);
+                    }
+                    _ => bail!("未知转发方式"),
+                }
+            }
+            _ => bail!("未知会话类型"),
+        }
+        args.push(self.address.clone());
+        if kind == "sftp" {
+            args.push("sftp".into());
+        }
+        if kind == "ssh" && !self.startup.is_empty() {
+            // OpenSSH runs this explicitly selected command only after authentication.
+            args.push(format!("{}\nexec \"$SHELL\" -l", self.startup));
+        }
+        Ok(args)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn test_host() -> Host {
+        Host {
+            address: "::1".into(),
+            port: 2202,
+            user: "alice".into(),
+            ..Default::default()
+        }
+    }
+    #[test]
+    fn reject_options_and_shell_syntax() {
+        for addr in [
+            "-V",
+            "-oProxyCommand=calc",
+            "foo bar",
+            "foo|bar",
+            "$(x)",
+            "a\nb",
+            "",
+        ] {
+            assert!(
+                Host {
+                    address: addr.into(),
+                    ..test_host()
+                }
+                .args("ssh", None)
+                .is_err()
+            );
+        }
+        for jump in ["-Fbad", "a@-oBad", "a:99999", "foo,;bad", "host:0"] {
+            assert!(
+                Host {
+                    jump: jump.into(),
+                    ..test_host()
+                }
+                .validate()
+                .is_err()
+            );
+        }
+    }
+    #[test]
+    fn chain_and_subsystem() {
+        let h = Host {
+            jump: "root@box:2022,[::1]:22".into(),
+            startup: "echo ready".into(),
+            agent: true,
+            ..test_host()
+        };
+        let args = h.args("sftp", None).unwrap();
+        assert!(args.ends_with(&["-s".into(), "::1".into(), "sftp".into()]));
+        assert!(!args.contains(&"-A".into()));
+        assert!(
+            h.args("ssh", None)
+                .unwrap()
+                .last()
+                .unwrap()
+                .starts_with("echo ready")
+        );
+    }
+    #[test]
+    fn forward_loopback_only() {
+        for (mode, flag) in [("remote", "-R"), ("local", "-L"), ("dynamic", "-D")] {
+            let rule = Forward {
+                mode: mode.into(),
+                listen: 1080,
+                target: "::1".into(),
+                destination: 80,
+            };
+            let args = test_host().args("forward", Some(&rule)).unwrap();
+            assert!(args.contains(&flag.to_owned()));
+            assert!(args.iter().any(|x| x.starts_with("127.0.0.1:1080")));
+        }
+    }
+}
