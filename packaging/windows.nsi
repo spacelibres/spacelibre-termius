@@ -49,7 +49,7 @@ VIAddVersionKey "LegalCopyright" "spacelibre"
 Section
   SetShellVarContext current
   SetOutPath "$INSTDIR"
-  File "..\target\release\${BIN}"
+  File "${BINPATH}"
   File "..\README.md"
   File "..\CHANGELOG.md"
   File "..\docs\features.md"

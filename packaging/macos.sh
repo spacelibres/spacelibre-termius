@@ -8,7 +8,7 @@ root=$(mktemp -d)
 app="$root/spacelibre SSH.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 lipo -create target/{aarch64,x86_64}-apple-darwin/release/spacelibre-termius -output "$app/Contents/MacOS/spacelibre-termius"
-lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/spacelibre-termius"
+lipo "$app/Contents/MacOS/spacelibre-termius" -verify_arch arm64 x86_64
 cp README.md CHANGELOG.md docs/features.md output/THIRD-PARTY-NOTICES.txt "$app/Contents/Resources/"
 icons=$(mktemp -d)/app.iconset
 mkdir "$icons"
@@ -34,3 +34,4 @@ plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 pkgbuild --root "$root" --identifier cn.spacelibre.ssh --version "$version" --install-location /Applications "output/spacelibre-ssh-$version-macos-universal.pkg"
+pkgutil --payload-files "output/spacelibre-ssh-$version-macos-universal.pkg" | grep 'Contents/MacOS/spacelibre-termius$'

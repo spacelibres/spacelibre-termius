@@ -2,6 +2,7 @@
 param([switch]$Pending, [switch]$Release)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Resolve-Path (Join-Path $PSScriptRoot '..'))
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
 function Invoke-CheckedStep {
     param([string]$Program, [string[]]$Arguments)
     & $Program @Arguments
@@ -18,13 +19,13 @@ Invoke-CheckedStep cargo @('fmt','--check')
 Invoke-CheckedStep cargo @('clippy','--locked','--all-targets','--','-D','warnings')
 Invoke-CheckedStep cargo @('test','--locked','--','--include-ignored')
 Invoke-CheckedStep cargo @('build','--locked')
-$proc = Start-Process -FilePath '.\target\debug\spacelibre-termius.exe' -ArgumentList '--smoke' -WindowStyle Hidden -Wait -PassThru
+$proc = Start-Process -FilePath (Join-Path $target 'debug/spacelibre-termius.exe') -ArgumentList '--smoke' -WindowStyle Hidden -Wait -PassThru
 if ($proc.ExitCode -ne 0) { throw "WebView2 smoke test failed with $($proc.ExitCode)" }
 Write-Output 'Desktop smoke test passed.'
 if ($Release) {
     Invoke-CheckedStep cargo @('build','--locked','--release')
     Invoke-CheckedStep cargo @('test','--locked','--release','--','--include-ignored')
-    $exe = Get-Item -LiteralPath '.\target\release\spacelibre-termius.exe'
+    $exe = Get-Item -LiteralPath (Join-Path $target 'release/spacelibre-termius.exe')
     $version = (Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
     if ($exe.VersionInfo.ProductVersion -ne $version) { throw 'Windows binary version mismatch' }
     Invoke-CheckedStep node @('scripts/notices.mjs')

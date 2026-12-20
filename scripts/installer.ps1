@@ -3,9 +3,10 @@ param([string]$Compiler='makensis.exe',[switch]$Smoke)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath (Resolve-Path (Join-Path $PSScriptRoot '..'))
 $version=(Get-Content -Raw -LiteralPath 'package.json' | ConvertFrom-Json).version
-$exe=Get-Item -LiteralPath 'target/release/spacelibre-termius.exe'
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
+$exe=Get-Item -LiteralPath (Join-Path $target 'release/spacelibre-termius.exe')
 if ($exe.VersionInfo.ProductVersion -ne $version) { throw 'Rebuild the release executable first.' }
-& $Compiler /V2 "/DVERSION=$version" packaging/windows.nsi
+& $Compiler /V2 "/DVERSION=$version" "/DBINPATH=$($exe.FullName)" packaging/windows.nsi
 if ($LASTEXITCODE -ne 0) { throw 'NSIS failed' }
 $setup=Get-Item -LiteralPath "output/spacelibre-ssh-$version-windows-x64-setup.exe"
 if ($Smoke) {
