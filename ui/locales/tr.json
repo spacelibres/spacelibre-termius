@@ -360,5 +360,8 @@
   "Not a regular file": "Normal bir dosya değil",
   "Completed": "Tamamlandı",
   "Failed": "Başarısız",
-  "Waiting": "Bekliyor"
+  "Waiting": "Bekliyor",
+  "Resume transfer": "Aktarımı sürdür",
+  "Verify existing data and append the rest?": "Mevcut veriler doğrulanıp eşleşirse kalan kısım eklensin mi?",
+  "The partial file does not match the source.": "Kısmi dosya kaynakla eşleşmiyor."
 }

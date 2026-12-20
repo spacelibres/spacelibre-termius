@@ -360,5 +360,8 @@
   "Not a regular file": "ليس ملفًا عاديًا",
   "Completed": "اكتمل",
   "Failed": "فشل",
-  "Waiting": "قيد الانتظار"
+  "Waiting": "قيد الانتظار",
+  "Resume transfer": "استئناف النقل",
+  "Verify existing data and append the rest?": "هل تريد فحص البيانات الموجودة وإلحاق الباقي إن تطابقت؟",
+  "The partial file does not match the source.": "الملف الجزئي لا يطابق المصدر."
 }

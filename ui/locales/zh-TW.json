@@ -360,5 +360,8 @@
   "Not a regular file": "不是一般檔案",
   "Completed": "已完成",
   "Failed": "失敗",
-  "Waiting": "等候中"
+  "Waiting": "等候中",
+  "Resume transfer": "續傳檔案",
+  "Verify existing data and append the rest?": "核對現有內容，相符後附加剩餘資料？",
+  "The partial file does not match the source.": "現有檔案內容或長度與來源不符。"
 }

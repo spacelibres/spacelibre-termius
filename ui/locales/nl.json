@@ -360,5 +360,8 @@
   "Not a regular file": "Geen gewoon bestand",
   "Completed": "Voltooid",
   "Failed": "Mislukt",
-  "Waiting": "Wachten"
+  "Waiting": "Wachten",
+  "Resume transfer": "Overdracht hervatten",
+  "Verify existing data and append the rest?": "Bestaande gegevens controleren en de rest toevoegen als ze overeenkomen?",
+  "The partial file does not match the source.": "Het gedeeltelijke bestand komt niet overeen met de bron."
 }

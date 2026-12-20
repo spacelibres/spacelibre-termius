@@ -360,5 +360,8 @@
   "Not a regular file": "일반 파일이 아닙니다",
   "Completed": "완료",
   "Failed": "실패",
-  "Waiting": "대기 중"
+  "Waiting": "대기 중",
+  "Resume transfer": "이어서 전송",
+  "Verify existing data and append the rest?": "기존 데이터가 일치하면 나머지를 추가할까요?",
+  "The partial file does not match the source.": "부분 파일이 원본과 일치하지 않습니다."
 }

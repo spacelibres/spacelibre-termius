@@ -360,5 +360,8 @@
   "Not a regular file": "Not a regular file",
   "Completed": "Completed",
   "Failed": "Failed",
-  "Waiting": "Waiting"
+  "Waiting": "Waiting",
+  "Resume transfer": "Resume transfer",
+  "Verify existing data and append the rest?": "Verify existing data and append the rest?",
+  "The partial file does not match the source.": "The partial file does not match the source."
 }

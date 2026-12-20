@@ -360,5 +360,8 @@
   "Not a regular file": "فایل عادی نیست",
   "Completed": "تکمیل شد",
   "Failed": "ناموفق",
-  "Waiting": "در انتظار"
+  "Waiting": "در انتظار",
+  "Resume transfer": "ازسرگیری انتقال",
+  "Verify existing data and append the rest?": "داده‌های موجود بررسی شوند و در صورت تطابق، بقیه افزوده شود؟",
+  "The partial file does not match the source.": "فایل ناقص با مبدأ مطابقت ندارد."
 }

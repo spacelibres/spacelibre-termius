@@ -360,5 +360,8 @@
   "Not a regular file": "ไม่ใช่ไฟล์ปกติ",
   "Completed": "เสร็จแล้ว",
   "Failed": "ล้มเหลว",
-  "Waiting": "กำลังรอ"
+  "Waiting": "กำลังรอ",
+  "Resume transfer": "ถ่ายโอนต่อ",
+  "Verify existing data and append the rest?": "ตรวจสอบข้อมูลเดิมและเขียนส่วนที่เหลือต่อหากตรงกันหรือไม่",
+  "The partial file does not match the source.": "ไฟล์ที่ยังไม่สมบูรณ์ไม่ตรงกับต้นฉบับ"
 }

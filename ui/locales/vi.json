@@ -360,5 +360,8 @@
   "Not a regular file": "Không phải tệp thông thường",
   "Completed": "Hoàn tất",
   "Failed": "Thất bại",
-  "Waiting": "Đang chờ"
+  "Waiting": "Đang chờ",
+  "Resume transfer": "Tiếp tục truyền tệp",
+  "Verify existing data and append the rest?": "Kiểm tra dữ liệu hiện có và ghi thêm phần còn lại nếu khớp?",
+  "The partial file does not match the source.": "Tệp chưa hoàn chỉnh không khớp với nguồn."
 }

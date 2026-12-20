@@ -360,5 +360,8 @@
   "Not a regular file": "不是普通文件",
   "Completed": "已完成",
   "Failed": "失败",
-  "Waiting": "等待中"
+  "Waiting": "等待中",
+  "Resume transfer": "断点续传",
+  "Verify existing data and append the rest?": "核对已有内容，匹配后追加剩余数据？",
+  "The partial file does not match the source.": "已有文件内容或长度与源文件不匹配。"
 }

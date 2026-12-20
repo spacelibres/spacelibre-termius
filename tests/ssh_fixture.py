@@ -104,7 +104,9 @@ class Files(ssh.SFTPServerInterface):
         except OSError:
             return ssh.SFTP_FAILURE
         handle = ssh.SFTPHandle(flags)
-        if flags & os.O_WRONLY:
+        if flags & os.O_RDWR:
+            handle.readfile = handle.writefile = os.fdopen(fd, "r+b", buffering=0)
+        elif flags & os.O_WRONLY:
             handle.writefile = os.fdopen(fd, "wb")
         else:
             handle.readfile = os.fdopen(fd, "rb")

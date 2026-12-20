@@ -15,7 +15,7 @@ use std::{
 };
 use tokio::{
     fs,
-    io::{self, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    io::{self, AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt, AsyncWrite, AsyncWriteExt},
     process::{Child, Command},
     sync::watch,
 };
@@ -70,6 +70,43 @@ async fn transfer(
     dst.flush().await?;
     report(bytes);
     Ok(bytes)
+}
+
+// Only an explicit resume request may open an existing destination for writing.
+// Compare every byte on the same handles used to append, including the end of
+// the partial file. An old directory listing alone is never proof of a match.
+async fn resume(
+    src: &mut (impl AsyncRead + Unpin),
+    dst: &mut (impl AsyncRead + AsyncWrite + AsyncSeek + Unpin),
+    offset: u64,
+    control: &mut watch::Receiver<Control>,
+    batch: u64,
+    mut report: impl FnMut(u64),
+) -> Result<u64> {
+    let mismatch = tr("The partial file does not match the source.");
+    ensure!(offset > 0, mismatch);
+    dst.rewind().await?;
+    let mut left = vec![0u8; 64 * 1024];
+    let mut right = vec![0u8; left.len()];
+    let mut checked = 0u64;
+    let mut last = Instant::now();
+    while checked < offset {
+        checkpoint(control, batch).await?;
+        let n = (offset - checked).min(left.len() as u64) as usize;
+        src.read_exact(&mut left[..n]).await.context(mismatch)?;
+        dst.read_exact(&mut right[..n]).await.context(mismatch)?;
+        ensure!(left[..n] == right[..n], mismatch);
+        checked += n as u64;
+        if last.elapsed() >= Duration::from_millis(100) {
+            report(checked);
+            last = Instant::now();
+        }
+    }
+    ensure!(dst.read(&mut right[..1]).await? == 0, mismatch);
+    report(offset);
+    let appended = transfer(src, dst, control, batch, |n| report(offset + n)).await?;
+    ensure!(appended > 0, mismatch);
+    Ok(appended)
 }
 
 pub struct Browser {
@@ -244,6 +281,13 @@ impl Browser {
         };
         let new = OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE;
         let batch = p["batch"].as_u64().unwrap_or(0);
+        let offset = p
+            .get("resumeAt")
+            .map(|n| {
+                n.as_u64()
+                    .context(tr("The partial file does not match the source."))
+            })
+            .transpose()?;
         match action {
             "mkdir" => s.create_dir(path).await?,
             "rename" => s.rename(path, join(dir, field(p, "to")?)?).await?,
@@ -271,11 +315,29 @@ impl Browser {
             }
             "download" => {
                 checkpoint(control, batch).await?;
-                ensure!(
-                    s.symlink_metadata(path.as_str()).await?.is_regular(),
-                    tr("Not a regular file")
-                );
+                let remote = s.symlink_metadata(path.as_str()).await?;
+                ensure!(remote.is_regular(), tr("Not a regular file"));
                 let mut source = s.open(path).await?;
+                if let Some(offset) = offset {
+                    let file = local()?;
+                    let meta = fs::symlink_metadata(&file).await?;
+                    ensure!(
+                        meta.is_file()
+                            && meta.len() == offset
+                            && remote.size.is_some_and(|size| size > offset),
+                        tr("The partial file does not match the source.")
+                    );
+                    let mut dest = fs::OpenOptions::new()
+                        .read(true)
+                        .append(true)
+                        .share_mode(1)
+                        .open(file)
+                        .await?;
+                    let appended =
+                        resume(&mut source, &mut dest, offset, control, batch, report).await?;
+                    dest.sync_all().await?;
+                    return Ok(json!(appended));
+                }
                 let mut dest = fs::File::create_new(local()?)
                     .await
                     .context(tr("The local file already exists or cannot be written."))?;
@@ -291,6 +353,25 @@ impl Browser {
                     tr("Not a regular file")
                 );
                 let mut source = fs::File::open(input).await?;
+                if let Some(offset) = offset {
+                    let meta = s.symlink_metadata(path.as_str()).await?;
+                    ensure!(
+                        meta.is_regular()
+                            && meta.size == Some(offset)
+                            && source.metadata().await?.len() > offset,
+                        tr("The partial file does not match the source.")
+                    );
+                    let mut dest = s
+                        .open_with_flags(
+                            path,
+                            OpenFlags::READ | OpenFlags::WRITE | OpenFlags::APPEND,
+                        )
+                        .await?;
+                    let appended =
+                        resume(&mut source, &mut dest, offset, control, batch, report).await?;
+                    dest.close().await?;
+                    return Ok(json!(appended));
+                }
                 let mut dest = s
                     .open_with_flags(path, new)
                     .await
@@ -464,6 +545,26 @@ async fn loopback_ssh_sftp() -> Result<()> {
     assert!(b.execute(&call("upload")).await.is_err());
     assert!(b.execute(&call("download")).await.is_err());
     assert_eq!(b.execute(&call("read")).await?, body);
+    // Simulate an interrupted copy inside the fixture only. Split in the middle
+    // of a UTF-8 sequence and beyond the first 64 KiB verification block.
+    let partial = &body.as_bytes()[..72005];
+    let mut corrupt = partial.to_vec();
+    *corrupt.last_mut().unwrap() ^= 1;
+    let remote_file = base.join("remote").join("sample.txt");
+    for (direction, destination) in [("download", &file), ("upload", &remote_file)] {
+        let mut op = call(direction);
+        op["resumeAt"] = json!(partial.len());
+        assert!(b.execute(&op).await.is_err());
+        assert_eq!(fs::read(destination).await?, body.as_bytes());
+        fs::write(destination, &corrupt).await?;
+        assert!(b.execute(&op).await.is_err());
+        assert_eq!(fs::read(destination).await?, corrupt);
+        fs::write(destination, partial).await?;
+        assert!(b.execute(&call(direction)).await.is_err());
+        assert_eq!(b.execute(&op).await?, body.len() - partial.len());
+        assert_eq!(fs::read(destination).await?, body.as_bytes());
+        assert!(b.execute(&op).await.is_err());
+    }
     let mut edit = call("write");
     edit["text"] = json!("changed");
     edit["original"] = json!("stale");

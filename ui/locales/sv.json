@@ -360,5 +360,8 @@
   "Not a regular file": "Inte en vanlig fil",
   "Completed": "Klart",
   "Failed": "Misslyckades",
-  "Waiting": "Väntar"
+  "Waiting": "Väntar",
+  "Resume transfer": "Återuppta överföring",
+  "Verify existing data and append the rest?": "Kontrollera befintliga data och lägg till resten om de stämmer?",
+  "The partial file does not match the source.": "Den ofullständiga filen stämmer inte med källan."
 }

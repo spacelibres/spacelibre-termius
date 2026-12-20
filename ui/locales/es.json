@@ -360,5 +360,8 @@
   "Not a regular file": "No es un archivo normal",
   "Completed": "Completado",
   "Failed": "Error",
-  "Waiting": "En espera"
+  "Waiting": "En espera",
+  "Resume transfer": "Reanudar transferencia",
+  "Verify existing data and append the rest?": "¿Verificar los datos existentes y añadir el resto si coinciden?",
+  "The partial file does not match the source.": "El archivo parcial no coincide con el origen."
 }

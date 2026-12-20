@@ -68,7 +68,7 @@ try {
               rows: [
                 { name: "work", dir: true },
                 { name: "readme.md", size: 219 },
-                { name: "output.txt", size: 45 },
+                { name: "another.txt", size: 45 },
               ],
             };
           if (payload.action === "read") result = "Example content";
@@ -161,6 +161,22 @@ try {
   await btn("下载 · 2").click();
   await page.getByText(/下载完成/).waitFor();
   assert.equal(await page.evaluate(() => window.transfers.length), 6);
+  assert.equal(await btn("断点续传").count(), 1);
+  page.once("dialog", (d) => d.dismiss());
+  await btn("断点续传").click();
+  assert.equal(await page.evaluate(() => window.transfers.length), 6);
+  page.once("dialog", (d) => {
+    assert.match(d.message(), /another\.txt/);
+    assert.match(d.message(), /45 B \/ 900 B/);
+    return d.accept();
+  });
+  await btn("断点续传").click();
+  await page.locator(".filemessage").filter({ hasText: "上传完成" }).waitFor();
+  assert.equal(await page.evaluate(() => window.transfers.at(-1).resumeAt), 45);
+  assert.equal(
+    await page.evaluate(() => window.transfers[0].resumeAt),
+    undefined,
+  );
   const file = page.locator(".file").filter({ hasText: "readme.md" });
   await file.hover();
   await file.getByRole("button", { name: "编辑文本" }).click();

@@ -360,5 +360,8 @@
   "Not a regular file": "זה אינו קובץ רגיל",
   "Completed": "הושלם",
   "Failed": "נכשל",
-  "Waiting": "בהמתנה"
+  "Waiting": "בהמתנה",
+  "Resume transfer": "חידוש העברה",
+  "Verify existing data and append the rest?": "לבדוק את הנתונים הקיימים ולהוסיף את השאר אם הם תואמים?",
+  "The partial file does not match the source.": "הקובץ החלקי אינו תואם למקור."
 }

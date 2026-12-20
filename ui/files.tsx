@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Pause,
   Play,
+  StepForward,
   Square,
 } from "lucide";
 import { call, errorText } from "./bridge";
@@ -33,6 +34,7 @@ interface Listing {
 }
 interface Batch {
   server: boolean;
+  offset?: number;
   rows: Row[];
   results: (number | string)[];
   bytes: number;
@@ -140,13 +142,24 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
     )
       close();
   }
-  function transfer(server: boolean, rows: Row[]) {
+  function transfer(server: boolean, rows: Row[], resumeAt?: number) {
     if (!rows.length || busy || !local.path || !remote.path) return;
     const action = server ? tr("Download") : tr("Upload");
+    if (resumeAt !== undefined) {
+      const item = rows[0];
+      const details = [
+        tr("Resume transfer") + " · " + action,
+        "\u2068" + item.name + "\u2069",
+        bytes(resumeAt) + " / " + bytes(item.size),
+        tr("Verify existing data and append the rest?"),
+      ];
+      if (!confirm(details.join("\n"))) return;
+    }
     const batch = ++batchId.current;
     stop.current = false;
     setQueue({
       server,
+      offset: resumeAt,
       rows,
       results: [],
       bytes: 0,
@@ -164,7 +177,7 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
         try {
           result = await request<number>(
             server ? "download" : "upload",
-            { name, batch },
+            { name, batch, resumeAt },
             (bytes) => {
               setQueue((q) => q && { ...q, bytes });
             },
@@ -214,7 +227,11 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
   function transfers(q: Batch) {
     const i = q.results.length;
     const current = q.rows[i];
-    const action = q.server ? tr("Download") : tr("Upload");
+    const action = q.offset
+      ? tr("Resume transfer")
+      : q.server
+        ? tr("Download")
+        : tr("Upload");
     const failures = q.results.filter(
       (result) => typeof result === "string",
     ).length;
@@ -326,6 +343,11 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
         a.name.localeCompare(b.name, currentLocale()),
     );
     const files = rows.filter((r) => !r.link && !r.dir);
+    const sizes = new Map(
+      (server ? local : remote).rows
+        .filter((r) => !r.dir && !r.link)
+        .map((r) => [r.name, r.size]),
+    );
     const checked = selected[side(server)];
     const choose = (items: Set<string>) =>
       select((cur) => ({ ...cur, [side(server)]: items }));
@@ -404,6 +426,7 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
         <div class="filelist">
           {rows.map((row) => {
             const { name, dir, link, mode } = row;
+            const offset = sizes.get(name) ?? 0;
             const path =
               listing.path.replace(/[\\/]$/, "") + (server ? "/" : "\\") + name;
             return (
@@ -473,6 +496,14 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
                           onClick={() => modify("remove", name)}
                         />
                       </div>
+                    )}
+                    {!dir && offset > 0 && offset < row.size && (
+                      <Btn
+                        title={tr("Resume transfer")}
+                        icon={StepForward}
+                        disabled={!ready}
+                        onClick={() => transfer(server, [row], offset)}
+                      />
                     )}
                     {!dir && (
                       <Btn

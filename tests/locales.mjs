@@ -56,6 +56,7 @@ export async function checkLanguages(page, shot) {
     await check(lang, "hosts");
     if (["en", "ar", "de"].includes(lang)) await shot(lang);
     await page.locator(".toolbar button").first().click();
+    await page.locator("dialog[open]").waitFor();
     assert.equal(
       await page.locator("dialog h2").innerText(),
       dict["New host"],
@@ -68,6 +69,7 @@ export async function checkLanguages(page, shot) {
     );
     await check(lang, "dialog");
     await page.keyboard.press("Escape");
+    await page.locator("dialog").waitFor({ state: "detached" });
     await page.locator("nav button").last().click();
     assert.equal(
       await page.locator(".settings select[name=language]").inputValue(),

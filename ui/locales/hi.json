@@ -360,5 +360,8 @@
   "Not a regular file": "यह सामान्य फ़ाइल नहीं है",
   "Completed": "पूर्ण",
   "Failed": "विफल",
-  "Waiting": "प्रतीक्षारत"
+  "Waiting": "प्रतीक्षारत",
+  "Resume transfer": "स्थानांतरण फिर शुरू करें",
+  "Verify existing data and append the rest?": "मौजूदा डेटा की जाँच करके मेल खाने पर शेष डेटा जोड़ें?",
+  "The partial file does not match the source.": "अधूरी फ़ाइल स्रोत से मेल नहीं खाती।"
 }
