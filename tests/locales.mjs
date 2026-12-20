@@ -12,6 +12,27 @@ const params = (s) => s.match(/(?<!\{)\{\w+\}(?!\})/g)?.sort() || [];
 for (const lang of codes) {
   const dict = json("ui/locales/" + lang + ".json");
   assert.deepEqual(Object.keys(dict).sort(), Object.keys(english).sort(), lang);
+  for (const [a, b] of [
+    ["Enable Windows Hello lock", "Disable Windows Hello lock"],
+    ["Upload", "Download"],
+    ["Upload complete", "Download complete"],
+    ["Remote path", "Local path"],
+    ["Save", "Cancel"],
+    ["Local forwarding", "Remote forwarding"],
+    ["Keep encrypted password", "Remove saved password"],
+    ["Pause", "Resume"],
+  ])
+    assert.notEqual(dict[a].trim(), dict[b].trim(), lang + " " + a + " / " + b);
+  const disable = dict["Disable Windows Hello lock"];
+  assert.match(disable, /Windows Hello/, lang);
+  if (lang === "fa" || lang === "ru")
+    assert.doesNotMatch(disable, /دانلود|скачать/i);
+  if (lang === "de") {
+    for (const [name, text] of Object.entries(dict)) {
+      if (/host|port/i.test(name))
+        assert.doesNotMatch(text, /Hafen|Gastgeber/i, name);
+    }
+  }
   for (const [k, v] of Object.entries(dict)) {
     assert.ok(typeof v === "string" && v.trim().length > 0, lang + " " + k);
     assert.deepEqual(params(k), params(v), lang + " " + k);
