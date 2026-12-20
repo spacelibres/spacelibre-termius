@@ -1,6 +1,7 @@
 """Disposable loopback-only SSH/SFTP server for the Rust integration test."""
 import os
 import logging
+import secrets
 import socket
 import sys
 import subprocess
@@ -15,6 +16,7 @@ base = Path(sys.argv[1]).resolve()
 root = base / "remote"
 root.mkdir()
 host = ssh.RSAKey.generate(2048)
+password = secrets.token_urlsafe()
 user = ssh.RSAKey.generate(2048)
 key = base / "identity"
 key.touch()
@@ -25,13 +27,18 @@ user.write_private_key_file(str(key))
 
 
 class Server(ssh.ServerInterface):
+    def check_auth_password(self, username, supplied):
+        if username == "test" and supplied == password:
+            return ssh.AUTH_SUCCESSFUL
+        return ssh.AUTH_FAILED
+
     def check_auth_publickey(self, username, key):
         if username == "test" and key == user:
             return ssh.AUTH_SUCCESSFUL
         return ssh.AUTH_FAILED
 
     def get_allowed_auths(self, username):
-        return "publickey"
+        return "publickey,password"
 
     def check_channel_request(self, kind, chanid):
         if kind == "session":
@@ -136,6 +143,8 @@ with socket.socket() as listener:
     port = listener.getsockname()[1]
     (base / "known").write_text(f"[127.0.0.1]:{port} {host.get_name()} {host.get_base64()}\n")
     print(port, flush=True)
+    if len(sys.argv) > 2:
+        print(password, flush=True)
     while True:
         client, _ = listener.accept()
         threading.Thread(target=serve, args=(client,), daemon=True).start()

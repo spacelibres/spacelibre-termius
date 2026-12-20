@@ -31,6 +31,10 @@ export interface Host extends Identity {
   env: string;
   startup: string;
   baud: number;
+  credential?: string;
+  proxyType?: string;
+  proxyHost?: string;
+  proxyPort?: number;
 }
 export interface Rule extends Entry {
   hostId: string;

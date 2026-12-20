@@ -1,5 +1,5 @@
 //! OpenSSH SSH_ASKPASS helper. Credentials go back only on the helper's
-//! stdout pipe. No passwords go through WebView, command arguments or disk.
+//! stdout pipe. Only an encrypted blob may go through the WebView or disk.
 use std::{
     io::{self, Write},
     ptr::{null, null_mut},
@@ -11,7 +11,7 @@ pub fn prompt() -> i32 {
         return 1;
     };
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
-    let caption = wide("spacelibre SSH · SFTP");
+    let caption = wide("spacelibre SSH");
     let message = wide(&question);
     // Buffers and labels remain live until the native modal call returns.
     if std::env::var("SSH_ASKPASS_PROMPT").as_deref() == Ok("confirm")
@@ -31,6 +31,31 @@ pub fn prompt() -> i32 {
             1
         };
     }
+    if let Ok(blob) = std::env::var("SPACELIBRE_CREDENTIAL")
+        && !blob.is_empty()
+    {
+        let Ok((address, _, user, password)) = spacelibre_termius::connection::Host::unseal(&blob)
+        else {
+            return 1;
+        };
+        if !question
+            .trim()
+            .eq_ignore_ascii_case(&format!("{user}@{address}'s password:"))
+        {
+            return 1;
+        }
+        return i32::from(writeln!(io::stdout(), "{password}").is_err());
+    }
+    match secret(&question) {
+        Some(value) => i32::from(writeln!(io::stdout(), "{value}").is_err()),
+        None => 1,
+    }
+}
+
+pub fn secret(question: &str) -> Option<String> {
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
+    let caption = wide("spacelibre SSH");
+    let message = wide(question);
     let info = CREDUI_INFOW {
         cbSize: std::mem::size_of::<CREDUI_INFOW>() as u32,
         pszMessageText: message.as_ptr(),
@@ -59,10 +84,10 @@ pub fn prompt() -> i32 {
         )
     };
     if status != 0 {
-        return 1;
+        return None;
     }
     let n = secret.iter().position(|&x| x == 0).unwrap_or(0);
-    let result = writeln!(io::stdout(), "{}", String::from_utf16_lossy(&secret[..n]));
+    let result = String::from_utf16(&secret[..n]).ok();
     secret.fill(0);
-    i32::from(result.is_err())
+    result
 }

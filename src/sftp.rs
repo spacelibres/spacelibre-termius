@@ -80,11 +80,7 @@ const LIMIT: u64 = 1_048_576;
 impl Browser {
     pub async fn connect(h: &Host) -> Result<Self> {
         let mut command = Command::new(ssh("ssh.exe"));
-        command
-            .args(h.args("sftp", None)?)
-            .env("SSH_ASKPASS_REQUIRE", "force")
-            .env("SSH_ASKPASS", std::env::current_exe()?)
-            .env("SPACELIBRE_ASKPASS", "1");
+        command.args(h.args("sftp", None)?).envs(h.helper_env()?);
         Self::open(command).await
     }
     async fn open(mut command: Command) -> Result<Self> {

@@ -52,6 +52,20 @@ fn reply(proxy: &Proxy, rid: u64, result: Result<Value>) {
 fn dialog(op: &str, p: &Value) -> Result<Value> {
     let dialog = rfd::FileDialog::new();
     match op {
+        "password" => {
+            let host: spacelibre_termius::connection::Host = serde_json::from_value(p.clone())?;
+            host.validate()?;
+            ensure!(
+                !host.user.is_empty() && host.jump.is_empty(),
+                "请为直连主机填写用户名"
+            );
+            let msg = format!(
+                "保存 {}@{}:{} 的 SSH 密码。仅在主机指纹已受信任时自动使用。",
+                host.user, host.address, host.port
+            );
+            let password = askpass::secret(&msg).context("已取消保存密码")?;
+            Ok(json!(host.seal(&password)?))
+        }
         "pick" => {
             let path = if p["save"] == true {
                 dialog.save_file()
@@ -129,7 +143,7 @@ impl App {
                     }
                 }
             }
-            "pick" | "import" | "log" => {
+            "pick" | "import" | "log" | "password" => {
                 let proxy = self.proxy.clone();
                 thread::spawn(move || reply(&proxy, r.rid, dialog(&r.op, &r.payload)));
             }
@@ -326,6 +340,10 @@ fn desktop() -> Result<()> {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--proxy") {
+        let result = spacelibre_termius::proxy::run(&std::env::args().skip(2).collect::<Vec<_>>());
+        std::process::exit(i32::from(result.is_err()));
+    }
     if std::env::var_os("SPACELIBRE_ASKPASS").is_some() {
         std::process::exit(askpass::prompt());
     }

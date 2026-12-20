@@ -1,4 +1,5 @@
 use anyhow::{Result, bail, ensure};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
 use std::path::PathBuf;
 
@@ -17,6 +18,10 @@ pub struct Host {
     pub keep_alive: u16,
     pub startup: String,
     pub baud: u32,
+    pub proxy_type: String,
+    pub proxy_host: String,
+    pub proxy_port: u16,
+    pub credential: String,
 }
 
 #[derive(Clone, Deserialize, Default)]
@@ -79,6 +84,29 @@ fn check_hop(hop: &str) -> Result<()> {
 }
 
 impl Host {
+    pub fn seal(&self, secret: &str) -> Result<String> {
+        self.validate()?;
+        ensure!(
+            !self.user.is_empty() && !secret.is_empty() && self.jump.is_empty(),
+            "保存密码需要直连主机和用户名"
+        );
+        let bytes = serde_json::to_vec(&(&self.address, self.port, &self.user, secret))?;
+        Ok(STANDARD.encode(crate::vault::protect(&bytes, true)?))
+    }
+    pub fn unseal(code: &str) -> Result<(String, u16, String, String)> {
+        Ok(serde_json::from_slice(&crate::vault::protect(
+            &STANDARD.decode(code)?,
+            false,
+        )?)?)
+    }
+    pub fn helper_env(&self) -> Result<Vec<(&'static str, std::ffi::OsString)>> {
+        Ok(vec![
+            ("SSH_ASKPASS_REQUIRE", "force".into()),
+            ("SSH_ASKPASS", std::env::current_exe()?.into_os_string()),
+            ("SPACELIBRE_ASKPASS", "1".into()),
+            ("SPACELIBRE_CREDENTIAL", self.credential.clone().into()),
+        ])
+    }
     pub fn validate(&self) -> Result<()> {
         check_address(&self.address)?;
         ensure!(self.port > 0, "请填写有效端口");
@@ -93,6 +121,10 @@ impl Host {
             );
         }
         if !self.jump.is_empty() {
+            ensure!(
+                self.proxy_type.is_empty() && self.credential.is_empty(),
+                "跳板链不能与代理或自动填入密码同时使用"
+            );
             for hop in self.jump.split(',') {
                 check_hop(hop)?;
             }
@@ -112,6 +144,30 @@ impl Host {
             "-p".into(),
             self.port.to_string(),
         ];
+        if !self.credential.is_empty() {
+            let (address, port, user, _) = Self::unseal(&self.credential)?;
+            ensure!(
+                address == self.address && port == self.port && user == self.user,
+                "目标已更改，请移除或重新保存密码"
+            );
+            args[1] = "StrictHostKeyChecking=yes".into();
+            args.extend([
+                "-o".into(),
+                "PreferredAuthentications=password".into(),
+                "-o".into(),
+                "NumberOfPasswordPrompts=1".into(),
+            ]);
+        }
+        if !self.proxy_type.is_empty() {
+            let command = crate::proxy::command(
+                &self.proxy_type,
+                &self.proxy_host,
+                self.proxy_port,
+                &self.address,
+                self.port,
+            )?;
+            args.extend(["-o".into(), command]);
+        }
         if !self.user.is_empty() {
             args.extend(["-l".into(), self.user.clone()]);
         }

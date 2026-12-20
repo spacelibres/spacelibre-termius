@@ -592,7 +592,12 @@ function App({ vault }: { vault: Vault }) {
                           onClick={() =>
                             form({
                               type: "host",
-                              item: { ...h, id: id(), name: h.name + " 副本" },
+                              item: {
+                                ...h,
+                                credential: "",
+                                id: id(),
+                                name: h.name + " 副本",
+                              },
                             })
                           }
                         />

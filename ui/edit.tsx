@@ -13,9 +13,10 @@ import {
   type Protocol,
   id,
   newHost,
+  effective,
   upsert,
 } from "./model";
-import { report } from "./bridge";
+import { report, call } from "./bridge";
 
 export type Edit =
   | { type: "host"; item?: Host; group?: string }
@@ -57,7 +58,7 @@ export function Editor({
   const names = (rows: { name: string; id: string }[]) =>
     rows.map((r) => <option value={r.id}>{r.name}</option>);
   const hosts = v.hosts.filter((h) => h.protocol === "ssh");
-  function submit(e: TargetedSubmitEvent<HTMLFormElement>) {
+  async function submit(e: TargetedSubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const val = (k: string) => String(f.get(k) || "").trim();
@@ -85,8 +86,20 @@ export function Editor({
             startup: val("startup"),
             env: val("env"),
             baud: Number(val("baud")) || 115200,
+            credential: val("password") === "keep" ? host?.credential : "",
+            proxyType: val("proxyType"),
+            proxyHost: val("proxyHost"),
+            proxyPort: Number(val("proxyPort")),
           };
           if (!item.address) throw Error("请输入主机地址");
+          const connection = effective(v, item);
+          if (
+            item.proxyType &&
+            (!item.proxyHost || !item.proxyPort || connection.jump)
+          )
+            throw Error("使用代理需填写代理地址和端口，并移除跳板链");
+          if (val("password") === "save")
+            item.credential = await call<string>("password", connection);
           update({ hosts: upsert(v.hosts, item) });
           break;
         }
@@ -305,9 +318,46 @@ export function Editor({
             </>
           )}
           {edit.type === "host" && proto === "ssh" && (
+            <label class="full">
+              密码登录
+              <select
+                name="password"
+                defaultValue={host?.credential ? "keep" : "none"}
+              >
+                {host?.credential && (
+                  <option value="keep">保留已加密的密码</option>
+                )}
+                <option value="none">
+                  {host?.credential ? "移除已保存的密码" : "不保存"}
+                </option>
+                <option value="save">保存时通过 Windows 对话框输入</option>
+              </select>
+              <p>仅用于已核对指纹的直连主机。启用后只使用密码认证。</p>
+            </label>
+          )}
+          {edit.type === "host" && proto === "ssh" && (
             <details class="full">
               <summary>高级设置</summary>
               <div class="fields">
+                <label class="full">
+                  代理方式
+                  <select name="proxyType" defaultValue={host?.proxyType || ""}>
+                    <option value="">无</option>
+                    <option value="http">HTTP CONNECT</option>
+                    <option value="socks5">SOCKS5</option>
+                  </select>
+                </label>
+                <Field
+                  label="代理地址"
+                  name="proxyHost"
+                  value={host?.proxyHost}
+                />
+                <Field
+                  type="number"
+                  label="代理端口"
+                  name="proxyPort"
+                  value={host?.proxyPort || ""}
+                />
                 <Field
                   name="keepAlive"
                   label="保活间隔（秒）"
