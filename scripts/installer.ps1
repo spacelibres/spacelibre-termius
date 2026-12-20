@@ -33,10 +33,19 @@ if ($Smoke) {
     $start.Environment['LOCALAPPDATA']=$profileDir.FullName
     $desktop=[System.Diagnostics.Process]::Start($start)
     try {
-        if (!$desktop.WaitForInputIdle(25000) -or $desktop.WaitForExit(1000)) {throw 'Installed desktop failed to start'}
         $profile=Join-Path $profileDir.FullName 'spacelibre/terminal'
-        if (!(Test-Path -LiteralPath "$profile/window.lock") -or !(Test-Path -LiteralPath "$profile/webview")) {throw 'Installed desktop did not initialize its WebView2 profile'}
-        Write-Output 'Installed desktop and gateway started successfully.'
+        $limit=[System.Diagnostics.Stopwatch]::StartNew()
+        do {
+            if ($desktop.WaitForExit(350)) {throw "Desktop exited during startup ($($desktop.ExitCode))"}
+            $locked=Test-Path -LiteralPath "$profile/window.lock"
+            $browser=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($desktop.Id) AND Name='msedgewebview2.exe'"
+            if ($locked -and $browser) {break}
+            if ($limit.Elapsed.TotalSeconds -ge 45) {
+                throw "Desktop startup timed out. Isolated lock=$locked. Check the WebView2 Runtime on this computer."
+            }
+        } while ($true)
+        if (!$desktop.WaitForInputIdle(10000) -or $desktop.WaitForExit(1000)) {throw 'Installed desktop failed to become responsive'}
+        Write-Output 'Installed desktop, WebView2 and gateway started successfully.'
     } finally {
         if (!$desktop.HasExited) {
             if (!$desktop.CloseMainWindow() -or !$desktop.WaitForExit(5000)) { $desktop.Kill(); $desktop.WaitForExit() }
