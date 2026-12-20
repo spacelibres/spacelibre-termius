@@ -363,5 +363,7 @@
   "Waiting": "قيد الانتظار",
   "Resume transfer": "استئناف النقل",
   "Verify existing data and append the rest?": "هل تريد فحص البيانات الموجودة وإلحاق الباقي إن تطابقت؟",
-  "The partial file does not match the source.": "الملف الجزئي لا يطابق المصدر."
+  "The partial file does not match the source.": "الملف الجزئي لا يطابق المصدر.",
+  "Copy fingerprint": "نسخ البصمة",
+  "Search hosts, algorithms or fingerprints": "البحث عن مضيف أو خوارزمية أو بصمة"
 }

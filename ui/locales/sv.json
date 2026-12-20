@@ -363,5 +363,7 @@
   "Waiting": "Väntar",
   "Resume transfer": "Återuppta överföring",
   "Verify existing data and append the rest?": "Kontrollera befintliga data och lägg till resten om de stämmer?",
-  "The partial file does not match the source.": "Den ofullständiga filen stämmer inte med källan."
+  "The partial file does not match the source.": "Den ofullständiga filen stämmer inte med källan.",
+  "Copy fingerprint": "Kopiera fingeravtryck",
+  "Search hosts, algorithms or fingerprints": "Sök värdar, algoritmer eller fingeravtryck"
 }

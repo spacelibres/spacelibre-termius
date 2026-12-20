@@ -363,5 +363,7 @@
   "Waiting": "대기 중",
   "Resume transfer": "이어서 전송",
   "Verify existing data and append the rest?": "기존 데이터가 일치하면 나머지를 추가할까요?",
-  "The partial file does not match the source.": "부분 파일이 원본과 일치하지 않습니다."
+  "The partial file does not match the source.": "부분 파일이 원본과 일치하지 않습니다.",
+  "Copy fingerprint": "지문 복사",
+  "Search hosts, algorithms or fingerprints": "호스트, 알고리즘 또는 지문 검색"
 }

@@ -363,5 +363,7 @@
   "Waiting": "En espera",
   "Resume transfer": "Reanudar transferencia",
   "Verify existing data and append the rest?": "¿Verificar los datos existentes y añadir el resto si coinciden?",
-  "The partial file does not match the source.": "El archivo parcial no coincide con el origen."
+  "The partial file does not match the source.": "El archivo parcial no coincide con el origen.",
+  "Copy fingerprint": "Copiar huella",
+  "Search hosts, algorithms or fingerprints": "Buscar hosts, algoritmos o huellas"
 }

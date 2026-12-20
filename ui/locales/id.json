@@ -363,5 +363,7 @@
   "Waiting": "Menunggu",
   "Resume transfer": "Lanjutkan transfer",
   "Verify existing data and append the rest?": "Periksa data yang ada dan tambahkan sisanya jika cocok?",
-  "The partial file does not match the source.": "Berkas sebagian tidak cocok dengan sumber."
+  "The partial file does not match the source.": "Berkas sebagian tidak cocok dengan sumber.",
+  "Copy fingerprint": "Salin sidik jari",
+  "Search hosts, algorithms or fingerprints": "Cari host, algoritma, atau sidik jari"
 }

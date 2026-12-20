@@ -363,5 +363,7 @@
   "Waiting": "प्रतीक्षारत",
   "Resume transfer": "स्थानांतरण फिर शुरू करें",
   "Verify existing data and append the rest?": "मौजूदा डेटा की जाँच करके मेल खाने पर शेष डेटा जोड़ें?",
-  "The partial file does not match the source.": "अधूरी फ़ाइल स्रोत से मेल नहीं खाती।"
+  "The partial file does not match the source.": "अधूरी फ़ाइल स्रोत से मेल नहीं खाती।",
+  "Copy fingerprint": "फ़िंगरप्रिंट कॉपी करें",
+  "Search hosts, algorithms or fingerprints": "होस्ट, एल्गोरिदम या फ़िंगरप्रिंट खोजें"
 }

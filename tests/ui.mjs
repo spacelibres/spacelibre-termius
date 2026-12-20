@@ -26,6 +26,13 @@ const shot = (name) =>
 mkdirSync("output/playwright", { recursive: true });
 try {
   await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (value) => {
+          window.copied = value;
+        },
+      },
+    });
     window.ipc = {
       postMessage(raw) {
         const { op, rid, payload } = JSON.parse(raw);
@@ -45,7 +52,26 @@ try {
           op === "load"
             ? JSON.parse(localStorage.vault || "null")
             : op === "known"
-              ? []
+              ? [
+                  {
+                    host: "[example.test]:2222",
+                    algorithm: "ssh-ed25519",
+                    marker: null,
+                    fingerprint: "SHA256:aBc" + "A".repeat(40),
+                  },
+                  {
+                    host: "old.example.test",
+                    algorithm: "ssh-rsa",
+                    marker: "@revoked",
+                    fingerprint: "SHA256:" + "b".repeat(43),
+                  },
+                  {
+                    host: "*.example.test",
+                    algorithm: "ssh-ed25519",
+                    marker: "@cert-authority",
+                    fingerprint: "SHA256:" + "c".repeat(43),
+                  },
+                ]
               : null;
         if (op === "locked") result = window.locked;
         if (op === "language")
@@ -237,6 +263,33 @@ try {
   await btn("发送到会话").click();
   assert.equal(await input("dest").count(), 2);
   await btn("取消").click();
+  await nav("已知主机");
+  const known = page.locator(".fingerprints article");
+  await known.nth(2).waitFor();
+  await page.locator(".revoked").getByText("@revoked").waitFor();
+  const filter = page.getByLabel("搜索主机、算法或指纹");
+  await page.setViewportSize({ width: 800, height: 540 });
+  await shot("fingerprints");
+  assert.ok(
+    await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(".fingerprints article,.known-tools"),
+      ].every((e) => e.scrollWidth <= e.clientWidth + 2),
+    ),
+  );
+  await filter.fill("ssh-ed25519");
+  assert.equal(await known.count(), 2);
+  await filter.fill("SHA256:AbC");
+  assert.equal(await known.count(), 0);
+  await filter.fill("SHA256:aBc");
+  await btn("复制指纹").click();
+  assert.equal(
+    await page.evaluate(() => window.copied),
+    "SHA256:aBc" + "A".repeat(40),
+  );
+  await filter.fill("2222");
+  assert.equal(await known.count(), 1);
+  await page.setViewportSize({ width: 1280, height: 820 });
   for (const title of [
     "工作区",
     "密钥与身份",

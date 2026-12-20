@@ -363,5 +363,7 @@
   "Waiting": "בהמתנה",
   "Resume transfer": "חידוש העברה",
   "Verify existing data and append the rest?": "לבדוק את הנתונים הקיימים ולהוסיף את השאר אם הם תואמים?",
-  "The partial file does not match the source.": "הקובץ החלקי אינו תואם למקור."
+  "The partial file does not match the source.": "הקובץ החלקי אינו תואם למקור.",
+  "Copy fingerprint": "העתקת טביעת אצבע",
+  "Search hosts, algorithms or fingerprints": "חיפוש מארחים, אלגוריתמים או טביעות אצבע"
 }

@@ -22,6 +22,8 @@ import {
   Folder,
   PanelLeft,
   ShieldCheck,
+  Fingerprint,
+  ShieldAlert,
   Plus,
   ArrowRight,
   FolderPlus,
@@ -76,6 +78,12 @@ import "./style.css";
 import { Files } from "./files";
 import { Journal, Composer } from "./journal";
 declare const __VERSION__: string;
+interface KnownHost {
+  host: string;
+  algorithm: string;
+  marker: "@revoked" | "@cert-authority" | null;
+  fingerprint: string;
+}
 const getPages = () =>
   ({
     hosts: [tr("Hosts"), Server],
@@ -175,7 +183,7 @@ function App({ vault }: { vault: Vault }) {
   const [connect, showConnect] = useState(false);
   const [split, showSplit] = useState(false);
   const [snippet, choose] = useState<Snippet>();
-  const [known, keys] = useState<string[][]>([]);
+  const [known, keys] = useState<KnownHost[]>([]);
   const [imports, preview] = useState<Host[]>();
   const [browser, browse] = useState<Host>();
   const [address, setAddress] = useState("");
@@ -207,7 +215,13 @@ function App({ vault }: { vault: Vault }) {
       .then(() => setError(""))
       .catch((e) => setError(errorText(e)));
   }
-  const reloadKnown = () => call<string[][]>("known").then(keys).catch(report);
+  const reloadKnown = () =>
+    call<KnownHost[]>("known")
+      .then(keys)
+      .catch((e) => {
+        keys([]);
+        report(e);
+      });
   function languagePicker(compact = false) {
     return (
       <label class={compact ? "language compact-picker" : "language"}>
@@ -954,32 +968,68 @@ function App({ vault }: { vault: Vault }) {
             detail={tr("The last 300 connection requests are stored.")}
           />
         );
-      case "known":
+      case "known": {
+        const matches = known.filter(
+          (k) =>
+            contains([k.host, k.algorithm, k.marker].join(" "), query) ||
+            k.fingerprint.includes(query.trim()),
+        );
+        const prompt = tr("Search hosts, algorithms or fingerprints");
         return (
           <>
-            <div class="row">
+            <div class="toolbar row known-tools">
+              <div class="line filter">
+                <I icon={Search} />
+                <input
+                  type="search"
+                  aria-label={prompt}
+                  placeholder={prompt}
+                  value={query}
+                  onInput={(event) => search(event.currentTarget.value)}
+                />
+              </div>
               <button onClick={reloadKnown}>
                 <I icon={RefreshCw} />
                 {tr("Refresh")}
               </button>
               <span class="hint">
-                {tr("OpenSSH known_hosts for this user")}
+                {tr("OpenSSH known_hosts for this user")} · {matches.length}/
+                {known.length}
               </span>
             </div>
-            {known.length ? (
-              <section class="rows">
-                {known.map(([name, algorithm]) => (
-                  <article>
-                    <I icon={ShieldCheck} />
-                    <code class="grow">{name}</code>
-                    <small>{algorithm}</small>
+            {matches.length ? (
+              <section class="rows fingerprints">
+                {matches.map(({ host, algorithm, marker, fingerprint }) => (
+                  <article class={marker === "@revoked" ? "revoked" : ""}>
+                    <I
+                      icon={marker === "@revoked" ? ShieldAlert : Fingerprint}
+                      size={22}
+                    />
+                    <div class="grow">
+                      <div class="row">
+                        <code>{host}</code>
+                        <small dir="ltr">{algorithm}</small>
+                        {marker && <strong dir="ltr">{marker}</strong>}
+                      </div>
+                      <code>{fingerprint}</code>
+                    </div>
+                    <Btn
+                      title={tr("Copy fingerprint")}
+                      icon={Copy}
+                      onClick={() =>
+                        navigator.clipboard
+                          .writeText(fingerprint)
+                          .then(() => notify(tr("Copied")))
+                          .catch(report)
+                      }
+                    />
                   </article>
                 ))}
               </section>
             ) : (
               <Empty
                 icon={icon}
-                title={tr("No known hosts")}
+                title={query ? tr("No matching hosts") : tr("No known hosts")}
                 detail={tr(
                   "Verify the host fingerprint through a trusted channel before connecting.",
                 )}
@@ -987,6 +1037,7 @@ function App({ vault }: { vault: Vault }) {
             )}
           </>
         );
+      }
       case "settings":
         return (
           <section class="settings">

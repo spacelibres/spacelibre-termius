@@ -363,5 +363,7 @@
   "Waiting": "Ожидание",
   "Resume transfer": "Возобновить передачу",
   "Verify existing data and append the rest?": "Проверить данные и при совпадении дописать остаток?",
-  "The partial file does not match the source.": "Частичный файл не совпадает с исходным."
+  "The partial file does not match the source.": "Частичный файл не совпадает с исходным.",
+  "Copy fingerprint": "Копировать отпечаток",
+  "Search hosts, algorithms or fingerprints": "Поиск хостов, алгоритмов и отпечатков"
 }

@@ -363,5 +363,7 @@
   "Waiting": "Bekliyor",
   "Resume transfer": "Aktarımı sürdür",
   "Verify existing data and append the rest?": "Mevcut veriler doğrulanıp eşleşirse kalan kısım eklensin mi?",
-  "The partial file does not match the source.": "Kısmi dosya kaynakla eşleşmiyor."
+  "The partial file does not match the source.": "Kısmi dosya kaynakla eşleşmiyor.",
+  "Copy fingerprint": "Parmak izini kopyala",
+  "Search hosts, algorithms or fingerprints": "Sunucu, algoritma veya parmak izi ara"
 }

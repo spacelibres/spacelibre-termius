@@ -363,5 +363,7 @@
   "Waiting": "Đang chờ",
   "Resume transfer": "Tiếp tục truyền tệp",
   "Verify existing data and append the rest?": "Kiểm tra dữ liệu hiện có và ghi thêm phần còn lại nếu khớp?",
-  "The partial file does not match the source.": "Tệp chưa hoàn chỉnh không khớp với nguồn."
+  "The partial file does not match the source.": "Tệp chưa hoàn chỉnh không khớp với nguồn.",
+  "Copy fingerprint": "Sao chép dấu vân tay",
+  "Search hosts, algorithms or fingerprints": "Tìm máy chủ, thuật toán hoặc dấu vân tay"
 }

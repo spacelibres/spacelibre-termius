@@ -320,15 +320,7 @@ impl App {
                 } else {
                     String::new()
                 };
-                return Ok(json!(
-                    text.lines()
-                        .filter(|l| !l.trim().starts_with('#'))
-                        .filter_map(|l| {
-                            let mut iter = l.split_whitespace();
-                            Some((iter.next()?, iter.next()?))
-                        })
-                        .collect::<Vec<_>>()
-                ));
+                return Ok(json!(spacelibre_termius::known::records(&text)));
             }
             _ => bail!(tr("Unknown request")),
         }

@@ -1,5 +1,6 @@
 pub mod connection;
 pub mod i18n;
+pub mod known;
 pub mod proxy;
 pub mod session;
 pub mod sftp;

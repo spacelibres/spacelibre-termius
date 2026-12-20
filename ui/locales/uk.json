@@ -363,5 +363,7 @@
   "Waiting": "Очікування",
   "Resume transfer": "Відновити передавання",
   "Verify existing data and append the rest?": "Перевірити наявні дані та дописати решту, якщо вони збігаються?",
-  "The partial file does not match the source.": "Частковий файл не відповідає джерелу."
+  "The partial file does not match the source.": "Частковий файл не відповідає джерелу.",
+  "Copy fingerprint": "Копіювати відбиток",
+  "Search hosts, algorithms or fingerprints": "Пошук хостів, алгоритмів або відбитків"
 }

@@ -363,5 +363,7 @@
   "Waiting": "در انتظار",
   "Resume transfer": "ازسرگیری انتقال",
   "Verify existing data and append the rest?": "داده‌های موجود بررسی شوند و در صورت تطابق، بقیه افزوده شود؟",
-  "The partial file does not match the source.": "فایل ناقص با مبدأ مطابقت ندارد."
+  "The partial file does not match the source.": "فایل ناقص با مبدأ مطابقت ندارد.",
+  "Copy fingerprint": "کپی اثر انگشت",
+  "Search hosts, algorithms or fingerprints": "جستجوی میزبان، الگوریتم یا اثر انگشت"
 }

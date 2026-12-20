@@ -363,5 +363,7 @@
   "Waiting": "待機中",
   "Resume transfer": "転送を再開",
   "Verify existing data and append the rest?": "既存の内容を照合し、一致すれば残りを追記しますか？",
-  "The partial file does not match the source.": "部分ファイルが転送元と一致しません。"
+  "The partial file does not match the source.": "部分ファイルが転送元と一致しません。",
+  "Copy fingerprint": "フィンガープリントをコピー",
+  "Search hosts, algorithms or fingerprints": "ホスト、アルゴリズム、フィンガープリントを検索"
 }

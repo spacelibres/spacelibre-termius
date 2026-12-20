@@ -363,5 +363,7 @@
   "Waiting": "กำลังรอ",
   "Resume transfer": "ถ่ายโอนต่อ",
   "Verify existing data and append the rest?": "ตรวจสอบข้อมูลเดิมและเขียนส่วนที่เหลือต่อหากตรงกันหรือไม่",
-  "The partial file does not match the source.": "ไฟล์ที่ยังไม่สมบูรณ์ไม่ตรงกับต้นฉบับ"
+  "The partial file does not match the source.": "ไฟล์ที่ยังไม่สมบูรณ์ไม่ตรงกับต้นฉบับ",
+  "Copy fingerprint": "คัดลอกลายนิ้วมือ",
+  "Search hosts, algorithms or fingerprints": "ค้นหาโฮสต์ อัลกอริทึม หรือลายนิ้วมือ"
 }

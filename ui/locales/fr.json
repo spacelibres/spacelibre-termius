@@ -363,5 +363,7 @@
   "Waiting": "En attente",
   "Resume transfer": "Reprendre le transfert",
   "Verify existing data and append the rest?": "Vérifier les données existantes et ajouter la suite si elles correspondent ?",
-  "The partial file does not match the source.": "Le fichier partiel ne correspond pas à la source."
+  "The partial file does not match the source.": "Le fichier partiel ne correspond pas à la source.",
+  "Copy fingerprint": "Copier l’empreinte",
+  "Search hosts, algorithms or fingerprints": "Rechercher un hôte, un algorithme ou une empreinte"
 }
