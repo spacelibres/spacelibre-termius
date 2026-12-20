@@ -1,7 +1,16 @@
+import {
+  tr,
+  format,
+  currentLocale,
+  languages,
+  setLanguage,
+  type Preference,
+} from "./i18n";
 import { render, type ComponentChildren } from "preact";
 import { useEffect, useState, useRef } from "preact/hooks";
 import {
   SquareTerminal,
+  Languages,
   Server,
   RefreshCw,
   KeyRound,
@@ -67,29 +76,32 @@ import "./style.css";
 import { Files } from "./files";
 import { Journal, Composer } from "./journal";
 declare const __VERSION__: string;
-const pages = {
-  hosts: ["主机", Server],
-  files: ["SFTP", FolderSync],
-  workspaces: ["工作区", PanelsTopLeft],
-  identities: ["密钥与身份", KeyRound],
-  rules: ["端口转发", Network],
-  snippets: ["命令片段", FileCode2],
-  known: ["已知主机", ShieldCheck],
-  history: ["连接历史", History],
-  logs: ["会话日志", ScrollText],
-  settings: ["设置", Settings],
-} satisfies Record<string, [string, IconNode]>;
-type Page = keyof typeof pages;
-const shells: Launch[] = [
+const getPages = () =>
+  ({
+    hosts: [tr("Hosts"), Server],
+    files: ["SFTP", FolderSync],
+    workspaces: [tr("Workspaces"), PanelsTopLeft],
+    identities: [tr("Keys & identities"), KeyRound],
+    rules: [tr("Port forwarding"), Network],
+    snippets: [tr("Snippets"), FileCode2],
+    known: [tr("Known hosts"), ShieldCheck],
+    history: [tr("Connection history"), History],
+    logs: [tr("Session logs"), ScrollText],
+    settings: [tr("Settings"), Settings],
+  }) satisfies Record<string, [string, IconNode]>;
+type Page = keyof ReturnType<typeof getPages>;
+const getShells = (): Launch[] => [
   { kind: "powershell", title: "PowerShell" },
-  { kind: "cmd", title: "命令提示符" },
+  { kind: "cmd", title: tr("Command Prompt") },
   { kind: "wsl", title: "WSL" },
 ];
 function launchFor(v: Vault, h: Host): Launch {
   return { kind: h.protocol, host: effective(v, h), title: h.name };
 }
 const contains = (s: string, q: string) =>
-  s.toLowerCase().includes(q.trim().toLowerCase());
+  s
+    .toLocaleLowerCase(currentLocale())
+    .includes(q.trim().toLocaleLowerCase(currentLocale()));
 
 function Locked({
   unlock,
@@ -109,7 +121,7 @@ function Locked({
   return (
     <dialog class="locked" ref={dialog} onCancel={(e) => e.preventDefault()}>
       <img src={mark(palette, true)} alt="spacelibre" />
-      <h2>应用已锁定</h2>
+      <h2>{tr("App locked")}</h2>
       <button
         class="primary"
         disabled={busy}
@@ -124,7 +136,7 @@ function Locked({
         }}
       >
         <I icon={LockKeyhole} />
-        使用 Windows Hello 解锁
+        {tr("Unlock with Windows Hello")}
       </button>
       {error && <div>{error}</div>}
     </dialog>
@@ -134,6 +146,20 @@ function App({ vault }: { vault: Vault }) {
   const [locked, lock] = useState(false);
   const [v, set] = useState(vault);
   const ref = useRef(vault);
+  const pages = getPages(),
+    shells = getShells();
+  const createTitle: Partial<Record<Page, string>> = {
+    identities: tr("New identity"),
+    rules: tr("New port forwarding"),
+    workspaces: tr("New workspace"),
+    snippets: tr("New command snippet"),
+  };
+  const emptyTitle: Partial<Record<Page, string>> = {
+    identities: tr("No identities"),
+    rules: tr("No forwarding rules"),
+    workspaces: tr("No workspaces"),
+    snippets: tr("No snippets"),
+  };
   const [error, setError] = useState("");
   const [notice, tell] = useState("");
   const [page, setPage] = useState<Page>("hosts");
@@ -182,12 +208,50 @@ function App({ vault }: { vault: Vault }) {
       .catch((e) => setError(errorText(e)));
   }
   const reloadKnown = () => call<string[][]>("known").then(keys).catch(report);
+  function languagePicker(compact = false) {
+    return (
+      <label class={compact ? "language compact-picker" : "language"}>
+        {compact ? (
+          <>
+            <I icon={Languages} size={17} />
+            <span dir="auto">{languages[currentLocale()]}</span>
+          </>
+        ) : (
+          tr("Interface language")
+        )}
+        <select
+          aria-label={tr("Interface language")}
+          name="language"
+          value={v.language}
+          onChange={(e) => {
+            const language = e.currentTarget.value as Preference;
+            void setLanguage(language)
+              .then((resolved) => {
+                if (!resolved) return;
+                if (window.ipc) void call("language", resolved).catch(report);
+                update({ language });
+              })
+              .catch(report);
+          }}
+        >
+          <option value="auto">{tr("System language")}</option>
+          {Object.entries(languages).map(([key, label]) => (
+            <option value={key} lang={key} dir="auto">
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
   async function toggleHello() {
     try {
       if (
         !v.hello &&
         !confirm(
-          "启动和手动锁定后将要求 Windows Hello 验证。请确认可持续使用当前 Windows 账户的 PIN 或生物识别。",
+          tr(
+            "Windows Hello will be required at startup and after locking. Make sure your PIN or biometrics will remain available.",
+          ),
         )
       )
         return;
@@ -242,7 +306,14 @@ function App({ vault }: { vault: Vault }) {
       update({ history: [...history, ...v.history].slice(0, 300) });
   }
   function closeTab(t: Tab, which?: Pane) {
-    if (!confirm(which ? "关闭此窗格？" : "关闭该标签内的所有连接？")) return;
+    if (
+      !confirm(
+        which
+          ? tr("Close this pane?")
+          : tr("Close all connections in this tab?"),
+      )
+    )
+      return;
     const rest = t.panes.filter((p) => which && which.id !== p.id);
     const next = rest.length
       ? upsertTab(tabs, { ...t, panes: rest })
@@ -285,19 +356,23 @@ function App({ vault }: { vault: Vault }) {
     r: Entry,
   ) => {
     if (section === "hosts" && v.rules.some((f) => f.hostId === r.id))
-      return notify("请先删除引用该主机的转发规则");
+      return notify(
+        tr("Remove the forwarding rules that use this host first."),
+      );
     if (
       section === "identities" &&
       [...v.hosts, ...v.groups].some((h) => h.identity === r.id)
     )
-      return notify("请先解除主机或分组对该身份的引用");
+      return notify(tr("Remove this identity from hosts and groups first."));
     if (
       section === "groups" &&
       (v.hosts.some((h) => h.group === r.id) ||
         v.groups.some((g) => g.parent === r.id))
     )
-      return notify("请先移走组内的主机和子组");
-    if (confirm("删除「" + r.name + "」？")) {
+      return notify(
+        tr("Move the hosts and subgroups out of this group first."),
+      );
+    if (confirm(format("Delete “{name}”?", { name: r.name }))) {
       const change: Partial<Vault> = {
         [section]: v[section].filter((x) => x.id !== r.id),
       };
@@ -331,7 +406,7 @@ function App({ vault }: { vault: Vault }) {
         if (raw) {
           const hosts = parseConfig(raw);
           if (hosts.length) preview(hosts);
-          else notify("没有可导入的具体 Host 条目");
+          else notify(tr("No individual hosts to import"));
         }
       })
       .catch(report);
@@ -347,7 +422,8 @@ function App({ vault }: { vault: Vault }) {
         query,
       ),
   );
-  if (v.sort) hosts.sort((a, b) => a.name.localeCompare(b.name));
+  if (v.sort)
+    hosts.sort((a, b) => a.name.localeCompare(b.name, currentLocale()));
   const hostForm = () => form({ type: "host", group });
   const byId = (key: string | undefined) => v.hosts.find((h) => h.id === key);
   const connectHost = (h: Host) => launch([launchFor(v, h)]);
@@ -365,12 +441,12 @@ function App({ vault }: { vault: Vault }) {
       <div class="row">
         <button class="primary" onClick={create}>
           <I icon={Plus} />
-          新建{title === "密钥与身份" ? "身份" : title}
+          {createTitle[page]}
         </button>
         {extra}
       </div>
       {!rows.length ? (
-        <Empty icon={icon} title={"暂无" + title} detail={detail} />
+        <Empty icon={icon} title={emptyTitle[page] || title} detail={detail} />
       ) : (
         <section class="rows">
           {rows.map((r) => (
@@ -382,8 +458,12 @@ function App({ vault }: { vault: Vault }) {
                 <b>{r.name}</b>
               </div>
               {content(r)}
-              <Btn icon={Pencil} title="编辑" onClick={() => modify(r)} />
-              <Btn icon={Trash2} title="删除" onClick={() => erase(r)} />
+              <Btn icon={Pencil} title={tr("Edit")} onClick={() => modify(r)} />
+              <Btn
+                icon={Trash2}
+                title={tr("Delete")}
+                onClick={() => erase(r)}
+              />
             </article>
           ))}
         </section>
@@ -408,7 +488,7 @@ function App({ vault }: { vault: Vault }) {
                 required
                 onInput={(e) => setAddress(e.currentTarget.value)}
               />
-              <button class="primary">连接 SFTP</button>
+              <button class="primary">{tr("Connect via SFTP")}</button>
             </form>
             <section class="rows">
               {v.hosts
@@ -419,7 +499,7 @@ function App({ vault }: { vault: Vault }) {
                     <b class="grow">{h.name}</b>
                     <code>{h.address}</code>
                     <button onClick={() => browse(effective(v, h))}>
-                      浏览文件
+                      {tr("Browse files")}
                     </button>
                   </article>
                 ))}
@@ -427,10 +507,12 @@ function App({ vault }: { vault: Vault }) {
             {!v.hosts.some((h) => h.protocol === "ssh") && (
               <Empty
                 icon={FolderSync}
-                title="连接到文件服务器"
-                detail="在上方输入地址，或从主机库选择已保存的 SSH 主机。"
+                title={tr("Connect to a file server")}
+                detail={tr(
+                  "Enter an address above or choose a saved SSH host.",
+                )}
               >
-                <button onClick={hostForm}>新建主机</button>
+                <button onClick={hostForm}>{tr("New host")}</button>
               </Empty>
             )}
           </>
@@ -480,19 +562,19 @@ function App({ vault }: { vault: Vault }) {
                   value={address}
                   onInput={(e) => setAddress(e.currentTarget.value)}
                   required
-                  placeholder="快速连接　user@hostname:22"
-                  aria-label="快速连接"
+                  placeholder={tr("Quick connect") + "　user@hostname:22"}
+                  aria-label={tr("Quick connect")}
                   spellcheck={false}
                 />
                 <button class="primary">
-                  连接
+                  {tr("Connect")}
                   <I icon={ArrowRight} size={16} />
                 </button>
               </form>
               <div class="shells">
-                <span>本地终端</span>
+                <span>{tr("Local terminal")}</span>
                 {shells.map((l, i) => (
-                  <button onClick={() => launch([l])}>
+                  <button data-shell={l.kind} onClick={() => launch([l])}>
                     <I icon={[Terminal, Command, Monitor][i]} size={16} />
                     {l.title}
                   </button>
@@ -502,43 +584,45 @@ function App({ vault }: { vault: Vault }) {
             <div class="row toolbar">
               <button class="primary" onClick={hostForm}>
                 <I icon={Plus} />
-                新建主机
+                {tr("New host")}
               </button>
               <button onClick={() => form({ type: "group", parent: group })}>
                 <I icon={FolderPlus} />
-                新建分组
+                {tr("New group")}
               </button>
               <div class="grow" />
               <div class="line filter">
                 <I icon={Search} size={16} />
                 <input
-                  aria-label="筛选主机"
+                  aria-label={tr("Filter hosts")}
                   value={query}
                   onInput={(e) => search(e.currentTarget.value)}
-                  placeholder="搜索主机、标签"
+                  placeholder={tr("Search hosts or tags")}
                 />
               </div>
               <Btn
                 icon={Star}
-                title="仅收藏"
+                title={tr("Favorites only")}
                 active={saved}
                 onClick={() => favorites(!saved)}
               />
               <Btn
                 icon={ArrowDownAZ}
-                title="名称排序"
+                title={tr("Sort by name")}
                 active={v.sort}
                 onClick={() => update({ sort: !v.sort })}
               />
               <Btn
                 icon={v.list ? LayoutGrid : List}
-                title={v.list ? "网格视图" : "列表视图"}
+                title={v.list ? tr("Grid view") : tr("List view")}
                 onClick={() => update({ list: !v.list })}
               />
             </div>
             {groupName && (
               <div class="row">
-                <button onClick={() => selectGroup("")}>全部主机</button>
+                <button onClick={() => selectGroup("")}>
+                  {tr("All hosts")}
+                </button>
                 <I icon={ChevronRight} />
                 {groupName}
               </div>
@@ -546,7 +630,7 @@ function App({ vault }: { vault: Vault }) {
             {groups.length > 0 && (
               <>
                 <h3>
-                  分组 <small>{groups.length}</small>
+                  {tr("Groups")} <small>{groups.length}</small>
                 </h3>
                 <div class="grid">
                   {groups.map((g) => (
@@ -563,12 +647,12 @@ function App({ vault }: { vault: Vault }) {
                       </button>
                       <Btn
                         icon={Pencil}
-                        title="编辑分组"
+                        title={tr("Edit group")}
                         onClick={() => form({ type: "group", item: g })}
                       />
                       <Btn
                         icon={Trash2}
-                        title="删除分组"
+                        title={tr("Delete group")}
                         onClick={() => remove("groups", g)}
                       />
                     </article>
@@ -578,31 +662,41 @@ function App({ vault }: { vault: Vault }) {
             )}
             <div class="row">
               <h3>
-                {saved ? "收藏的主机" : groupName ? "组内主机" : "全部主机"}{" "}
+                {saved
+                  ? tr("Favorite hosts")
+                  : groupName
+                    ? tr("Hosts in group")
+                    : tr("All hosts")}{" "}
                 <small>{hosts.length}</small>
               </h3>
               <div class="grow" />
               <button class="link" onClick={importConfig}>
                 <I icon={Import} size={16} />
-                导入 SSH 配置
+                {tr("Import SSH config")}
               </button>
             </div>
             {hosts.length === 0 ? (
               <Empty
                 icon={Server}
                 title={
-                  query || saved ? "未找到匹配的主机" : "在这里管理你的连接"
+                  query || saved
+                    ? tr("No matching hosts")
+                    : tr("Manage your connections")
                 }
                 detail={
                   query || saved
-                    ? "试试其他关键词或取消收藏筛选。"
-                    : "保存常用的服务器、跳板机和串口，随后一键连接。"
+                    ? tr(
+                        "Try a different search or disable the favorites filter.",
+                      )
+                    : tr(
+                        "Save servers, jump hosts and serial ports for quick access.",
+                      )
                 }
               >
                 {!query && !saved && (
                   <button onClick={hostForm}>
                     <I icon={Plus} />
-                    添加主机
+                    {tr("Add host")}
                   </button>
                 )}
               </Empty>
@@ -615,7 +709,7 @@ function App({ vault }: { vault: Vault }) {
                       <button
                         class="plain grow"
                         onClick={() => connectHost(h)}
-                        title="连接主机"
+                        title={tr("Connect to host")}
                       >
                         <div class="tile">
                           <I icon={HardDrive} />
@@ -634,13 +728,13 @@ function App({ vault }: { vault: Vault }) {
                         <span class="grow tags">{h.tags}</span>
                         {h.protocol === "ssh" && (
                           <Btn
-                            title="浏览 SFTP"
+                            title={tr("Browse SFTP")}
                             icon={FolderOpen}
                             onClick={() => browse(info)}
                           />
                         )}
                         <Btn
-                          title="收藏"
+                          title={tr("Favorite")}
                           active={h.favorite}
                           icon={Star}
                           onClick={() =>
@@ -653,7 +747,7 @@ function App({ vault }: { vault: Vault }) {
                           }
                         />
                         <Btn
-                          title="复制主机"
+                          title={tr("Duplicate host")}
                           icon={Copy}
                           onClick={() =>
                             form({
@@ -662,18 +756,20 @@ function App({ vault }: { vault: Vault }) {
                                 ...h,
                                 credential: "",
                                 id: id(),
-                                name: h.name + " 副本",
+                                name: format("Copy of {name}", {
+                                  name: h.name,
+                                }),
                               },
                             })
                           }
                         />
                         <Btn
-                          title="编辑主机"
+                          title={tr("Edit host")}
                           icon={Pencil}
                           onClick={() => form({ type: "host", item: h })}
                         />
                         <Btn
-                          title="删除主机"
+                          title={tr("Delete host")}
                           icon={Trash2}
                           onClick={() => remove("hosts", h)}
                         />
@@ -688,7 +784,9 @@ function App({ vault }: { vault: Vault }) {
       case "identities":
         return collection(
           v.identities,
-          "为多台主机复用用户名、私钥路径与 SSH 证书。",
+          tr(
+            "Reuse a username, private key path and SSH certificate across hosts.",
+          ),
           () => form({ type: "identity" }),
           (r) => (
             <code>
@@ -699,13 +797,15 @@ function App({ vault }: { vault: Vault }) {
           (r) => remove("identities", r),
           <button onClick={() => form({ type: "keygen" })}>
             <I icon={KeyRound} />
-            生成密钥
+            {tr("Generate key")}
           </button>,
         );
       case "snippets":
         return collection(
           v.snippets,
-          "将常用命令保存为片段，可填入参数并发送到多个会话。",
+          tr(
+            "Save commands with parameters and send them to multiple sessions.",
+          ),
           () => form({ type: "snippet" }),
           (r) => (
             <>
@@ -713,16 +813,20 @@ function App({ vault }: { vault: Vault }) {
                 {r.folder}　{r.body}
               </code>
               <Btn
-                title="复制命令"
+                title={tr("Copy command")}
                 icon={Copy}
                 onClick={() =>
                   navigator.clipboard
                     .writeText(r.body)
-                    .then(() => notify("已复制"))
+                    .then(() => notify(tr("Copied")))
                     .catch(report)
                 }
               />
-              <Btn title="发送到会话" icon={Play} onClick={() => choose(r)} />
+              <Btn
+                title={tr("Send to sessions")}
+                icon={Play}
+                onClick={() => choose(r)}
+              />
             </>
           ),
           (item) => form({ type: "snippet", item }),
@@ -731,14 +835,22 @@ function App({ vault }: { vault: Vault }) {
       case "rules":
         return collection(
           v.rules,
-          "通过已保存的 SSH 主机建立本地、远程或动态转发。",
+          tr("Use a saved SSH host for local, remote or dynamic forwarding."),
           () => form({ type: "rule" }),
           (r) => {
             const h = byId(r.hostId);
             return (
               <>
                 <code>
-                  {h?.name} · {r.mode} · {r.listen}
+                  {h?.name} ·{" "}
+                  {
+                    {
+                      local: tr("Local forwarding"),
+                      remote: tr("Remote forwarding"),
+                      dynamic: tr("Dynamic SOCKS"),
+                    }[r.mode]
+                  }{" "}
+                  · {r.listen}
                   {r.mode !== "dynamic" &&
                     " → " + r.target + ":" + r.destination}
                 </code>
@@ -757,7 +869,7 @@ function App({ vault }: { vault: Vault }) {
                   }
                 >
                   <I icon={Play} />
-                  启动
+                  {tr("Start")}
                 </button>
               </>
             );
@@ -768,11 +880,11 @@ function App({ vault }: { vault: Vault }) {
       case "workspaces":
         return collection(
           v.workspaces,
-          "保存多台主机和分屏方向，下次一起打开。",
+          tr("Save hosts and the split direction to open them together."),
           () => form({ type: "workspace" }),
           (w) => (
             <>
-              <span>{w.ids.length} 台主机</span>
+              <span>{format("Hosts · {count}", { count: w.ids.length })}</span>
               <button
                 disabled={!w.ids.length}
                 onClick={() =>
@@ -786,7 +898,7 @@ function App({ vault }: { vault: Vault }) {
                 }
               >
                 <I icon={ArrowUpRight} />
-                打开
+                {tr("Open")}
               </button>
             </>
           ),
@@ -801,12 +913,17 @@ function App({ vault }: { vault: Vault }) {
             <div class="row">
               <button
                 onClick={() =>
-                  confirm("清空连接历史？") && update({ history: [] })
+                  confirm(tr("Delete connection history?")) &&
+                  update({ history: [] })
                 }
               >
-                清空记录
+                {tr("Clear history")}
               </button>
-              <span class="hint">仅记录连接请求，不记录键盘输入</span>
+              <span class="hint">
+                {tr(
+                  "Only connection requests are recorded. Keystrokes are not recorded.",
+                )}
+              </span>
             </div>
             <section class="rows">
               {v.history.map((r) => {
@@ -820,7 +937,7 @@ function App({ vault }: { vault: Vault }) {
                     <code>{formatDate(r.date)}</code>
                     {(local || (h && r.kind !== "forward")) && (
                       <Btn
-                        title="重新打开"
+                        title={tr("Reopen")}
                         icon={Play}
                         onClick={() => launch([local || launchFor(v, h!)])}
                       />
@@ -833,8 +950,8 @@ function App({ vault }: { vault: Vault }) {
         ) : (
           <Empty
             icon={icon}
-            title="暂无连接记录"
-            detail="记录最近 300 次会话请求。"
+            title={tr("No connection history")}
+            detail={tr("The last 300 connection requests are stored.")}
           />
         );
       case "known":
@@ -843,9 +960,11 @@ function App({ vault }: { vault: Vault }) {
             <div class="row">
               <button onClick={reloadKnown}>
                 <I icon={RefreshCw} />
-                刷新
+                {tr("Refresh")}
               </button>
-              <span class="hint">当前用户的 OpenSSH known_hosts</span>
+              <span class="hint">
+                {tr("OpenSSH known_hosts for this user")}
+              </span>
             </div>
             {known.length ? (
               <section class="rows">
@@ -860,8 +979,10 @@ function App({ vault }: { vault: Vault }) {
             ) : (
               <Empty
                 icon={icon}
-                title="暂无已知主机"
-                detail="首次连接时，请通过可信渠道核对主机指纹。"
+                title={tr("No known hosts")}
+                detail={tr(
+                  "Verify the host fingerprint through a trusted channel before connecting.",
+                )}
               />
             )}
           </>
@@ -869,7 +990,8 @@ function App({ vault }: { vault: Vault }) {
       case "settings":
         return (
           <section class="settings">
-            <h3>外观</h3>
+            {languagePicker()}
+            <h3>{tr("Appearance")}</h3>
             <div class="palette">
               {presets.map(({ colors: c }, i) => (
                 <button
@@ -879,19 +1001,19 @@ function App({ vault }: { vault: Vault }) {
                   <span
                     style={{ background: c.primary, borderColor: c.secondary }}
                   />
-                  {names[i]}
+                  {names()[i]}
                   {i === v.palette && <I icon={Check} size={15} />}
                 </button>
               ))}
             </div>
             <button onClick={() => update({ dark: !v.dark })}>
               <I icon={v.dark ? Sun : Moon} />
-              {v.dark ? "切换浅色" : "切换深色"}
+              {v.dark ? tr("Use light mode") : tr("Use dark mode")}
             </button>
-            <h3>终端</h3>
+            <h3>{tr("Terminal")}</h3>
             <div class="fields">
               <label>
-                字号
+                {tr("Font size")}
                 <select
                   value={v.font}
                   onChange={(e) => update({ font: +e.currentTarget.value })}
@@ -902,20 +1024,20 @@ function App({ vault }: { vault: Vault }) {
                 </select>
               </label>
               <label>
-                光标
+                {tr("Cursor")}
                 <select
                   value={v.cursor}
                   onChange={(e) =>
                     update({ cursor: e.currentTarget.value as Vault["cursor"] })
                   }
                 >
-                  <option value="block">方块</option>
-                  <option value="bar">竖线</option>
-                  <option value="underline">下划线</option>
+                  <option value="block">{tr("Block")}</option>
+                  <option value="bar">{tr("Bar")}</option>
+                  <option value="underline">{tr("Underline")}</option>
                 </select>
               </label>
               <label>
-                回滚行数
+                {tr("Scrollback lines")}
                 <select
                   value={v.scrollback}
                   onChange={(e) =>
@@ -928,25 +1050,34 @@ function App({ vault }: { vault: Vault }) {
                 </select>
               </label>
             </div>
-            <h3>快捷键</h3>
+            <h3>{tr("Keyboard shortcuts")}</h3>
             <p>
-              Ctrl + K　快速连接　　 Ctrl + T　PowerShell　　 Ctrl + W　关闭标签
+              <kbd>Ctrl + K</kbd> {tr("Quick connect")} <kbd>Ctrl + T</kbd>{" "}
+              PowerShell <kbd>Ctrl + W</kbd> {tr("Close tab")}
             </p>
-            <p>Ctrl + Shift + F　查找　　 Ctrl + Shift + C / V　复制或粘贴</p>
-            <p>Ctrl + Shift + P　命令输入与历史补全</p>
-            <h3>本地数据</h3>
+            <p>
+              <kbd>Ctrl + Shift + F</kbd> {tr("Find")}{" "}
+              <kbd>Ctrl + Shift + C / V</kbd> {tr("Copy or paste")}
+            </p>
+            <p>
+              <kbd>Ctrl + Shift + P</kbd> {tr("Command history and completion")}
+            </p>
+            <h3>{tr("Local data")}</h3>
             <button onClick={toggleHello}>
               <I icon={LockKeyhole} />
               {v.hello
-                ? "停用 Windows Hello 应用锁"
-                : "启用 Windows Hello 应用锁"}
+                ? tr("Disable Windows Hello lock")
+                : tr("Enable Windows Hello lock")}
             </button>
             <p>
-              启用后，启动或手动锁定时需要系统验证。锁定期间已有连接继续运行。
+              {tr(
+                "Verification is required at startup and after locking. Active connections stay open while locked.",
+              )}
             </p>
             <p>
-              保险库由 Windows
-              当前用户加密。私钥保留在所选文件中。导出的终端记录为明文。
+              {tr(
+                "The vault is encrypted for the current Windows user. Private keys stay in their original files. Exported logs are plain text.",
+              )}
             </p>
           </section>
         );
@@ -971,7 +1102,7 @@ function App({ vault }: { vault: Vault }) {
         </div>
         <div class="vault">
           <I icon={LockKeyhole} size={16} />
-          <span>本地保险库</span>
+          <span>{tr("Local vault")}</span>
         </div>
         <nav>
           {(Object.keys(pages) as Page[]).map((k) => (
@@ -991,7 +1122,7 @@ function App({ vault }: { vault: Vault }) {
           {v.hello && (
             <Btn
               icon={LockKeyhole}
-              title="锁定应用"
+              title={tr("Lock app")}
               onClick={() =>
                 call("lock")
                   .then(() => {
@@ -1004,7 +1135,7 @@ function App({ vault }: { vault: Vault }) {
           )}
           <Btn
             icon={v.dark ? Sun : Moon}
-            title="切换外观"
+            title={tr("Switch theme")}
             onClick={() => update({ dark: !v.dark })}
           />
         </div>
@@ -1013,7 +1144,7 @@ function App({ vault }: { vault: Vault }) {
         <div class="tabs">
           <Btn
             icon={PanelLeft}
-            title="折叠侧栏"
+            title={tr("Toggle sidebar")}
             onClick={() => collapse(!collapsed)}
           />
           <div class="tablist">
@@ -1031,24 +1162,31 @@ function App({ vault }: { vault: Vault }) {
                   {t.panes[0].title}
                   {t.panes.length > 1 ? " +" + (t.panes.length - 1) : ""}
                 </button>
-                <Btn icon={X} title="关闭标签" onClick={() => closeTab(t)} />
+                <Btn
+                  icon={X}
+                  title={tr("Close tab")}
+                  onClick={() => closeTab(t)}
+                />
               </div>
             ))}
           </div>
           <Btn
             icon={Plus}
-            title="新建连接 (Ctrl+K)"
+            title={tr("New connection")}
             onClick={() => newConnection()}
           />
           <div class="grow" />
+          {languagePicker(true)}
           <button class="plain local" onClick={() => launch([shells[0]])}>
             <I icon={SquareTerminal} size={17} />
-            本地终端<kbd>Ctrl T</kbd>
+            {tr("Local terminal")}
+            <kbd>Ctrl T</kbd>
           </button>
         </div>
         {error && (
           <div class="error">
-            未能保存　{error} <button onClick={() => update({})}>重试</button>
+            {tr("Save failed")} {error}{" "}
+            <button onClick={() => update({})}>{tr("Retry")}</button>
           </div>
         )}
         {home && (
@@ -1059,7 +1197,7 @@ function App({ vault }: { vault: Vault }) {
                 {page === "hosts" && (
                   <button class="plain hint" onClick={() => newConnection()}>
                     <I icon={Search} size={16} />
-                    快速连接 <kbd>Ctrl K</kbd>
+                    {tr("Quick connect")} <kbd>Ctrl K</kbd>
                   </button>
                 )}
               </header>
@@ -1071,7 +1209,7 @@ function App({ vault }: { vault: Vault }) {
           <div class="row sessionbar">
             <Btn
               icon={Command}
-              title="命令输入"
+              title={tr("Command input")}
               disabled={broadcast}
               onClick={() => showComposer(true)}
             />
@@ -1082,13 +1220,13 @@ function App({ vault }: { vault: Vault }) {
               }}
             >
               <I icon={Columns2} />
-              分屏
+              {tr("Split")}
             </button>
             {active.panes.length > 1 && (
               <>
                 <Btn
                   icon={active.vertical ? Columns2 : Rows2}
-                  title="切换方向"
+                  title={tr("Change orientation")}
                   onClick={() =>
                     setTabs(
                       upsertTab(tabs, {
@@ -1104,14 +1242,16 @@ function App({ vault }: { vault: Vault }) {
                     if (
                       broadcast ||
                       confirm(
-                        "后续输入会发到本组的全部会话，包括口令。确认启用？",
+                        tr(
+                          "All sessions in this group will receive everything you type, including passwords. Enable broadcasting?",
+                        ),
                       )
                     )
                       cast(!broadcast);
                   }}
                 >
                   <I icon={Radio} />
-                  {broadcast ? "正在广播" : "广播输入"}
+                  {broadcast ? tr("Broadcasting") : tr("Broadcast input")}
                 </button>
               </>
             )}
@@ -1125,19 +1265,19 @@ function App({ vault }: { vault: Vault }) {
             <select
               class="snippet"
               value=""
-              aria-label="发送片段"
+              aria-label={tr("Send snippet")}
               onChange={(e) => {
                 choose(v.snippets.find((s) => s.id === e.currentTarget.value));
                 e.currentTarget.value = "";
               }}
             >
-              <option value="">发送命令片段</option>
+              <option value="">{tr("Send a command snippet")}</option>
               {v.snippets.map((s) => (
                 <option value={s.id}>{s.name}</option>
               ))}
             </select>
             <Btn
-              title="新建片段"
+              title={tr("New snippet")}
               icon={Plus}
               onClick={() => form({ type: "snippet" })}
             />
@@ -1163,14 +1303,21 @@ function App({ vault }: { vault: Vault }) {
                 siblings={t.panes}
                 broadcast={broadcast && t === active}
                 archive={(body) => {
-                  if (!body) return notify("当前终端没有可存档的内容");
+                  if (!body)
+                    return notify(tr("No terminal content to archive"));
                   if (
                     v.logs.reduce((n, l) => n + l.body.length, body.length) >
                     3000000
                   )
-                    return notify("日志超过 300 万字符，请先导出或清理");
+                    return notify(
+                      tr(
+                        "Logs exceed 3 million characters. Export or remove some logs first.",
+                      ),
+                    );
                   const name = prompt(
-                    "终端内容可能包含敏感信息。为本地加密日志命名",
+                    tr(
+                      "Terminal output may contain sensitive data. Name the encrypted local log.",
+                    ),
                     p.title,
                   );
                   if (name)
@@ -1214,7 +1361,7 @@ function App({ vault }: { vault: Vault }) {
       )}
       {connect && (
         <Dialog
-          title={split ? "添加分屏" : "新建连接"}
+          title={split ? tr("Add pane") : tr("New connection")}
           close={() => showConnect(false)}
         >
           <form
@@ -1231,7 +1378,7 @@ function App({ vault }: { vault: Vault }) {
               onInput={(e) => setAddress(e.currentTarget.value)}
               required
             />
-            <button class="primary">连接</button>
+            <button class="primary">{tr("Connect")}</button>
           </form>
           <section class="choices">
             {[...shells, ...v.hosts.map((h) => launchFor(v, h))].map((l) => (
@@ -1244,7 +1391,7 @@ function App({ vault }: { vault: Vault }) {
         </Dialog>
       )}
       {imports && (
-        <Dialog title="导入主机" close={() => preview(undefined)}>
+        <Dialog title={tr("Import hosts")} close={() => preview(undefined)}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1255,14 +1402,18 @@ function App({ vault }: { vault: Vault }) {
               preview(undefined);
             }}
           >
-            <p>仅导入具体主机的基础字段，跳过通配符、Include 和执行指令。</p>
+            <p>
+              {tr(
+                "Only basic fields of individual hosts are imported. Wildcards, Include and executable directives are skipped.",
+              )}
+            </p>
             {imports.map((h) => (
               <label class="check">
                 <input type="checkbox" name={h.id} defaultChecked />
                 {h.name} · {h.address}
               </label>
             ))}
-            {actions(() => preview(undefined), "导入所选")}
+            {actions(() => preview(undefined), tr("Import selected"))}
           </form>
         </Dialog>
       )}
@@ -1278,12 +1429,16 @@ function App({ vault }: { vault: Vault }) {
               );
               const ids = f.getAll("dest").map(String);
               if (!ids.length) {
-                alert("请先选择一个运行中的会话");
+                alert(tr("Select a running session first."));
                 return;
               }
               if (
                 !confirm(
-                  "向 " + ids.length + " 个会话发送以下内容？\n\n" + text,
+                  format("Send the following to {count} sessions?", {
+                    count: ids.length,
+                  }) +
+                    "\n\n" +
+                    text,
                 )
               )
                 return;
@@ -1302,7 +1457,9 @@ function App({ vault }: { vault: Vault }) {
                 <input name={"var." + k} required />
               </label>
             ))}
-            {openPanes.length === 0 && <p>请先打开终端会话。</p>}
+            {openPanes.length === 0 && (
+              <p>{tr("Open a terminal session first.")}</p>
+            )}
             {openPanes.map((p) => (
               <label class="check">
                 <input
@@ -1316,9 +1473,9 @@ function App({ vault }: { vault: Vault }) {
             ))}
             <label class="check">
               <input type="checkbox" name="run" />
-              追加回车并执行
+              {tr("Press Enter after sending")}
             </label>
-            {actions(() => choose(undefined), "发送")}
+            {actions(() => choose(undefined), tr("Send"))}
           </form>
         </Dialog>
       )}
@@ -1333,17 +1490,23 @@ function upsertTab(tabs: Tab[], t: Tab) {
 const root = document.querySelector("#app")!;
 async function boot() {
   try {
+    const pref = window.ipc ? await call<Preference>("language") : "auto";
+    const resolved = await setLanguage(pref || "auto");
+    if (window.ipc) await call("language", resolved);
     if (window.ipc && (await call<boolean>("locked"))) {
       theme(initial);
       render(<Locked unlock={() => void boot()} />, root);
       return;
     }
     const vault = window.ipc ? await call<Vault | null>("load") : null;
-    if (vault && vault.schema !== 1) throw Error("保险库版本不兼容");
+    if (vault && vault.schema !== 1)
+      throw Error(tr("Incompatible vault version"));
     theme(vault || initial);
     render(<App vault={{ ...initial, ...vault }} />, root);
   } catch (e) {
-    root.textContent = "无法打开本地保险库，原文件已保留。" + errorText(e);
+    root.textContent =
+      tr("Cannot open the local vault. The original file was preserved.") +
+      errorText(e);
   }
 }
 void boot();

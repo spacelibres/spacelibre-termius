@@ -1,3 +1,4 @@
+import { tr, format, currentLocale } from "./i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   ArrowUp,
@@ -39,7 +40,7 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
   const [session] = useState(id);
   const [local, left] = useState(empty);
   const [remote, right] = useState(empty);
-  const [busy, pending] = useState("连接中…");
+  const [busy, pending] = useState(tr("Connecting…"));
   const [status, info] = useState("");
   const [error, fail] = useState("");
   const [edit, editor] = useState<{
@@ -78,10 +79,13 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
   }
   useEffect(() => {
     live.current = true;
-    void run("正在连接，请核对主机指纹或输入口令…", async () => {
-      await request("open", { host });
-      if (live.current) await Promise.all([refresh(false), refresh(true)]);
-    });
+    void run(
+      tr("Connecting. Verify the host fingerprint or enter a passphrase…"),
+      async () => {
+        await request("open", { host });
+        if (live.current) await Promise.all([refresh(false), refresh(true)]);
+      },
+    );
     return () => {
       live.current = false;
       void request("close");
@@ -89,69 +93,87 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
   }, []);
   function exit() {
     if (busy && remote.path) {
-      alert("正在执行文件操作，请等待完成");
+      alert(tr("Please wait for the file operation to finish."));
       return;
     }
-    if (!edit || edit.text === edit.original || confirm("放弃尚未保存的内容？"))
+    if (
+      !edit ||
+      edit.text === edit.original ||
+      confirm(tr("Discard unsaved changes?"))
+    )
       close();
   }
   function transfer(server: boolean, row: Row) {
-    const action = server ? "下载" : "上传";
+    const action = server ? tr("Download") : tr("Upload");
     void run(action + " " + row.name, async () => {
       const count = await request<number>(server ? "download" : "upload", {
         name: row.name,
       });
       await refresh(!server);
-      info(action + "完成 · " + row.name + " · " + bytes(count));
+      info(
+        (server ? tr("Download complete") : tr("Upload complete")) +
+          " · " +
+          row.name +
+          " · " +
+          bytes(count),
+      );
     });
   }
   function modify(action: string, name: string, value?: string) {
     if (
       action === "remove" &&
-      !confirm("删除远端的「" + name + "」？此操作无法撤销。")
+      !confirm(
+        format("Delete “{name}” on the server? This cannot be undone.", {
+          name,
+        }),
+      )
     )
       return;
     let extra = {};
     if (action !== "remove") {
       const input = prompt(
-        { rename: "新文件名", mkdir: "新建远程目录", chmod: "八进制权限" }[
-          action
-        ] || "",
+        {
+          rename: tr("New file name"),
+          mkdir: tr("New remote folder"),
+          chmod: tr("Octal permissions"),
+        }[action] || "",
         value || "",
       );
       if (!input) return;
       if (action === "mkdir") name = input;
       else extra = action === "rename" ? { to: input } : { mode: input };
     }
-    void run("更新远程目录…", async () => {
+    void run(tr("Updating remote folder…"), async () => {
       await request(action, { name, ...extra });
       await refresh(true);
     });
   }
   function panel(server: boolean, listing: Listing) {
     const cd = (path: string) =>
-      void run("读取目录…", () => refresh(server, path));
+      void run(tr("Reading folder…"), () => refresh(server, path));
     const rows = [...listing.rows].sort(
-      (a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name),
+      (a, b) =>
+        Number(b.dir) - Number(a.dir) ||
+        a.name.localeCompare(b.name, currentLocale()),
     );
     return (
       <section class="filepanel">
         <div class="row">
-          <h3>{server ? "远程" : "本地"}</h3>
+          <h3>{server ? tr("Remote") : tr("Local")}</h3>
           <small>{rows.length}</small>
           <div class="grow" />
           {server && (
             <Btn
               icon={FolderPlus}
               disabled={!!busy || !listing.path}
-              title="新建远程目录"
+              title={tr("New remote folder")}
               onClick={() => modify("mkdir", "")}
             />
           )}
           <Btn
             icon={RefreshCw}
             disabled={!!busy}
-            title="刷新目录"
+            title={tr("Refresh folder")}
             onClick={() => cd(listing.path)}
           />
         </div>
@@ -163,14 +185,14 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
           }}
         >
           <Btn
-            title="上一级"
+            title={tr("Parent folder")}
             icon={ArrowUp}
             disabled={!!busy || !listing.parent}
             onClick={() => cd(listing.parent!)}
           />
           <input
             name="path"
-            aria-label={server ? "远程路径" : "本地路径"}
+            aria-label={server ? tr("Remote path") : tr("Local path")}
             key={listing.path}
             defaultValue={listing.path}
             spellcheck={false}
@@ -195,7 +217,7 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
                 </button>
                 {!dir && <code>{bytes(row.size)}</code>}
                 {link ? (
-                  <small>链接</small>
+                  <small>{tr("Link")}</small>
                 ) : (
                   <>
                     {server && (
@@ -203,10 +225,10 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
                         {!dir && (
                           <Btn
                             icon={FilePenLine}
-                            title="编辑文本"
+                            title={tr("Edit text")}
                             disabled={!!busy}
                             onClick={() =>
-                              void run("读取文件…", async () => {
+                              void run(tr("Reading file…"), async () => {
                                 const text = await request<string>("read", {
                                   name,
                                 });
@@ -217,19 +239,19 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
                         )}
                         <Btn
                           icon={ShieldCheck}
-                          title={"权限 " + mode}
+                          title={tr("Permissions") + " " + mode}
                           disabled={!!busy}
                           onClick={() => modify("chmod", name, mode)}
                         />
                         <Btn
                           icon={Pencil}
-                          title="重命名"
+                          title={tr("Rename")}
                           disabled={!!busy}
                           onClick={() => modify("rename", name, name)}
                         />
                         <Btn
                           icon={Trash2}
-                          title="删除"
+                          title={tr("Delete")}
                           disabled={!!busy}
                           onClick={() => modify("remove", name)}
                         />
@@ -238,7 +260,7 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
                     {!dir && (
                       <Btn
                         icon={server ? ArrowLeft : ArrowRight}
-                        title={server ? "下载" : "上传"}
+                        title={server ? tr("Download") : tr("Upload")}
                         disabled={!!busy || !remote.path || !local.path}
                         onClick={() => transfer(server, row)}
                       />
@@ -267,27 +289,34 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
             <button
               disabled={!!busy}
               onClick={() => {
-                if (edit.original === edit.text || confirm("放弃修改？"))
+                if (
+                  edit.original === edit.text ||
+                  confirm(tr("Discard changes?"))
+                )
                   editor(undefined);
               }}
             >
-              返回
+              {tr("Back")}
             </button>
             <button
               disabled={!!busy || edit.original === edit.text}
               class="primary"
               onClick={() =>
-                void run("保存文件…", async () => {
+                void run(tr("Saving file…"), async () => {
                   await request("write", edit);
                   editor(undefined);
                   await refresh(true);
-                  info("文件已保存");
+                  info(tr("File saved"));
                 })
               }
             >
-              保存到远端
+              {tr("Save to server")}
             </button>
-            <p>原子替换会创建新文件，所有者、ACL 和硬链接可能变化。</p>
+            <p>
+              {tr(
+                "Atomic replacement creates a new file. Ownership, ACLs and hard links may change.",
+              )}
+            </p>
           </div>
         </>
       ) : (
@@ -300,7 +329,9 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
         {error ||
           busy ||
           status ||
-          "单击文件名传输，单击目录进入。已存在的同名文件将保留。"}
+          tr(
+            "Click a file to transfer it or a folder to open it. Existing files are kept.",
+          )}
       </p>
     </Dialog>
   );

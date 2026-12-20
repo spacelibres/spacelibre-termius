@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 export type Protocol = "ssh" | "telnet" | "serial" | "mosh";
 export type Kind =
   Protocol | "powershell" | "cmd" | "wsl" | "forward" | "keygen";
@@ -63,6 +64,7 @@ export interface History extends Entry {
   hostId?: string;
 }
 export interface Vault {
+  language: import("./i18n").Preference;
   hello: boolean;
   commands: string[];
   logs: RecordEntry[];
@@ -83,6 +85,7 @@ export interface Vault {
   sort: boolean;
 }
 export const initial: Vault = {
+  language: "auto",
   hello: false,
   commands: [],
   logs: [],
@@ -156,10 +159,10 @@ export function quick(value: string): Host {
     /^(?:(ssh|sftp|telnet|mosh):\/\/)?(?:([^@\s]+)@)?(\[[a-f0-9:]+\]|[^:\s/]+)(?::(\d+))?$/i.exec(
       value.trim(),
     );
-  if (!m) throw Error("格式示例　user@host:22 或 user@[::1]:22");
+  if (!m) throw Error(tr("Example: user@host:22 or user@[::1]:22"));
   const protocol = (m[1]?.toLowerCase() || "ssh") as Protocol | "sftp";
   const port = m[4] ? Number(m[4]) : protocol === "telnet" ? 23 : 22;
-  if (port < 1 || port > 65535) throw Error("端口范围为 1–65535");
+  if (port < 1 || port > 65535) throw Error(tr("Port range: 1–65535"));
   const address = m[3].replace(/[\[\]]/g, "");
   return {
     ...newHost(),

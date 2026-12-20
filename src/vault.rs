@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use std::{
@@ -11,7 +12,7 @@ use windows_sys::Win32::{
 };
 
 pub fn directory() -> Result<PathBuf> {
-    let dir = PathBuf::from(env::var_os("LOCALAPPDATA").context("缺少 LOCALAPPDATA")?)
+    let dir = PathBuf::from(env::var_os("LOCALAPPDATA").context(tr("Missing LOCALAPPDATA"))?)
         .join("spacelibre/terminal");
     fs::create_dir_all(&dir)?;
     Ok(dir)
@@ -47,7 +48,8 @@ pub fn protect(input: &[u8], encrypt: bool) -> Result<Vec<u8>> {
             )
         };
         if ok == 0 {
-            return Err(std::io::Error::last_os_error()).context("Windows 无法处理此用户的保险库");
+            return Err(std::io::Error::last_os_error())
+                .context(tr("Windows cannot process the vault for this user."));
         }
         let bytes = std::slice::from_raw_parts(result.pbData, result.cbData as usize).to_vec();
         LocalFree(result.pbData.cast());
@@ -64,7 +66,7 @@ pub fn load(path: &Path) -> Result<Value> {
 
 pub fn save(path: &Path, value: &Value) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
-    ensure!(value["schema"] == 1, "不支持的保险库版本");
+    ensure!(value["schema"] == 1, tr("Unsupported vault version"));
     let temp = path.with_extension("new");
     let bytes = protect(&serde_json::to_vec(value)?, true)?;
     let mut file = fs::File::create(&temp)?;

@@ -6,7 +6,11 @@ export default defineConfig({
     modulePreload: { polyfill: false },
     assetsInlineLimit: 0,
     rolldownOptions: {
-      output: { entryFileNames: "app.js", assetFileNames: "app[extname]" },
+      output: {
+        entryFileNames: "app.js",
+        assetFileNames: "app[extname]",
+        chunkFileNames: "locales/[name].js",
+      },
     },
   },
 });

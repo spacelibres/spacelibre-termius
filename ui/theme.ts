@@ -1,14 +1,15 @@
+import { tr } from "./i18n";
 import presets from "./vi/palette-tokens.json";
 import horizontal from "./vi/horizontal-primary.svg?raw";
 import icon from "./vi/icon-primary.svg?raw";
 import type { Vault } from "./model";
-export const names = [
-  "电光轨道",
-  "极光跃迁",
-  "星云光谱",
-  "太阳风暴",
-  "深空绿洲",
-  "酸性未来",
+export const names = () => [
+  tr("Electric Orbit"),
+  tr("Aurora Transition"),
+  tr("Nebula Spectrum"),
+  tr("Solar Storm"),
+  tr("Deep Space Oasis"),
+  tr("Acid Future"),
 ];
 export { presets };
 export function mark(index: number, dark: boolean, compact = false) {

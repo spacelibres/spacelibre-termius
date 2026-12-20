@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::{
     connection::{Forward, Host, ssh, system},
     telnet,
@@ -81,11 +82,11 @@ fn pty(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
                     h.address.as_str(),
                     "ed25519" | "rsa" | "ecdsa" | "ed25519-sk" | "ecdsa-sk"
                 ),
-                "未知算法"
+                tr("Unknown algorithm")
             );
             ensure!(
                 !h.key.is_empty() && !std::path::Path::new(&h.key).exists(),
-                "请选择未使用的密钥路径"
+                tr("Choose an unused path for the key.")
             );
             let mut cmd = CommandBuilder::new(ssh("ssh-keygen.exe"));
             cmd.args(["-t", &h.address, "-f", &h.key]);
@@ -102,7 +103,7 @@ fn pty(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
             });
             cmd
         }
-        _ => bail!("未知终端类型"),
+        _ => bail!(tr("Unknown terminal type")),
     };
     command.env("TERM", "xterm-256color");
     if let Some(home) = std::env::var_os("USERPROFILE") {
@@ -111,10 +112,9 @@ fn pty(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
     let pair = native_pty_system().openpty(size(start.cols, start.rows))?;
     let mut reader = pair.master.try_clone_reader()?;
     let mut writer = pair.master.take_writer()?;
-    let mut child = pair
-        .slave
-        .spawn_command(command)
-        .context("启动失败，请检查对应程序是否已安装")?;
+    let mut child = pair.slave.spawn_command(command).context(tr(
+        "Could not start the program. Check that it is installed.",
+    ))?;
     drop(pair.slave);
     let pump = thread::spawn(move || {
         let mut buffer = [0; 16384];
@@ -148,7 +148,7 @@ fn pty(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
     drop(writer);
     drop(pair.master);
     let _ = pump.join();
-    Ok(format!("进程已结束 · {}", status.exit_code()))
+    Ok(format!("{} · {}", tr("Process exited"), status.exit_code()))
 }
 
 trait Duplex: Read + Write {}
@@ -163,7 +163,7 @@ fn stream(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
         let addr = (h.address.as_str(), h.port)
             .to_socket_addrs()?
             .next()
-            .context("无法解析地址")?;
+            .context(tr("Cannot resolve the address."))?;
         let conn = TcpStream::connect_timeout(&addr, Duration::from_secs(12))?;
         conn.set_read_timeout(Some(delay))?;
         conn.set_write_timeout(Some(Duration::from_secs(10)))?;
@@ -174,7 +174,7 @@ fn stream(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
                 .strip_prefix("COM")
                 .and_then(|s| s.parse::<u16>().ok())
                 .is_some_and(|v| v > 0),
-            "请输入 COM 端口"
+            tr("Enter a COM port.")
         );
         Box::new(serialport::new(&h.address, h.baud).timeout(delay).open()?)
     };
@@ -199,11 +199,11 @@ fn stream(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
                     }
                 }
                 Err(TryRecvError::Empty) => break,
-                _ => return Ok("已关闭".into()),
+                _ => return Ok(tr("Closed").into()),
             }
         }
         match pipe.read(&mut buffer) {
-            Ok(0) if is_telnet => return Ok("远端已断开".into()),
+            Ok(0) if is_telnet => return Ok(tr("Remote host disconnected").into()),
             Ok(n) if is_telnet => {
                 let (text, reply) = decoder.parse(&buffer[..n], cols, rows);
                 if !reply.is_empty() {

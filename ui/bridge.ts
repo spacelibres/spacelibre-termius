@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 interface Response {
   rid: number;
   result: unknown;
@@ -29,7 +30,7 @@ window.receive = (m) => {
 export function call<T = void>(op: string, payload: unknown = {}): Promise<T> {
   return new Promise((resolve, reject) => {
     if (!window.ipc) {
-      reject(Error("此操作需要在 Windows 桌面客户端中使用"));
+      reject(Error(tr("This action requires the Windows desktop app.")));
       return;
     }
     const rid = ++seq;

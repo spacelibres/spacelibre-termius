@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useState } from "preact/hooks";
 import type { TargetedSubmitEvent } from "preact";
 import { Dialog, Field, PathField, actions } from "./controls";
@@ -26,15 +27,7 @@ export type Edit =
   | { type: "snippet"; item?: Snippet }
   | { type: "workspace"; item?: Workspace }
   | { type: "keygen" };
-const labels = {
-  host: "主机",
-  group: "分组",
-  rule: "转发规则",
-  identity: "身份",
-  snippet: "命令片段",
-  workspace: "工作区",
-  keygen: "密钥对",
-};
+
 export function Editor({
   edit,
   v,
@@ -49,6 +42,24 @@ export function Editor({
   launch: (l: Launch) => void;
 }) {
   const item = "item" in edit ? edit.item : undefined;
+  const newTitle = {
+    host: tr("New host"),
+    group: tr("New group"),
+    rule: tr("New forwarding rule"),
+    identity: tr("New identity"),
+    snippet: tr("New command snippet"),
+    workspace: tr("New workspace"),
+    keygen: tr("Generate key"),
+  };
+  const editTitle = {
+    host: tr("Edit host"),
+    group: tr("Edit group"),
+    rule: tr("Edit forwarding rule"),
+    identity: tr("Edit identity"),
+    snippet: tr("Edit snippet"),
+    workspace: tr("Edit workspace"),
+    keygen: tr("Generate key"),
+  };
   const host = edit.type === "host" ? edit.item : undefined;
   const group = edit.type === "group" ? edit.item : undefined;
   const rule = edit.type === "rule" ? edit.item : undefined;
@@ -65,7 +76,8 @@ export function Editor({
     const base = { id: item?.id || id(), name: val("name") || val("address") };
     const auth = { user: val("user"), key: val("key"), cert: val("cert") };
     try {
-      if (edit.type !== "keygen" && !base.name) throw Error("请填写名称");
+      if (edit.type !== "keygen" && !base.name)
+        throw Error(tr("Enter a name."));
       switch (edit.type) {
         case "host": {
           const item: Host = {
@@ -91,13 +103,15 @@ export function Editor({
             proxyHost: val("proxyHost"),
             proxyPort: Number(val("proxyPort")),
           };
-          if (!item.address) throw Error("请输入主机地址");
+          if (!item.address) throw Error(tr("Enter a host address."));
           const connection = effective(v, item);
           if (
             item.proxyType &&
             (!item.proxyHost || !item.proxyPort || connection.jump)
           )
-            throw Error("使用代理需填写代理地址和端口，并移除跳板链");
+            throw Error(
+              tr("Enter the proxy host and port and remove jump hosts."),
+            );
           if (val("password") === "save")
             item.credential = await call<string>("password", connection);
           update({ hosts: upsert(v.hosts, item) });
@@ -106,7 +120,8 @@ export function Editor({
         case "group": {
           let p = val("parent");
           while (p) {
-            if (p === base.id) throw Error("分组不能包含自身");
+            if (p === base.id)
+              throw Error(tr("A group cannot contain itself."));
             p = v.groups.find((g) => g.id === p)?.parent || "";
           }
           update({
@@ -146,7 +161,7 @@ export function Editor({
           break;
         case "workspace": {
           const ids = f.getAll("ids").map(String);
-          if (!ids.length) throw Error("至少选择一台主机");
+          if (!ids.length) throw Error(tr("Select at least one host."));
           update({
             workspaces: upsert(v.workspaces, {
               ...base,
@@ -159,7 +174,7 @@ export function Editor({
         case "keygen":
           launch({
             kind: "keygen",
-            title: "生成密钥",
+            title: tr("Generate key"),
             host: { ...newHost(), address: val("algorithm"), key: val("key") },
           });
           break;
@@ -173,7 +188,7 @@ export function Editor({
   const keygen = edit.type === "keygen";
   return (
     <Dialog
-      title={(keygen ? "生成" : item ? "编辑" : "新建") + labels[edit.type]}
+      title={item ? editTitle[edit.type] : newTitle[edit.type]}
       close={close}
     >
       <form onSubmit={submit}>
@@ -182,16 +197,18 @@ export function Editor({
             <Field
               full
               name="name"
-              label="名称"
+              label={tr("Name")}
               required={edit.type !== "host"}
               value={item?.name}
-              placeholder={edit.type === "host" ? "默认使用主机地址" : ""}
+              placeholder={
+                edit.type === "host" ? tr("Defaults to the host address") : ""
+              }
             />
           )}
           {edit.type === "host" && (
             <>
               <label>
-                协议
+                {tr("Protocol")}
                 <select
                   value={proto}
                   onChange={(e) => setProto(e.currentTarget.value as Protocol)}
@@ -204,7 +221,7 @@ export function Editor({
               </label>
               {proto === "serial" ? (
                 <Field
-                  label="波特率 · 8N1"
+                  label={tr("Baud rate · 8N1")}
                   type="number"
                   name="baud"
                   max={4000000}
@@ -214,7 +231,7 @@ export function Editor({
               ) : (
                 <Field
                   key={proto}
-                  label="端口"
+                  label={tr("Port")}
                   name="port"
                   type="number"
                   value={
@@ -224,38 +241,46 @@ export function Editor({
                         ? 23
                         : 22
                   }
-                  placeholder="继承分组"
+                  placeholder={tr("Inherit from group")}
                 />
               )}
               <Field
                 full
-                label={proto === "serial" ? "串口名称" : "主机地址"}
-                placeholder={proto === "serial" ? "COM3" : "域名或 IP 地址"}
+                label={
+                  proto === "serial" ? tr("Serial port") : tr("Host address")
+                }
+                placeholder={
+                  proto === "serial" ? "COM3" : tr("Domain or IP address")
+                }
                 name="address"
                 value={host?.address}
                 required
               />
               <label>
-                分组
+                {tr("Groups")}
                 <select name="group" defaultValue={host?.group || edit.group}>
-                  <option value="">未分组</option>
+                  <option value="">{tr("Ungrouped")}</option>
                   {names(v.groups)}
                 </select>
               </label>
               <Field
                 name="tags"
-                label="标签"
-                placeholder="用逗号分隔"
+                label={tr("Tags")}
+                placeholder={tr("Separate with commas")}
                 value={host?.tags}
               />
               {proto === "telnet" && (
                 <p class="full warning">
-                  Telnet 以明文传输，请仅在可信网络中使用。
+                  {tr(
+                    "Telnet sends plain text. Use it only on trusted networks.",
+                  )}
                 </p>
               )}
               {proto === "mosh" && (
                 <p class="full">
-                  需要在 PATH 中安装 mosh.exe，远端需要 mosh-server。
+                  {tr(
+                    "The local PATH must include mosh.exe. The remote host needs mosh-server.",
+                  )}
                 </p>
               )}
             </>
@@ -263,18 +288,18 @@ export function Editor({
           {edit.type === "group" && (
             <>
               <label>
-                父分组
+                {tr("Parent group")}
                 <select
                   name="parent"
                   defaultValue={group?.parent || edit.parent}
                 >
-                  <option value="">顶层</option>
+                  <option value="">{tr("Top level")}</option>
                   {names(v.groups.filter((g) => g.id !== group?.id))}
                 </select>
               </label>
               <Field
                 name="port"
-                label="默认端口"
+                label={tr("Default port")}
                 type="number"
                 placeholder="22"
                 value={group?.port || ""}
@@ -285,18 +310,18 @@ export function Editor({
             (edit.type === "host" && proto === "ssh")) && (
             <>
               <label class="full">
-                身份
+                {tr("Identity")}
                 <select
                   name="identity"
                   defaultValue={host?.identity || group?.identity}
                 >
-                  <option value="">继承分组或手动填写</option>
+                  <option value="">{tr("Inherit or enter manually")}</option>
                   {names(v.identities)}
                 </select>
               </label>
               <Field
                 full
-                label="跳板链"
+                label={tr("Jump hosts")}
                 name="jump"
                 placeholder="user@jump:22,second"
                 value={host?.jump || group?.jump}
@@ -305,62 +330,85 @@ export function Editor({
           )}
           {(edit.type === "identity" ||
             (edit.type === "host" && ["ssh", "mosh"].includes(proto))) && (
-            <Field full label="用户名" name="user" value={identity?.user} />
+            <Field
+              full
+              label={tr("Username")}
+              name="user"
+              value={identity?.user}
+            />
           )}
           {(edit.type === "identity" ||
             (edit.type === "host" && proto === "ssh")) && (
             <>
-              <PathField label="私钥文件" name="key" value={identity?.key} />
-              <PathField label="SSH 证书" name="cert" value={identity?.cert} />
+              <PathField
+                label={tr("Private key file")}
+                name="key"
+                value={identity?.key}
+              />
+              <PathField
+                label={tr("SSH certificate")}
+                name="cert"
+                value={identity?.cert}
+              />
               <p class="full hint">
-                密码和密钥口令在连接时输入。留空时可使用系统 SSH Agent。
+                {tr(
+                  "Enter passwords and passphrases when connecting. Leave the key blank to use the SSH agent.",
+                )}
               </p>
             </>
           )}
           {edit.type === "host" && proto === "ssh" && (
             <label class="full">
-              密码登录
+              {tr("Password login")}
               <select
                 name="password"
                 defaultValue={host?.credential ? "keep" : "none"}
               >
                 {host?.credential && (
-                  <option value="keep">保留已加密的密码</option>
+                  <option value="keep">{tr("Keep encrypted password")}</option>
                 )}
                 <option value="none">
-                  {host?.credential ? "移除已保存的密码" : "不保存"}
+                  {host?.credential
+                    ? tr("Remove saved password")
+                    : tr("Do not save")}
                 </option>
-                <option value="save">保存时通过 Windows 对话框输入</option>
+                <option value="save">
+                  {tr("Enter in the Windows dialog when saving")}
+                </option>
               </select>
-              <p>仅用于已核对指纹的直连主机。启用后只使用密码认证。</p>
+              <p>
+                {tr(
+                  "Only for direct connections to verified hosts. This option uses password authentication only.",
+                )}
+              </p>
             </label>
           )}
           {edit.type === "host" && proto === "ssh" && (
             <details class="full">
-              <summary>高级设置</summary>
+              <summary>{tr("Advanced settings")}</summary>
               <div class="fields">
                 <label class="full">
-                  代理方式
+                  {tr("Proxy type")}
                   <select name="proxyType" defaultValue={host?.proxyType || ""}>
-                    <option value="">无</option>
+                    <option value="">{tr("None")}</option>
                     <option value="http">HTTP CONNECT</option>
                     <option value="socks5">SOCKS5</option>
                   </select>
                 </label>
                 <Field
-                  label="代理地址"
+                  label={tr("Proxy host")}
                   name="proxyHost"
                   value={host?.proxyHost}
                 />
                 <Field
                   type="number"
-                  label="代理端口"
+                  label={tr("Proxy port")}
                   name="proxyPort"
                   value={host?.proxyPort || ""}
                 />
                 <Field
                   name="keepAlive"
-                  label="保活间隔（秒）"
+                  label={tr("Keepalive interval in seconds")}
                   type="number"
                   min={0}
                   value={host?.keepAlive ?? 30}
@@ -372,7 +420,7 @@ export function Editor({
                       name="agent"
                       defaultChecked={host?.agent}
                     />
-                    转发 SSH Agent
+                    {tr("Forward SSH agent")}
                   </label>
                   <label class="check">
                     <input
@@ -380,23 +428,23 @@ export function Editor({
                       name="x11"
                       defaultChecked={host?.x11}
                     />
-                    X11 转发
+                    {tr("X11 forwarding")}
                   </label>
                 </div>
                 <label class="full">
-                  环境变量
+                  {tr("Environment variables")}
                   <textarea
                     name="env"
                     defaultValue={host?.env}
-                    placeholder="每行一个 NAME=value"
+                    placeholder={tr("One NAME=value per line")}
                   />
                 </label>
                 <label class="full">
-                  登录后自动执行（POSIX Shell）
+                  {tr("Run after login (POSIX shell)")}
                   <textarea
                     name="startup"
                     defaultValue={host?.startup}
-                    placeholder="仅填写你信任的命令"
+                    placeholder={tr("Only enter commands you trust.")}
                   />
                 </label>
               </div>
@@ -407,17 +455,17 @@ export function Editor({
               <Field
                 full
                 name="folder"
-                label="文件夹"
+                label={tr("Folder")}
                 value={edit.item?.folder}
               />
               <label class="full">
-                命令
+                {tr("Command")}
                 <textarea
                   rows={6}
                   required
                   name="body"
                   defaultValue={edit.item?.body}
-                  placeholder="使用 {{变量名}} 插入运行参数"
+                  placeholder={tr("Use {{name}} for parameters")}
                 />
               </label>
             </>
@@ -425,28 +473,28 @@ export function Editor({
           {edit.type === "rule" && (
             <>
               <label class="full">
-                SSH 主机
+                {tr("SSH host")}
                 <select name="hostId" required defaultValue={rule?.hostId}>
-                  <option value="">选择已保存的 SSH 主机</option>
+                  <option value="">{tr("Choose a saved SSH host")}</option>
                   {names(hosts)}
                 </select>
               </label>
               <label>
-                转发类型
+                {tr("Forwarding type")}
                 <select
                   value={mode}
                   onChange={(e) =>
                     setMode(e.currentTarget.value as Rule["mode"])
                   }
                 >
-                  <option value="local">本地转发</option>
-                  <option value="remote">远程转发</option>
-                  <option value="dynamic">动态 SOCKS</option>
+                  <option value="local">{tr("Local forwarding")}</option>
+                  <option value="remote">{tr("Remote forwarding")}</option>
+                  <option value="dynamic">{tr("Dynamic SOCKS")}</option>
                 </select>
               </label>
               <Field
                 name="listen"
-                label="监听端口 · 127.0.0.1"
+                label={tr("Listening port · 127.0.0.1")}
                 type="number"
                 required
                 value={rule?.listen || 8080}
@@ -456,13 +504,13 @@ export function Editor({
                   <Field
                     name="target"
                     required
-                    label="目标地址"
+                    label={tr("Destination address")}
                     value={rule?.target || "localhost"}
                   />
                   <Field
                     name="destination"
                     required
-                    label="目标端口"
+                    label={tr("Destination port")}
                     type="number"
                     value={rule?.destination || 80}
                   />
@@ -478,9 +526,11 @@ export function Editor({
                   type="checkbox"
                   defaultChecked={edit.item?.vertical}
                 />
-                垂直排列
+                {tr("Stack vertically")}
               </label>
-              {v.hosts.length === 0 && <p class="full">请先添加主机。</p>}
+              {v.hosts.length === 0 && (
+                <p class="full">{tr("Add a host first.")}</p>
+              )}
               {v.hosts.map((h) => (
                 <label class="check">
                   <input
@@ -497,7 +547,7 @@ export function Editor({
           {keygen && (
             <>
               <label class="full">
-                算法
+                {tr("Algorithm")}
                 <select name="algorithm">
                   {["ed25519", "rsa", "ecdsa", "ed25519-sk", "ecdsa-sk"].map(
                     (n) => (
@@ -506,14 +556,21 @@ export function Editor({
                   )}
                 </select>
               </label>
-              <PathField name="key" label="新建私钥文件" save required />
+              <PathField
+                name="key"
+                label={tr("New private key file")}
+                save
+                required
+              />
               <p class="full hint">
-                在终端中设置口令。生成成功后，新建身份并选择此私钥。
+                {tr(
+                  "Set a passphrase in the terminal. Then create an identity and select this key.",
+                )}
               </p>
             </>
           )}
         </div>
-        {actions(close, keygen ? "开始生成" : "保存")}
+        {actions(close, keygen ? tr("Generate") : tr("Save"))}
       </form>
     </Dialog>
   );

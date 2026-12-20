@@ -1,5 +1,6 @@
 //! Local application gate. DPAPI remains the at-rest protection.
 use anyhow::{Result, ensure};
+use spacelibre_termius::i18n::tr;
 use windows::{
     Security::Credentials::UI::{UserConsentVerificationResult, UserConsentVerifier},
     Win32::{Foundation::HWND, System::WinRT::IUserConsentVerifierInterop},
@@ -13,7 +14,7 @@ pub fn begin(hwnd: isize) -> Result<IAsyncOperation<UserConsentVerificationResul
     Ok(unsafe {
         interop.RequestVerificationForWindowAsync(
             HWND(hwnd as *mut _),
-            &HSTRING::from("验证身份以访问 spacelibre SSH"),
+            &HSTRING::from(tr("Verify your identity to access spacelibre SSH.")),
         )?
     })
 }
@@ -21,7 +22,9 @@ pub fn finish(operation: IAsyncOperation<UserConsentVerificationResult>) -> Resu
     let outcome = operation.join()?;
     ensure!(
         outcome == UserConsentVerificationResult::Verified,
-        "Windows Hello 未完成验证。请检查 PIN 或生物识别设置后重试。"
+        tr(
+            "Windows Hello verification failed. Check your PIN or biometric settings and try again."
+        )
     );
     Ok(())
 }
@@ -57,12 +60,15 @@ impl Gate {
         let changed = enabled != self.enabled;
         ensure!(
             !self.locked && (!changed || self.verified),
-            "更改应用锁需验证身份"
+            tr("Verify your identity to change the app lock.")
         );
         Ok(changed)
     }
     pub fn lock(&mut self) -> Result<()> {
-        ensure!(self.enabled && !self.busy, "请先启用 Windows Hello");
+        ensure!(
+            self.enabled && !self.busy,
+            tr("Enable Windows Hello first.")
+        );
         self.verified = false;
         self.locked = true;
         Ok(())

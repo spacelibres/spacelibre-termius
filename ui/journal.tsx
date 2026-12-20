@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useState } from "preact/hooks";
 import {
   Bookmark,
@@ -31,10 +32,10 @@ export function Journal({ v, update }: Data) {
         <input
           value={query}
           onInput={(e) => search(e.currentTarget.value)}
-          placeholder="搜索主机、标题或日志正文"
+          placeholder={tr("Search hosts, titles or log text")}
         />
         <Btn
-          title="仅书签"
+          title={tr("Bookmarks only")}
           icon={Bookmark}
           active={favorites}
           onClick={() => toggle(!favorites)}
@@ -43,8 +44,10 @@ export function Journal({ v, update }: Data) {
       {!logs.length ? (
         <Empty
           icon={ScrollText}
-          title="没有匹配的日志"
-          detail="使用终端工具栏的存档按钮，将当前回滚内容加密保存到本地保险库。"
+          title={tr("No matching logs")}
+          detail={tr(
+            "Use the archive button in the terminal toolbar to save encrypted scrollback to the local vault.",
+          )}
         />
       ) : (
         <section class="rows">
@@ -52,7 +55,7 @@ export function Journal({ v, update }: Data) {
             <article key={r.id}>
               <Btn
                 icon={Bookmark}
-                title="切换书签"
+                title={tr("Toggle bookmark")}
                 active={r.star}
                 onClick={() =>
                   update({ logs: upsert(v.logs, { ...r, star: !r.star }) })
@@ -65,16 +68,16 @@ export function Journal({ v, update }: Data) {
               <code>{formatDate(r.date)}</code>
               <Btn
                 icon={Download}
-                title="导出明文"
+                title={tr("Export plain text")}
                 onClick={() =>
                   call("log", { text: r.body, plain: true }).catch(report)
                 }
               />
               <Btn
                 icon={Trash2}
-                title="删除日志"
+                title={tr("Delete log")}
                 onClick={() => {
-                  if (confirm("删除这份日志？"))
+                  if (confirm(tr("Delete this log?")))
                     update({ logs: v.logs.filter((l) => l.id !== r.id) });
                 }}
               />
@@ -113,7 +116,7 @@ export function Composer({
     .filter((s) => match(s, text))
     .slice(0, 8);
   return (
-    <Dialog title="命令输入" close={close}>
+    <Dialog title={tr("Command input")} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -131,7 +134,7 @@ export function Composer({
       >
         <div class="line">
           <input
-            placeholder="搜索历史和片段，按 Tab 补全"
+            placeholder={tr("Search history and snippets. Tab completes.")}
             required
             autoFocus
             autoComplete="off"
@@ -152,7 +155,7 @@ export function Composer({
             }}
           />
           <button class="primary">
-            插入
+            {tr("Insert")}
             <I icon={ArrowRight} />
           </button>
         </div>
@@ -162,9 +165,13 @@ export function Composer({
             checked={remember}
             onChange={(e) => keep(e.currentTarget.checked)}
           />
-          将此命令加入本地历史
+          {tr("Save this command in local history")}
         </label>
-        <p>仅插入当前终端，不追加回车。请勿在这里输入密码。</p>
+        <p>
+          {tr(
+            "Insert into the current terminal without pressing Enter. Never enter passwords here.",
+          )}
+        </p>
         <section class="choices">
           {options.map((s) => (
             <button type="button" onClick={() => set(s)}>
@@ -177,10 +184,11 @@ export function Composer({
             class="link"
             type="button"
             onClick={() => {
-              if (confirm("清空已保存的命令？")) update({ commands: [] });
+              if (confirm(tr("Delete all saved commands?")))
+                update({ commands: [] });
             }}
           >
-            清空命令历史
+            {tr("Clear command history")}
           </button>
         )}
       </form>

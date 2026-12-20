@@ -909,3 +909,134 @@ dialog.locked::backdrop {
     flex-direction: column;
   }
 }
+.language {
+  min-width: 210px;
+  max-width: 100%;
+}
+.compact-picker {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  min-width: max-content;
+  color: var(--dim);
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-weight: normal;
+  white-space: nowrap;
+}
+.compact-picker:hover,
+.compact-picker:focus-within {
+  background: var(--tint);
+  color: var(--action);
+}
+.compact-picker:focus-within {
+  outline: 2px solid var(--action);
+}
+.compact-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+nav button {
+  white-space: normal;
+  text-align: start;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  padding-block: 6px;
+}
+nav em {
+  margin-left: 0;
+  margin-inline-start: auto;
+}
+nav button span {
+  min-width: 0;
+}
+nav .here {
+  box-shadow: inset 3px 0 var(--primaryOnDark);
+}
+[dir="rtl"] nav .here {
+  box-shadow: inset -3px 0 var(--primaryOnDark);
+}
+[dir="rtl"] .vault {
+  letter-spacing: normal;
+}
+[dir="rtl"] .orbit,
+[dir="rtl"] .connect button svg,
+[dir="rtl"] .file button.icon:last-child svg {
+  transform: scaleX(-1);
+}
+.screen,
+.xterm,
+.fileeditor,
+kbd,
+code,
+pre,
+.version,
+input[name="address"],
+input[name="key"],
+input[name="jump"],
+input[name="path"],
+input[name="proxyHost"],
+input[name="target"],
+input[name="cert"],
+textarea,
+.connect input {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.screen,
+.xterm,
+.fileeditor,
+code,
+pre {
+  text-align: left;
+}
+.tablist {
+  min-width: 0;
+}
+.tabs .local {
+  flex-shrink: 0;
+}
+.shells,
+.toolbar,
+.sessionbar {
+  flex-wrap: wrap;
+}
+.toolbar .filter {
+  min-width: 150px;
+}
+.settings button,
+.palette button,
+dialog footer button,
+.choices button {
+  white-space: normal;
+  min-height: 38px;
+  height: auto;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.palette button {
+  min-height: 58px;
+}
+.sessionbar select {
+  max-width: 210px;
+}
+@media (max-width: 920px) {
+  .tabs .local {
+    display: none;
+  }
+  .compact-picker span {
+    display: none;
+  }
+  .compact-picker {
+    min-width: 40px;
+  }
+  .toolbar {
+    row-gap: 10px;
+  }
+}

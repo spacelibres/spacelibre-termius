@@ -1,12 +1,16 @@
 import { chromium } from "playwright";
 import { preview } from "vite";
+import { checkLanguages } from "./locales.mjs";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync } from "node:fs";
 const server = await preview({ preview: { host: "127.0.0.1", port: 45195 } });
 const browser = await chromium.launch({
   channel: process.env.BROWSER_CHANNEL || "chrome",
 });
-const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+const page = await browser.newPage({
+  locale: "zh-CN",
+  viewport: { width: 1280, height: 820 },
+});
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.setDefaultTimeout(4000);
@@ -44,6 +48,8 @@ try {
               ? []
               : null;
         if (op === "locked") result = window.locked;
+        if (op === "language")
+          result = JSON.parse(localStorage.vault || "{}").language || "auto";
         if (op === "files") {
           if (payload.action === "local")
             result = {
@@ -81,6 +87,8 @@ try {
   await page.reload();
   await page.getByText("dev@127.0.0.1:2202").waitFor();
   await shot("hosts");
+  await checkLanguages(page, shot);
+  await page.setViewportSize({ width: 1280, height: 820 });
   await btn("浏览 SFTP").click();
   await btn("上传").click();
   await page.getByText(/上传完成/).waitFor();
@@ -121,6 +129,19 @@ try {
   await btn("分屏").click();
   await page.locator("dialog button").filter({ hasText: "PowerShell" }).click();
   await page.locator(".xterm").nth(1).waitFor();
+  const picker = page.locator(".tabs select[name=language]");
+  const terminals = await page.locator(".xterm").elementHandles();
+  await picker.selectOption("ar");
+  await page.waitForFunction(() => document.dir === "rtl");
+  for (const terminal of terminals) {
+    assert.ok(
+      await terminal.evaluate(
+        (e) => e.isConnected && getComputedStyle(e).direction === "ltr",
+      ),
+    );
+  }
+  await picker.selectOption("auto");
+  await page.waitForFunction(() => document.documentElement.lang === "zh-CN");
   await btn("切换方向").click();
   await nav("命令片段");
   await btn("新建命令片段").click();

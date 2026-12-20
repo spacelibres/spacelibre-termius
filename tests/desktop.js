@@ -12,13 +12,25 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
     return false;
   };
-  const button = (name) =>
-    Array.from(document.querySelectorAll("button")).find(
-      (b) => b.textContent.trim() === name,
-    );
-  if (!(await wait(() => button("命令提示符")))) return finish(91);
+  const cmd = () => document.querySelector('[data-shell="cmd"]');
+  if (!(await wait(cmd))) return finish(91);
   if (!document.querySelector(".brand img").naturalWidth) return finish(92);
-  button("命令提示符").click();
+  const picker = document.querySelector(".tabs select[name=language]");
+  if (!picker || picker.options.length !== 24) return finish(95);
+  for (const [code, dir] of [
+    ["ar", "rtl"],
+    ["sv", "ltr"],
+  ]) {
+    picker.value = code;
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+    if (
+      !(await wait(
+        () => document.documentElement.lang === code && document.dir === dir,
+      ))
+    )
+      return finish(96);
+  }
+  cmd().click();
   if (
     !(await wait(() =>
       document.querySelector(".xterm-rows")?.textContent.includes(">"),

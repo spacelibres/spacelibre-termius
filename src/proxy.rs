@@ -1,6 +1,7 @@
 //! The OpenSSH ProxyCommand child is this same executable. No caller-supplied
 //! command strings or proxy credentials are evaluated by a local shell.
 use crate::connection::check_address;
+use crate::i18n::tr;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     io::{self, Read, Write},
@@ -14,14 +15,14 @@ pub fn command(scheme: &str, proxy: &str, port: u16, dest: &str, target: u16) ->
     check_address(dest)?;
     ensure!(
         matches!(scheme, "socks5" | "http") && port > 0 && target > 0,
-        "代理设置无效"
+        tr("Invalid proxy settings")
     );
     let exe = std::env::current_exe()?
         .to_string_lossy()
         .replace('\\', "/");
     ensure!(
         !exe.contains(['%', '"', '`', '$', '!', '^', '&', '|', '<', '>']),
-        "请将程序放在无特殊字符的路径下再使用代理"
+        tr("Move the app to a path without special characters before using a proxy.")
     );
     Ok(format!(
         "ProxyCommand=\"{exe}\" --proxy {scheme} {proxy} {port} {dest} {target}"
@@ -35,7 +36,10 @@ fn negotiate(stream: &mut (impl Read + Write), scheme: &str, host: &str, port: u
             stream.write_all(&[5, 1, 0])?;
             let mut response = [0; 2];
             stream.read_exact(&mut response)?;
-            ensure!(response == [5, 0], "SOCKS5 代理要求认证或拒绝连接");
+            ensure!(
+                response == [5, 0],
+                tr("The SOCKS5 proxy requires authentication or refused the connection.")
+            );
             let mut request = vec![5, 1, 0];
             match host.parse::<std::net::IpAddr>() {
                 Ok(std::net::IpAddr::V4(ip)) => {
@@ -55,7 +59,10 @@ fn negotiate(stream: &mut (impl Read + Write), scheme: &str, host: &str, port: u
             stream.write_all(&request)?;
             let mut reply = [0; 4];
             stream.read_exact(&mut reply)?;
-            ensure!(reply[..3] == [5, 0, 0], "SOCKS5 代理拒绝目标主机");
+            ensure!(
+                reply[..3] == [5, 0, 0],
+                tr("The SOCKS5 proxy rejected the destination.")
+            );
             let n = match reply[3] {
                 1 => 4,
                 4 => 16,
@@ -64,7 +71,7 @@ fn negotiate(stream: &mut (impl Read + Write), scheme: &str, host: &str, port: u
                     stream.read_exact(&mut len)?;
                     len[0] as usize
                 }
-                _ => bail!("代理地址类型无效"),
+                _ => bail!(tr("Invalid proxy address type")),
             };
             stream.read_exact(&mut vec![0; n + 2])?;
         }
@@ -80,7 +87,10 @@ fn negotiate(stream: &mut (impl Read + Write), scheme: &str, host: &str, port: u
             )?;
             let mut header = Vec::new();
             while !header.ends_with(b"\r\n\r\n") {
-                ensure!(header.len() < 16384, "代理响应头过长");
+                ensure!(
+                    header.len() < 16384,
+                    tr("Proxy response headers are too large.")
+                );
                 let mut byte = [0];
                 stream.read_exact(&mut byte)?;
                 header.push(byte[0]);
@@ -92,23 +102,23 @@ fn negotiate(stream: &mut (impl Read + Write), scheme: &str, host: &str, port: u
                     .next()
                     .and_then(|line| line.split_whitespace().nth(1))
                     == Some("200"),
-                "HTTP 代理拒绝连接"
+                tr("The HTTP proxy refused the connection.")
             );
         }
-        _ => bail!("无效代理类型"),
+        _ => bail!(tr("Invalid proxy type")),
     }
     Ok(())
 }
 
 pub fn run(args: &[String]) -> Result<()> {
     let [scheme, proxy, port, host, target] = args else {
-        bail!("代理参数缺失")
+        bail!(tr("Missing proxy parameters"))
     };
     check_address(proxy)?;
     let addr = (proxy.as_str(), port.parse::<u16>()?)
         .to_socket_addrs()?
         .next()
-        .context("代理地址无效")?;
+        .context(tr("Invalid proxy address"))?;
     let timeout = Duration::from_secs(15);
     let mut tcp = TcpStream::connect_timeout(&addr, timeout)?;
     tcp.set_read_timeout(Some(timeout))?;

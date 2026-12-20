@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod askpass;
 mod hello;
+use spacelibre_termius::i18n::tr;
 use tao::platform::windows::WindowExtWindows;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -38,6 +39,7 @@ enum Message {
 type Proxy = EventLoopProxy<Message>;
 
 struct App {
+    language: String,
     gate: hello::Gate,
     hwnd: isize,
     sessions: HashMap<String, (u64, Sender<Action>)>,
@@ -62,13 +64,16 @@ fn dialog(op: &str, p: &Value) -> Result<Value> {
             host.validate()?;
             ensure!(
                 !host.user.is_empty() && host.jump.is_empty(),
-                "请为直连主机填写用户名"
+                tr("Enter the username for the direct connection.")
             );
             let msg = format!(
-                "保存 {}@{}:{} 的 SSH 密码。仅在主机指纹已受信任时自动使用。",
-                host.user, host.address, host.port
+                "{}@{}:{}\n{}",
+                host.user,
+                host.address,
+                host.port,
+                tr("Save the SSH password. It will only be used for a trusted host fingerprint.")
             );
-            let password = askpass::secret(&msg).context("已取消保存密码")?;
+            let password = askpass::secret(&msg).context(tr("Password saving canceled"))?;
             Ok(json!(host.seal(&password)?))
         }
         "pick" => {
@@ -80,10 +85,13 @@ fn dialog(op: &str, p: &Value) -> Result<Value> {
             Ok(json!(path.unwrap_or_default()))
         }
         "import" => {
-            let Some(file) = dialog.set_title("选择 OpenSSH config").pick_file() else {
+            let Some(file) = dialog.set_title(tr("Select OpenSSH config")).pick_file() else {
                 return Ok(json!(""));
             };
-            ensure!(fs::metadata(&file)?.len() < 4_000_000, "配置文件过大");
+            ensure!(
+                fs::metadata(&file)?.len() < 4_000_000,
+                tr("Configuration file is too large.")
+            );
             Ok(json!(fs::read_to_string(file)?))
         }
         "log" => {
@@ -97,15 +105,21 @@ fn dialog(op: &str, p: &Value) -> Result<Value> {
             else {
                 return Ok(json!(false));
             };
-            fs::write(file, p["text"].as_str().context("缺少日志")?)?;
+            fs::write(file, p["text"].as_str().context(tr("Missing log"))?)?;
             Ok(json!(true))
         }
-        _ => bail!("未知文件操作"),
+        _ => bail!(tr("Unknown file operation")),
     }
 }
 
 impl App {
     fn handle(&mut self, r: Request) {
+        if r.op == "language" {
+            if let Some(code) = r.payload.as_str() {
+                spacelibre_termius::i18n::set(code)
+            }
+            return reply(&self.proxy, r.rid, Ok(json!(self.language)));
+        }
         if r.op == "locked" {
             return reply(&self.proxy, r.rid, Ok(json!(self.gate.locked)));
         }
@@ -114,7 +128,9 @@ impl App {
                 return reply(
                     &self.proxy,
                     r.rid,
-                    Err(anyhow::anyhow!("等待 Windows Hello 验证")),
+                    Err(anyhow::anyhow!(tr(
+                        "Waiting for Windows Hello verification"
+                    ))),
                 );
             }
             let unlock = self.gate.locked;
@@ -135,7 +151,7 @@ impl App {
             return;
         }
         if self.gate.locked {
-            return reply(&self.proxy, r.rid, Err(anyhow::anyhow!("应用已锁定")));
+            return reply(&self.proxy, r.rid, Err(anyhow::anyhow!(tr("App locked"))));
         }
         match r.op.as_str() {
             "files" => {
@@ -181,7 +197,11 @@ impl App {
                     _ => {
                         let seq = r.rid;
                         if !self.files.get(&id).is_some_and(|tx| tx.send(r).is_ok()) {
-                            reply(&self.proxy, seq, Err(anyhow::anyhow!("请重新连接 SFTP")))
+                            reply(
+                                &self.proxy,
+                                seq,
+                                Err(anyhow::anyhow!(tr("Reconnect to SFTP."))),
+                            )
                         }
                     }
                 }
@@ -204,6 +224,7 @@ impl App {
             "save" => {
                 let changed = self.gate.check_change(p["hello"] == true)?;
                 vault::save(&self.path, p)?;
+                self.language = p["language"].as_str().unwrap_or("auto").to_owned();
                 if changed {
                     self.gate = hello::Gate::open(p["hello"] == true);
                 }
@@ -212,7 +233,7 @@ impl App {
             "start" => {
                 ensure!(
                     !id.is_empty() && !self.sessions.contains_key(id),
-                    "会话已存在"
+                    tr("Session already exists")
                 );
                 let (output, exit) = (self.proxy.clone(), self.proxy.clone());
                 let (a, b, seq) = (id.to_string(), id.to_string(), r.rid);
@@ -232,7 +253,13 @@ impl App {
             "input" | "resize" => {
                 if let Some((_, tx)) = self.sessions.get(id) {
                     let act = if r.op == "input" {
-                        Action::Input(p["text"].as_str().context("缺少输入")?.as_bytes().to_vec())
+                        Action::Input(
+                            p["text"]
+                                .as_str()
+                                .context(tr("Missing input"))?
+                                .as_bytes()
+                                .to_vec(),
+                        )
                     } else {
                         Action::Size(
                             serde_json::from_value(p["cols"].clone())?,
@@ -248,8 +275,10 @@ impl App {
                 }
             }
             "known" => {
-                let path = PathBuf::from(std::env::var_os("USERPROFILE").context("缺少用户目录")?)
-                    .join(".ssh/known_hosts");
+                let path = PathBuf::from(
+                    std::env::var_os("USERPROFILE").context(tr("Missing user directory"))?,
+                )
+                .join(".ssh/known_hosts");
                 let text = if path.try_exists()? {
                     fs::read_to_string(path)?
                 } else {
@@ -265,11 +294,13 @@ impl App {
                         .collect::<Vec<_>>()
                 ));
             }
-            _ => bail!("未知请求"),
+            _ => bail!(tr("Unknown request")),
         }
         Ok(Value::Null)
     }
 }
+
+include!(concat!(env!("OUT_DIR"), "/locales.rs"));
 
 fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
     let (mime, bytes): (&str, &[u8]) = match path {
@@ -279,6 +310,7 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
         ),
         "/app.css" => ("text/css", include_bytes!("../dist/app.css")),
         "/app.js" => ("text/javascript", include_bytes!("../dist/app.js")),
+        _ if let Some(module) = locale_module(path) => ("text/javascript", module),
         _ => {
             return Response::builder()
                 .status(404)
@@ -302,7 +334,7 @@ fn desktop() -> Result<()> {
     };
     let lock = fs::File::create(root.join("window.lock"))?;
     lock.try_lock()
-        .context("已有一个 spacelibre SSH 窗口打开")?;
+        .context(tr("A spacelibre SSH window is already open."))?;
     let events = EventLoopBuilder::<Message>::with_user_event().build();
     let icon = Icon::from_rgba(include_bytes!("../dist/icon.rgba").to_vec(), 64, 64)?;
     let window = WindowBuilder::new()
@@ -312,8 +344,10 @@ fn desktop() -> Result<()> {
         .with_min_inner_size(LogicalSize::new(800., 540.))
         .with_window_icon(Some(icon))
         .build(&events)?;
+    let saved = vault::load(&root.join("vault.bin"))?;
     let mut app = App {
-        gate: hello::Gate::startup(vault::load(&root.join("vault.bin"))?["hello"] == true),
+        language: saved["language"].as_str().unwrap_or("auto").to_owned(),
+        gate: hello::Gate::startup(saved["hello"] == true),
         hwnd: window.hwnd(),
         proxy: events.create_proxy(),
         path: root.join("vault.bin"),
@@ -377,8 +411,8 @@ fn desktop() -> Result<()> {
             } => {
                 if (!app.sessions.is_empty() || !app.files.is_empty())
                     && rfd::MessageDialog::new()
-                        .set_title("退出 spacelibre SSH")
-                        .set_description("关闭全部终端和转发连接？")
+                        .set_title(tr("Quit spacelibre SSH"))
+                        .set_description(tr("Close all terminals and forwarding connections?"))
                         .set_buttons(rfd::MessageButtons::YesNo)
                         .show()
                         != rfd::MessageDialogResult::Yes

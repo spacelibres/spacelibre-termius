@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use anyhow::{Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
@@ -54,7 +55,7 @@ fn token(value: &str, extra: &str) -> bool {
 pub fn check_address(value: &str) -> Result<()> {
     ensure!(
         token(value, "") || value.parse::<std::net::Ipv6Addr>().is_ok(),
-        "请输入域名、IPv4 或 IPv6 地址"
+        tr("Enter a domain, IPv4 or IPv6 address.")
     );
     Ok(())
 }
@@ -62,12 +63,12 @@ pub fn check_address(value: &str) -> Result<()> {
 fn check_hop(hop: &str) -> Result<()> {
     let mut addr = hop;
     if let Some((user, dest)) = hop.split_once('@') {
-        ensure!(token(user, ""), "跳板机用户名无效");
+        ensure!(token(user, ""), tr("Invalid jump host username"));
         addr = dest;
     }
     let (domain, rest) = if let Some(v) = addr.strip_prefix('[') {
         v.split_once(']')
-            .ok_or_else(|| anyhow::anyhow!("跳板机 IPv6 格式错误"))?
+            .ok_or_else(|| anyhow::anyhow!(tr("Invalid jump host IPv6 address")))?
     } else {
         addr.split_at(addr.find(':').unwrap_or(addr.len()))
     };
@@ -77,7 +78,7 @@ fn check_hop(hop: &str) -> Result<()> {
             rest.strip_prefix(':')
                 .and_then(|p| p.parse::<u16>().ok())
                 .is_some_and(|p| p > 0),
-            "跳板机端口无效"
+            tr("Invalid jump host port")
         );
     }
     Ok(())
@@ -88,7 +89,7 @@ impl Host {
         self.validate()?;
         ensure!(
             !self.user.is_empty() && !secret.is_empty() && self.jump.is_empty(),
-            "保存密码需要直连主机和用户名"
+            tr("Saving a password requires a direct connection and a username.")
         );
         let bytes = serde_json::to_vec(&(&self.address, self.port, &self.user, secret))?;
         Ok(STANDARD.encode(crate::vault::protect(&bytes, true)?))
@@ -109,21 +110,21 @@ impl Host {
     }
     pub fn validate(&self) -> Result<()> {
         check_address(&self.address)?;
-        ensure!(self.port > 0, "请填写有效端口");
+        ensure!(self.port > 0, tr("Enter a valid port."));
         ensure!(
             self.user.is_empty() || token(&self.user, "\\@+"),
-            "用户名格式无效"
+            tr("Invalid username")
         );
         for path in [&self.key, &self.cert] {
             ensure!(
                 !path.contains(['\r', '\n', '"', '\0', '%']),
-                "密钥文件路径无效"
+                tr("Invalid key file path")
             );
         }
         if !self.jump.is_empty() {
             ensure!(
                 self.proxy_type.is_empty() && self.credential.is_empty(),
-                "跳板链不能与代理或自动填入密码同时使用"
+                tr("Jump hosts cannot be combined with a proxy or automatic password login.")
             );
             for hop in self.jump.split(',') {
                 check_hop(hop)?;
@@ -148,7 +149,7 @@ impl Host {
             let (address, port, user, _) = Self::unseal(&self.credential)?;
             ensure!(
                 address == self.address && port == self.port && user == self.user,
-                "目标已更改，请移除或重新保存密码"
+                tr("The destination changed. Remove or save the password again.")
             );
             args[1] = "StrictHostKeyChecking=yes".into();
             args.extend([
@@ -198,11 +199,11 @@ impl Host {
                 }
                 for line in self.env.lines().filter(|s| !s.is_empty()) {
                     let Some((name, value)) = line.split_once('=') else {
-                        bail!("环境变量格式应为 NAME=value")
+                        bail!(tr("Use NAME=value for environment variables."))
                     };
                     ensure!(
                         token(name, "") && !value.contains(['"', '\n', '\r', '\\']),
-                        "环境变量格式无效"
+                        tr("Invalid environment variable")
                     );
                     args.extend(["-o".into(), format!("SetEnv={name}=\"{value}\"")]);
                 }
@@ -211,16 +212,16 @@ impl Host {
             "sftp" => args.extend(["-T".into(), "-s".into()]),
             "forward" => {
                 let Some(f) = rule else {
-                    bail!("缺少转发规则")
+                    bail!(tr("Missing forwarding rule"))
                 };
-                ensure!(f.listen > 0, "监听端口无效");
+                ensure!(f.listen > 0, tr("Invalid listening port"));
                 args.extend(["-N".into(), "-o".into(), "ExitOnForwardFailure=yes".into()]);
                 let binding = format!("127.0.0.1:{}", f.listen);
                 match f.mode.as_str() {
                     "dynamic" => args.extend(["-D".into(), binding]),
                     "local" | "remote" => {
                         check_address(&f.target)?;
-                        ensure!(f.destination > 0, "目标端口无效");
+                        ensure!(f.destination > 0, tr("Invalid destination port"));
                         let dest = if f.target.contains(':') {
                             format!("[{}]", f.target)
                         } else {
@@ -231,10 +232,10 @@ impl Host {
                             format!("{binding}:{dest}:{}", f.destination),
                         ]);
                     }
-                    _ => bail!("未知转发方式"),
+                    _ => bail!(tr("Unknown forwarding type")),
                 }
             }
-            _ => bail!("未知会话类型"),
+            _ => bail!(tr("Unknown session type")),
         }
         args.push(self.address.clone());
         if kind == "sftp" {

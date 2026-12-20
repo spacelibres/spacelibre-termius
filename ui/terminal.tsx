@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -195,7 +196,7 @@ export function Console({
       }),
     })
       .then((ok) => {
-        if (ok) notify("已导出会话记录");
+        if (ok) notify(tr("Session log exported"));
       })
       .catch(report);
   return (
@@ -208,16 +209,16 @@ export function Console({
         <I icon={SquareTerminal} size={16} />
         <strong>{pane.title}</strong>
         <Btn
-          title="重新连接"
+          title={tr("Reconnect")}
           icon={RotateCw}
           onClick={() => {
-            if (ended || confirm("断开当前会话并重新连接？"))
+            if (ended || confirm(tr("Disconnect and reconnect this session?")))
               restart((a) => a + 1);
           }}
         />
-        <Btn title="查找" icon={Search} onClick={() => search(!find)} />
+        <Btn title={tr("Find")} icon={Search} onClick={() => search(!find)} />
         <Btn
-          title="存档到保险库"
+          title={tr("Archive to vault")}
           icon={Archive}
           onClick={() => {
             const buf = api.current!.term.buffer.active;
@@ -232,7 +233,7 @@ export function Console({
           }}
         />
         <Btn
-          title="复制选区"
+          title={tr("Copy selection")}
           icon={Copy}
           onClick={() => {
             const text = api.current!.term.getSelection();
@@ -240,7 +241,7 @@ export function Console({
           }}
         />
         <Btn
-          title="粘贴"
+          title={tr("Paste")}
           icon={Clipboard}
           onClick={() =>
             navigator.clipboard
@@ -250,18 +251,22 @@ export function Console({
           }
         />
         <Btn
-          title="清屏"
+          title={tr("Clear screen")}
           icon={Eraser}
           onClick={() => api.current!.term.clear()}
         />
-        <Btn title="导出含 ANSI 的会话记录" icon={Download} onClick={save} />
-        <Btn title="关闭窗格" icon={X} onClick={close} />
+        <Btn
+          title={tr("Export session log with ANSI codes")}
+          icon={Download}
+          onClick={save}
+        />
+        <Btn title={tr("Close pane")} icon={X} onClick={close} />
       </div>
       {find && (
         <div class="tools">
           <input
             autoFocus
-            placeholder="查找终端内容"
+            placeholder={tr("Find in terminal")}
             value={query}
             onInput={(e) => {
               setQuery(e.currentTarget.value);
@@ -273,23 +278,29 @@ export function Console({
             }}
           />
           <Btn
-            title="上一处"
+            title={tr("Previous match")}
             icon={ChevronUp}
             onClick={() => api.current!.search.findPrevious(query)}
           />
           <Btn
-            title="下一处"
+            title={tr("Next match")}
             icon={ChevronDown}
             onClick={() => api.current!.search.findNext(query)}
           />
-          <Btn title="退出查找" icon={X} onClick={() => search(false)} />
+          <Btn
+            title={tr("Close search")}
+            icon={X}
+            onClick={() => search(false)}
+          />
         </div>
       )}
       <div class="screen" ref={container} />
       {ended && (
         <div class="end">
           {ended}
-          <button onClick={() => restart((a) => a + 1)}>重新连接</button>
+          <button onClick={() => restart((a) => a + 1)}>
+            {tr("Reconnect")}
+          </button>
         </div>
       )}
     </div>

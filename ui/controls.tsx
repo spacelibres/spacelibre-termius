@@ -1,3 +1,4 @@
+import { tr, currentLocale } from "./i18n";
 import { h, type ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { X, FolderOpen, type IconNode } from "lucide";
@@ -74,7 +75,7 @@ export function Dialog({
     >
       <header>
         <h2>{title}</h2>
-        <Btn icon={X} title="关闭" onClick={close} />
+        <Btn icon={X} title={tr("Close")} onClick={close} />
       </header>
       {children}
     </dialog>
@@ -135,12 +136,12 @@ export function PathField({
           name={name}
           ref={ref}
           required={required}
-          placeholder="选择本机文件"
+          placeholder={tr("Select a local file")}
           defaultValue={value}
         />
         <Btn
           icon={FolderOpen}
-          title="选择路径"
+          title={tr("Choose path")}
           onClick={() =>
             call<string>("pick", { save })
               .then((p) => {
@@ -175,11 +176,11 @@ export function Empty({
     </section>
   );
 }
-export function actions(close: () => void, submit = "保存") {
+export function actions(close: () => void, submit = tr("Save")) {
   return (
     <footer>
       <button type="button" onClick={close}>
-        取消
+        {tr("Cancel")}
       </button>
       <button class="primary" type="submit">
         {submit}
@@ -188,4 +189,4 @@ export function actions(close: () => void, submit = "保存") {
   );
 }
 export const formatDate = (date: number) =>
-  new Date(date).toLocaleString("zh-CN", { hour12: false });
+  new Date(date).toLocaleString(currentLocale(), { hour12: false });

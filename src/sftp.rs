@@ -1,6 +1,7 @@
 //! One OpenSSH subsystem process per file browser. Binary SFTP never passes
 //! through ConPTY, which would transform its bytes as terminal data.
 use crate::connection::{Host, ssh};
+use crate::i18n::tr;
 use anyhow::{Context, Result, bail, ensure};
 use russh_sftp::{
     client::SftpSession,
@@ -24,7 +25,8 @@ pub struct Browser {
 }
 
 fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
-    v[k].as_str().with_context(|| format!("缺少参数 {k}"))
+    v[k].as_str()
+        .with_context(|| format!("{} {k}", tr("Missing parameter")))
 }
 
 fn leaf(name: &str) -> Result<&str> {
@@ -46,7 +48,7 @@ fn leaf(name: &str) -> Result<&str> {
             && !((special.starts_with("COM") || special.starts_with("LPT"))
                 && special.chars().count() == 4
                 && special.ends_with(char::is_numeric)),
-        "文件名在 Windows 下不可用"
+        tr("This file name is invalid on Windows.")
     );
     Ok(name)
 }
@@ -54,18 +56,18 @@ fn leaf(name: &str) -> Result<&str> {
 fn join(dir: &str, name: &str) -> Result<String> {
     ensure!(
         dir.starts_with('/') && !dir.contains('\0'),
-        "远程目录必须为绝对路径"
+        tr("The remote folder requires an absolute path.")
     );
     Ok(format!("{}/{}", dir.trim_end_matches('/'), leaf(name)?))
 }
 
 async fn list_local(dir: &str) -> Result<Value> {
     let path = if dir.is_empty() {
-        PathBuf::from(std::env::var_os("USERPROFILE").context("缺少用户目录")?)
+        PathBuf::from(std::env::var_os("USERPROFILE").context(tr("Missing user directory"))?)
     } else {
         PathBuf::from(dir)
     };
-    ensure!(path.is_absolute(), "请输入本地绝对路径");
+    ensure!(path.is_absolute(), tr("Enter an absolute local path."));
     let mut entries = fs::read_dir(&path).await?;
     let mut rows = vec![];
     while let Some(e) = entries.next_entry().await? {
@@ -118,7 +120,7 @@ impl Browser {
                     .ok()
                     .and_then(Result::ok)
                     .unwrap_or_default();
-                bail!("SFTP 连接失败 · {e} {reason}")
+                bail!("{} · {e} {reason}", tr("SFTP connection failed"))
             }
         };
         client.set_timeout(45);
@@ -137,7 +139,7 @@ impl Browser {
             .await?;
         ensure!(
             data.len() as u64 <= LIMIT && !data.contains(&0),
-            "仅支持 1 MiB 以内的 UTF-8 文本"
+            tr("Only UTF-8 text up to 1 MiB is supported.")
         );
         Ok(String::from_utf8(data)?)
     }
@@ -174,7 +176,7 @@ impl Browser {
         let path = join(dir, name)?;
         let local = || -> Result<PathBuf> {
             let dir = Path::new(field(p, "local")?);
-            ensure!(dir.is_absolute(), "本地目录无效");
+            ensure!(dir.is_absolute(), tr("Invalid local folder"));
             Ok(dir.join(name))
         };
         let new = OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE;
@@ -190,7 +192,10 @@ impl Browser {
             }
             "chmod" => {
                 let permissions = u32::from_str_radix(field(p, "mode")?, 8)?;
-                ensure!(permissions <= 0o777, "权限范围 000–777");
+                ensure!(
+                    permissions <= 0o777,
+                    tr("Permissions must be between 000 and 777.")
+                );
                 s.set_metadata(
                     path,
                     FileAttributes {
@@ -204,7 +209,7 @@ impl Browser {
                 let mut source = s.open(path).await?;
                 let mut dest = fs::File::create_new(local()?)
                     .await
-                    .context("本地文件已存在或不可写")?;
+                    .context(tr("The local file already exists or cannot be written."))?;
                 let size = io::copy(&mut source, &mut dest).await?;
                 dest.sync_all().await?;
                 return Ok(json!(size));
@@ -214,7 +219,7 @@ impl Browser {
                 let mut dest = s
                     .open_with_flags(path, new)
                     .await
-                    .context("远程文件已存在或不可写")?;
+                    .context(tr("The remote file already exists or cannot be written."))?;
                 let size = io::copy(&mut source, &mut dest).await?;
                 dest.flush().await?;
                 dest.close().await?;
@@ -223,12 +228,15 @@ impl Browser {
             "read" => return Ok(json!(self.text(&path).await?)),
             "write" => {
                 let text = field(p, "text")?;
-                ensure!(text.len() as u64 <= LIMIT, "文件过大");
+                ensure!(text.len() as u64 <= LIMIT, tr("File too large"));
                 let meta = s.symlink_metadata(path.as_str()).await?;
-                ensure!(meta.is_regular() && !meta.is_symlink(), "只能编辑普通文件");
+                ensure!(
+                    meta.is_regular() && !meta.is_symlink(),
+                    tr("Only regular files can be edited.")
+                );
                 ensure!(
                     self.text(&path).await? == field(p, "original")?,
-                    "远程文件已变化，请重新打开"
+                    tr("The remote file changed. Please reopen it.")
                 );
                 let tmp = format!("{path}.spacelibre-{}.tmp", std::process::id());
                 let attrs = FileAttributes {
@@ -244,7 +252,7 @@ impl Browser {
                     f.close().await?;
                     ensure!(
                         s.posix_rename(tmp.as_str(), path).await?,
-                        "服务器不支持原子替换，已保留原文件"
+                        tr("The server does not support atomic replacement. The original file was preserved.")
                     );
                     Ok(())
                 }
@@ -254,7 +262,7 @@ impl Browser {
                 }
                 result?;
             }
-            _ => bail!("未知文件操作"),
+            _ => bail!(tr("Unknown file operation")),
         }
         Ok(Value::Null)
     }
