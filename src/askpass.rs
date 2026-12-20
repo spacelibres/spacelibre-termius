@@ -14,6 +14,15 @@ pub fn prompt() -> i32 {
     if std::env::var("SSH_ASKPASS_PROMPT").as_deref() == Ok("confirm")
         || question.contains("yes/no")
     {
+        if let Ok(code) = std::env::var("SPACELIBRE_LANGUAGE") {
+            spacelibre_termius::i18n::set(&code)
+        }
+        let question = format!(
+            "{}\n\n{question}",
+            spacelibre_termius::i18n::tr(
+                "Verify the host fingerprint through a trusted channel before connecting."
+            )
+        );
         #[cfg(unix)]
         let accepted = rfd::MessageDialog::new()
             .set_title("spacelibre SSH")

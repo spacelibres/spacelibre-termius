@@ -32,6 +32,60 @@ fn password_and_proxy() -> Result<()> {
             ..Host::default()
         };
         h.credential = h.seal(&password)?;
+        let helper = temp.path().join("fixture-prompt.exe");
+        let event = temp.path().join("prompted");
+        ensure!(
+            Command::new("rustc")
+                .arg("tests/support/fixture_prompt.rs")
+                .arg("-o")
+                .arg(&helper)
+                .status()?
+                .success()
+        );
+        let known = std::fs::read_to_string(temp.path().join("known"))?;
+        let expected = &spacelibre_termius::known::records(&known)[0].fingerprint;
+        let first_contact = |file: &str, fingerprint: &str| -> Result<_> {
+            Ok(Command::new(ssh("ssh.exe"))
+                .current_dir(temp.path())
+                .args([
+                    "-F",
+                    "NUL",
+                    "-o",
+                    "GlobalKnownHostsFile=NUL",
+                    "-o",
+                    &format!("UserKnownHostsFile={file}"),
+                ])
+                .args(h.args("ssh", None)?)
+                .envs(h.helper_env()?)
+                .env("SSH_ASKPASS", &helper)
+                .env("FIXTURE_APP", EXE)
+                .env("FIXTURE_EVENT", &event)
+                .env("FIXTURE_FINGERPRINT", fingerprint)
+                .stdin(Stdio::null())
+                .output()?)
+        };
+        let declined = first_contact("fresh", "decline")?;
+        ensure!(
+            !declined.status.success() && event.exists(),
+            "missing host confirmation: {}",
+            String::from_utf8_lossy(&declined.stderr)
+        );
+        ensure!(!temp.path().join("fresh").exists());
+        std::fs::remove_file(&event)?;
+        let accepted = first_contact("fresh", expected)?;
+        ensure!(
+            accepted.status.success() && event.exists(),
+            "{}",
+            String::from_utf8_lossy(&accepted.stderr)
+        );
+        std::fs::remove_file(&event)?;
+        ensure!(first_contact("fresh", "decline")?.status.success() && !event.exists());
+        let replaced = first_contact("changed", expected)?;
+        ensure!(!replaced.status.success() && !event.exists());
+        ensure!(
+            String::from_utf8_lossy(&replaced.stderr)
+                .contains("REMOTE HOST IDENTIFICATION HAS CHANGED")
+        );
         let mut changed = h.clone();
         changed.user = "different".into();
         assert!(changed.args("ssh", None).is_err());

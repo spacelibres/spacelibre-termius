@@ -15,7 +15,20 @@ logging.getLogger("paramiko.transport").setLevel(logging.CRITICAL)
 base = Path(sys.argv[1]).resolve()
 root = base / "remote"
 root.mkdir()
-host = ssh.RSAKey.generate(2048)
+if sys.argv[2:3] == ["auth"]:
+    import io
+    from cryptography.hazmat.primitives import serialization as ser
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    def ed_key():
+        key_data = Ed25519PrivateKey.generate().private_bytes(
+            ser.Encoding.PEM, ser.PrivateFormat.OpenSSH, ser.NoEncryption())
+        return ssh.Ed25519Key.from_private_key(io.StringIO(key_data.decode("ascii")))
+
+    host = ed_key()
+    replaced = ed_key()
+else:
+    host = ssh.RSAKey.generate(2048)
 password = secrets.token_urlsafe()
 user = ssh.RSAKey.generate(2048)
 key = base / "identity"
@@ -223,6 +236,8 @@ with socket.socket() as listener:
     listener.settimeout(60)
     port = listener.getsockname()[1]
     (base / "known").write_text(f"[127.0.0.1]:{port} {host.get_name()} {host.get_base64()}\n")
+    if sys.argv[2:3] == ["auth"]:
+        (base / "changed").write_text(f"[127.0.0.1]:{port} {replaced.get_name()} {replaced.get_base64()}\n")
     print(port, flush=True)
     if sys.argv[2:3] == ["auth"]:
         print(password, flush=True)

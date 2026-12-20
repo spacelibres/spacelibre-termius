@@ -11,6 +11,9 @@ static DATA: LazyLock<HashMap<String, Dictionary>> = LazyLock::new(|| {
 });
 static ACTIVE: RwLock<&'static str> = RwLock::new("en");
 
+pub fn current() -> &'static str {
+    *ACTIVE.read().unwrap()
+}
 pub fn set(language: &str) {
     if let Some((key, _)) = DATA.get_key_value(language) {
         *ACTIVE.write().unwrap() = key.as_str()

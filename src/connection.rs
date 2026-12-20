@@ -114,6 +114,7 @@ impl Host {
             ("SSH_ASKPASS_REQUIRE", "force".into()),
             ("SSH_ASKPASS", std::env::current_exe()?.into_os_string()),
             ("SPACELIBRE_ASKPASS", "1".into()),
+            ("SPACELIBRE_LANGUAGE", crate::i18n::current().into()),
             ("SPACELIBRE_CREDENTIAL", self.credential.clone().into()),
         ])
     }
@@ -160,7 +161,8 @@ impl Host {
                 address == self.address && port == self.port && user == self.user,
                 tr("The destination changed. Remove or save the password again.")
             );
-            args[1] = "StrictHostKeyChecking=yes".into();
+            // Keep "ask": OpenSSH must confirm a new key before requesting the
+            // saved password. A changed key is still rejected by OpenSSH.
             args.extend([
                 "-o".into(),
                 "PreferredAuthentications=password".into(),
