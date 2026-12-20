@@ -26,7 +26,15 @@ try {
       postMessage(raw) {
         const { op, rid, payload } = JSON.parse(raw);
         if (op === "save") localStorage.vault = JSON.stringify(payload);
-        if (op === "start") window.lastSession = payload;
+        if (op === "start") {
+          window.lastSession = payload;
+          queueMicrotask(() =>
+            window.receive({
+              session: payload.session,
+              chunk: btoa("example output"),
+            }),
+          );
+        }
         let result =
           op === "load"
             ? JSON.parse(localStorage.vault || "null")
@@ -87,6 +95,26 @@ try {
   await page.locator(".host .plain").click();
   await page.locator(".xterm").waitFor();
   assert.equal(await page.evaluate(() => window.lastSession.host.port), 2202);
+  await btn("命令输入").click();
+  await page.getByPlaceholder("搜索历史和片段，按 Tab 补全").fill("echo demo");
+  await page.getByLabel("将此命令加入本地历史").check();
+  await btn("插入").click();
+  await btn("命令输入").click();
+  await page.getByPlaceholder("搜索历史和片段，按 Tab 补全").fill("ec");
+  await page.getByPlaceholder("搜索历史和片段，按 Tab 补全").press("Tab");
+  assert.equal(
+    await page.getByPlaceholder("搜索历史和片段，按 Tab 补全").inputValue(),
+    "echo demo",
+  );
+  await btn("关闭").click();
+  page.once("dialog", (d) => d.accept("archive test"));
+  await btn("存档到保险库").click();
+  await nav("会话日志");
+  await btn("切换书签").click();
+  await btn("archive test").click();
+  assert.match(await page.locator(".logview").textContent(), /example output/);
+  await btn("关闭").click();
+  await page.locator(".tab .plain").first().click();
   await btn("分屏").click();
   await page.locator("dialog button").filter({ hasText: "PowerShell" }).click();
   await page.locator(".xterm").nth(1).waitFor();

@@ -39,6 +39,7 @@ import {
   Sun,
   Moon,
   FolderSync,
+  ScrollText,
   ArrowUpRight,
   FolderOpen,
   HardDrive,
@@ -64,6 +65,7 @@ import { theme, mark, names, presets } from "./theme";
 import { call, notify, report, errorText } from "./bridge";
 import "./style.css";
 import { Files } from "./files";
+import { Journal, Composer } from "./journal";
 declare const __VERSION__: string;
 const pages = {
   hosts: ["主机", Server],
@@ -74,6 +76,7 @@ const pages = {
   snippets: ["命令片段", FileCode2],
   known: ["已知主机", ShieldCheck],
   history: ["连接历史", History],
+  logs: ["会话日志", ScrollText],
   settings: ["设置", Settings],
 } satisfies Record<string, [string, IconNode]>;
 type Page = keyof typeof pages;
@@ -110,6 +113,7 @@ function App({ vault }: { vault: Vault }) {
   const [imports, preview] = useState<Host[]>();
   const [browser, browse] = useState<Host>();
   const [address, setAddress] = useState("");
+  const [compose, showComposer] = useState(false);
   const active = tabs.find((t) => t.id === current);
   const pane = active?.panes.find((p) => p.id === selected) || active?.panes[0];
   const home = !active;
@@ -197,6 +201,10 @@ function App({ vault }: { vault: Vault }) {
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]") || !e.ctrlKey) return;
+      if (e.shiftKey && e.code === "KeyP" && pane && !broadcast) {
+        e.preventDefault();
+        showComposer(true);
+      }
       if (e.key.toLowerCase() === "k") {
         e.preventDefault();
         newConnection();
@@ -727,6 +735,8 @@ function App({ vault }: { vault: Vault }) {
           (item) => form({ type: "workspace", item }),
           (r) => remove("workspaces", r),
         );
+      case "logs":
+        return <Journal v={v} update={update} />;
       case "history":
         return v.history.length ? (
           <>
@@ -865,6 +875,7 @@ function App({ vault }: { vault: Vault }) {
               Ctrl + K　快速连接　　 Ctrl + T　PowerShell　　 Ctrl + W　关闭标签
             </p>
             <p>Ctrl + Shift + F　查找　　 Ctrl + Shift + C / V　复制或粘贴</p>
+            <p>Ctrl + Shift + P　命令输入与历史补全</p>
             <h3>本地数据</h3>
             <p>
               保险库由 Windows
@@ -977,6 +988,12 @@ function App({ vault }: { vault: Vault }) {
         )}
         {active && (
           <div class="row sessionbar">
+            <Btn
+              icon={Command}
+              title="命令输入"
+              disabled={broadcast}
+              onClick={() => showComposer(true)}
+            />
             <button
               onClick={() => {
                 showSplit(true);
@@ -1064,11 +1081,45 @@ function App({ vault }: { vault: Vault }) {
                 close={() => closeTab(t, p)}
                 siblings={t.panes}
                 broadcast={broadcast && t === active}
+                archive={(body) => {
+                  if (!body) return notify("当前终端没有可存档的内容");
+                  if (
+                    v.logs.reduce((n, l) => n + l.body.length, body.length) >
+                    3000000
+                  )
+                    return notify("日志超过 300 万字符，请先导出或清理");
+                  const name = prompt(
+                    "终端内容可能包含敏感信息。为本地加密日志命名",
+                    p.title,
+                  );
+                  if (name)
+                    update({
+                      logs: [
+                        {
+                          id: id(),
+                          date: Date.now(),
+                          name,
+                          host: p.title,
+                          body,
+                          star: false,
+                        },
+                        ...v.logs,
+                      ],
+                    });
+                }}
               />
             ))}
           </section>
         ))}
       </main>
+      {compose && pane && (
+        <Composer
+          v={v}
+          update={update}
+          dest={pane.id}
+          close={() => showComposer(false)}
+        />
+      )}
       {notice && <div class="toast">{notice}</div>}
       {edit && (
         <Editor

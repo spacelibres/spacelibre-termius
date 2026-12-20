@@ -853,3 +853,30 @@ pre {
   white-space: pre;
   tab-size: 4;
 }
+.logview {
+  max-height: 56vh;
+  overflow: auto;
+  user-select: text;
+}
+@media (max-height: 680px) {
+  nav {
+    gap: 2px;
+  }
+  nav button {
+    min-height: 36px;
+    height: 36px;
+  }
+  .brand {
+    height: 64px;
+  }
+  .version {
+    margin-top: 4px;
+    padding: 6px;
+  }
+  .vault {
+    padding: 6px;
+  }
+  .sessionbar {
+    overflow-x: auto;
+  }
+}

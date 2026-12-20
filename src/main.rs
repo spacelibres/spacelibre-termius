@@ -82,7 +82,14 @@ fn dialog(op: &str, p: &Value) -> Result<Value> {
             Ok(json!(fs::read_to_string(file)?))
         }
         "log" => {
-            let Some(file) = dialog.set_file_name("session.ansi").save_file() else {
+            let Some(file) = dialog
+                .set_file_name(if p["plain"] == true {
+                    "session.txt"
+                } else {
+                    "session.ansi"
+                })
+                .save_file()
+            else {
                 return Ok(json!(false));
             };
             fs::write(file, p["text"].as_str().context("缺少日志")?)?;

@@ -63,6 +63,8 @@ export interface History extends Entry {
   hostId?: string;
 }
 export interface Vault {
+  commands: string[];
+  logs: RecordEntry[];
   schema: 1;
   hosts: Host[];
   groups: Group[];
@@ -80,6 +82,8 @@ export interface Vault {
   sort: boolean;
 }
 export const initial: Vault = {
+  commands: [],
+  logs: [],
   schema: 1,
   hosts: [],
   groups: [],
@@ -97,6 +101,12 @@ export const initial: Vault = {
   sort: false,
 };
 export const id = () => crypto.randomUUID();
+export interface RecordEntry extends Entry {
+  host: string;
+  date: number;
+  body: string;
+  star: boolean;
+}
 export const newHost = (): Host => ({
   id: id(),
   name: "",

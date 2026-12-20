@@ -14,6 +14,7 @@ import {
   X,
   Copy,
   Clipboard,
+  Archive,
   SquareTerminal,
 } from "lucide";
 import { call, streams, report, notify } from "./bridge";
@@ -45,6 +46,7 @@ export function Console({
   close,
   siblings,
   broadcast,
+  archive,
 }: {
   pane: Pane;
   v: Vault;
@@ -54,6 +56,7 @@ export function Console({
   close: () => void;
   siblings: Pane[];
   broadcast: boolean;
+  archive: (body: string) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [attempt, restart] = useState(0);
@@ -125,6 +128,12 @@ export function Console({
           if (p.id !== id && active.has(p.id)) send(p.id, text);
     });
     term.attachCustomKeyEventHandler((e) => {
+      if (
+        e.ctrlKey &&
+        (["KeyK", "KeyT", "KeyW"].includes(e.code) ||
+          (e.shiftKey && e.code === "KeyP"))
+      )
+        return false;
       if (e.type === "keydown" && e.ctrlKey && e.shiftKey) {
         if (e.code === "KeyC") {
           if (term.hasSelection())
@@ -207,6 +216,21 @@ export function Console({
           }}
         />
         <Btn title="查找" icon={Search} onClick={() => search(!find)} />
+        <Btn
+          title="存档到保险库"
+          icon={Archive}
+          onClick={() => {
+            const buf = api.current!.term.buffer.active;
+            let text = "";
+            for (let i = 0; i < buf.length; i++) {
+              const line = buf.getLine(i);
+              if (!line) continue;
+              if (i && !line.isWrapped) text += "\n";
+              text += line.translateToString(true);
+            }
+            archive(text.trimEnd());
+          }}
+        />
         <Btn
           title="复制选区"
           icon={Copy}
