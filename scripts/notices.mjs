@@ -16,7 +16,10 @@ const metadata = JSON.parse(
       "1",
       "--locked",
       "--filter-platform",
-      "x86_64-pc-windows-msvc",
+      process.env.RUST_TARGET ||
+        execFileSync("rustc", ["-vV"], { encoding: "utf8" })
+          .match(/^host: (.+)$/m)[1]
+          .trim(),
     ],
     { maxBuffer: 16 * 1024 * 1024 },
   ),

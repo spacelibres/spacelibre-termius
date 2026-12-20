@@ -1,0 +1,89 @@
+Unicode true
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+!include "MUI2.nsh"
+!include "FileFunc.nsh"
+!define APP "spacelibre SSH"
+!define BIN "spacelibre-termius.exe"
+!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\spacelibreSSH"
+Name "${APP}"
+OutFile "..\output\spacelibre-ssh-${VERSION}-windows-x64-setup.exe"
+InstallDir "$LOCALAPPDATA\Programs\spacelibre SSH"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "${APP}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "FileDescription" "${APP} Setup"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "spacelibre"
+!define MUI_ICON "..\dist\app.ico"
+!define MUI_UNICON "..\dist\app.ico"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${BIN}"
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "TradChinese"
+!insertmacro MUI_LANGUAGE "Japanese"
+!insertmacro MUI_LANGUAGE "Korean"
+!insertmacro MUI_LANGUAGE "Spanish"
+!insertmacro MUI_LANGUAGE "Portuguese"
+!insertmacro MUI_LANGUAGE "French"
+!insertmacro MUI_LANGUAGE "German"
+!insertmacro MUI_LANGUAGE "Italian"
+!insertmacro MUI_LANGUAGE "Russian"
+!insertmacro MUI_LANGUAGE "Arabic"
+!insertmacro MUI_LANGUAGE "Hindi"
+!insertmacro MUI_LANGUAGE "Indonesian"
+!insertmacro MUI_LANGUAGE "Vietnamese"
+!insertmacro MUI_LANGUAGE "Thai"
+!insertmacro MUI_LANGUAGE "Turkish"
+!insertmacro MUI_LANGUAGE "Dutch"
+!insertmacro MUI_LANGUAGE "Polish"
+!insertmacro MUI_LANGUAGE "Farsi"
+!insertmacro MUI_LANGUAGE "Ukrainian"
+!insertmacro MUI_LANGUAGE "Hebrew"
+!insertmacro MUI_LANGUAGE "Swedish"
+Section
+  SetShellVarContext current
+  SetOutPath "$INSTDIR"
+  File "..\target\release\${BIN}"
+  File "..\README.md"
+  File "..\CHANGELOG.md"
+  File "..\docs\features.md"
+  File "..\output\THIRD-PARTY-NOTICES.txt"
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/ISOLATED" $1
+  IfErrors register done
+  register:
+    CreateShortcut "$SMPROGRAMS\${APP}.lnk" "$INSTDIR\${BIN}"
+    WriteRegStr HKCU "${KEY}" "DisplayName" "${APP}"
+    WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
+    WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\${BIN}"
+    WriteRegStr HKCU "${KEY}" "Publisher" "spacelibre"
+    WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
+    WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+    WriteRegDWORD HKCU "${KEY}" "NoModify" 1
+    WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
+  done:
+SectionEnd
+
+Section "Uninstall"
+  SetShellVarContext current
+  ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
+  StrCmp $0 $INSTDIR 0 files
+    Delete "$SMPROGRAMS\${APP}.lnk"
+    DeleteRegKey HKCU "${KEY}"
+  files:
+    Delete "$INSTDIR\${BIN}"
+    Delete "$INSTDIR\README.md"
+    Delete "$INSTDIR\CHANGELOG.md"
+    Delete "$INSTDIR\features.md"
+    Delete "$INSTDIR\THIRD-PARTY-NOTICES.txt"
+    Delete "$INSTDIR\Uninstall.exe"
+    RMDir "$INSTDIR"
+SectionEnd

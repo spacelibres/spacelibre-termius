@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=spacelibre SSH
+Comment=SSH terminal and SFTP client
+Exec=spacelibre-termius
+Terminal=false
+Icon=spacelibre-termius
+Categories=Network;TerminalEmulator;

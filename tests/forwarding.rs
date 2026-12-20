@@ -1,3 +1,4 @@
+#![cfg(windows)]
 //! Exercise the actual Windows OpenSSH process against a disposable server.
 //! Every listener is 127.0.0.1 and the server accepts one fixed exchange.
 use anyhow::{Context, Result, ensure};

@@ -1,3 +1,4 @@
+#![cfg(windows)]
 //! Run the built GUI executable as OpenSSH's actual pipe helper.
 use anyhow::{Context, Result, ensure};
 use spacelibre_termius::connection::{Host, ssh};

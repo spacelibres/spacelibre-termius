@@ -12,7 +12,12 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
     return false;
   };
-  const cmd = () => document.querySelector('[data-shell="cmd"]');
+  const cmd = () =>
+    document.querySelector(
+      window.desktopOS === "windows"
+        ? '[data-shell="cmd"]'
+        : '[data-shell="shell"]',
+    );
   if (!(await wait(cmd))) return finish(91);
   if (!document.querySelector(".brand img").naturalWidth) return finish(92);
   const picker = document.querySelector(".tabs select[name=language]");
@@ -32,8 +37,9 @@ window.addEventListener("DOMContentLoaded", async () => {
   }
   cmd().click();
   if (
-    !(await wait(() =>
-      document.querySelector(".xterm-rows")?.textContent.includes(">"),
+    !(await wait(
+      () =>
+        document.querySelector(".xterm-rows")?.textContent.trim().length > 0,
     ))
   )
     return finish(93);

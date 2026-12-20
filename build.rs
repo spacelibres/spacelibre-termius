@@ -1,7 +1,9 @@
 fn main() {
     catalogs();
     println!("cargo:rerun-if-changed=dist/app.ico");
-    if std::path::Path::new("dist/app.ico").exists() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::path::Path::new("dist/app.ico").exists()
+    {
         winresource::WindowsResource::new()
             .set_icon("dist/app.ico")
             .set("FileDescription", "spacelibre SSH")

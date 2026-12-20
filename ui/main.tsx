@@ -73,7 +73,7 @@ import { Btn, I, Empty, Dialog, actions, formatDate } from "./controls";
 import { Editor, type Edit } from "./edit";
 import { Console, type Tab, type Pane, focus, send, insert } from "./terminal";
 import { theme, mark, names, presets } from "./theme";
-import { call, notify, report, errorText } from "./bridge";
+import { call, notify, report, errorText, windows, platform } from "./bridge";
 import "./style.css";
 import { Files } from "./files";
 import { Journal, Composer } from "./journal";
@@ -98,11 +98,14 @@ const getPages = () =>
     settings: [tr("Settings"), Settings],
   }) satisfies Record<string, [string, IconNode]>;
 type Page = keyof ReturnType<typeof getPages>;
-const getShells = (): Launch[] => [
-  { kind: "powershell", title: "PowerShell" },
-  { kind: "cmd", title: tr("Command Prompt") },
-  { kind: "wsl", title: "WSL" },
-];
+const getShells = (): Launch[] =>
+  windows
+    ? [
+        { kind: "powershell", title: "PowerShell" },
+        { kind: "cmd", title: tr("Command Prompt") },
+        { kind: "wsl", title: "WSL" },
+      ]
+    : [{ kind: "shell", title: "Shell" }];
 function launchFor(v: Vault, h: Host): Launch {
   return { kind: h.protocol, host: effective(v, h), title: h.name };
 }
@@ -1104,7 +1107,7 @@ function App({ vault }: { vault: Vault }) {
             <h3>{tr("Keyboard shortcuts")}</h3>
             <p>
               <kbd>Ctrl + K</kbd> {tr("Quick connect")} <kbd>Ctrl + T</kbd>{" "}
-              PowerShell <kbd>Ctrl + W</kbd> {tr("Close tab")}
+              {shells[0].title} <kbd>Ctrl + W</kbd> {tr("Close tab")}
             </p>
             <p>
               <kbd>Ctrl + Shift + F</kbd> {tr("Find")}{" "}
@@ -1114,22 +1117,32 @@ function App({ vault }: { vault: Vault }) {
               <kbd>Ctrl + Shift + P</kbd> {tr("Command history and completion")}
             </p>
             <h3>{tr("Local data")}</h3>
-            <button onClick={toggleHello}>
-              <I icon={LockKeyhole} />
-              {v.hello
-                ? tr("Disable Windows Hello lock")
-                : tr("Enable Windows Hello lock")}
-            </button>
-            <p>
-              {tr(
-                "Verification is required at startup and after locking. Active connections stay open while locked.",
-              )}
-            </p>
-            <p>
-              {tr(
-                "The vault is encrypted for the current Windows user. Private keys stay in their original files. Exported logs are plain text.",
-              )}
-            </p>
+            {windows ? (
+              <>
+                <button onClick={toggleHello}>
+                  <I icon={LockKeyhole} />
+                  {v.hello
+                    ? tr("Disable Windows Hello lock")
+                    : tr("Enable Windows Hello lock")}
+                </button>
+                <p>
+                  {tr(
+                    "Verification is required at startup and after locking. Active connections stay open while locked.",
+                  )}
+                </p>
+                <p>
+                  {tr(
+                    "The vault is encrypted for the current Windows user. Private keys stay in their original files. Exported logs are plain text.",
+                  )}
+                </p>
+              </>
+            ) : (
+              <p>
+                {tr("Local vault")} ·{" "}
+                {platform === "macos" ? "macOS Keychain" : "Secret Service"} ·
+                XChaCha20-Poly1305
+              </p>
+            )}
           </section>
         );
     }

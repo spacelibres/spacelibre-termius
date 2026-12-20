@@ -2,6 +2,18 @@
 
 每个通过验证的里程碑递增一个补丁版本。日期使用北京时间，标签与提交中的版本一致。
 
+## [0.0.14] - 2026-12-20
+
+### 新增
+
+- 将原生桌面端移植到 Linux 和 macOS。支持系统 Shell、OpenSSH、用户目录、Unix 串口路径与 GTK WebKit 或 WKWebView。Windows 保留 ConPTY、Windows Hello 与 DPAPI。
+- Unix 端使用 XChaCha20-Poly1305 保护保险库，密钥存入 macOS 钥匙串或 Linux Secret Service。无密钥服务时报告错误，不回退为明文保存。
+- 提供 Windows 当前用户安装器、Debian 安装包和 macOS 通用安装包的构建脚本与 GitHub Actions 工作流。卸载程序保留用户数据。
+
+### 验证
+
+- 在 Windows 上运行桌面、浏览器和回环测试，隔离测试安装和卸载。Linux、macOS 的实际构建状态以对应 GitHub Actions 任务及产物为准。安装包暂未使用发布者证书签名或公证。
+
 ## [0.0.13] - 2026-12-20
 
 ### 修正

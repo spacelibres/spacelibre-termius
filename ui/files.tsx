@@ -17,7 +17,7 @@ import {
   StepForward,
   Square,
 } from "lucide";
-import { call, errorText } from "./bridge";
+import { call, errorText, windows } from "./bridge";
 import { I, Btn, Dialog } from "./controls";
 import { id, type Host } from "./model";
 interface Row {
@@ -428,7 +428,9 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
             const { name, dir, link, mode } = row;
             const offset = sizes.get(name) ?? 0;
             const path =
-              listing.path.replace(/[\\/]$/, "") + (server ? "/" : "\\") + name;
+              listing.path.replace(/[\\/]$/, "") +
+              (server || !windows ? "/" : "\\") +
+              name;
             return (
               <div class="file" key={name}>
                 {!dir && !link ? (

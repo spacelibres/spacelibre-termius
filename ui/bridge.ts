@@ -8,10 +8,13 @@ interface Response {
 export type StreamEvent = { session: string; chunk?: string; ended?: string };
 declare global {
   interface Window {
+    desktopOS?: "windows" | "macos" | "linux";
     ipc?: { postMessage(msg: string): void };
     receive: (msg: Response | StreamEvent) => void;
   }
 }
+export const platform = window.desktopOS || "windows";
+export const windows = platform === "windows";
 let seq = 0;
 const pending = new Map<
   number,

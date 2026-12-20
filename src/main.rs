@@ -2,6 +2,7 @@
 mod askpass;
 mod hello;
 use spacelibre_termius::i18n::tr;
+#[cfg(windows)]
 use tao::platform::windows::WindowExtWindows;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -20,9 +21,9 @@ use tao::{
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     window::{Icon, WindowBuilder},
 };
-use wry::{
-    NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows, http::Response,
-};
+#[cfg(windows)]
+use wry::WebViewBuilderExtWindows;
+use wry::{NewWindowResponse, WebContext, WebViewBuilder, http::Response};
 
 #[derive(Deserialize)]
 struct Request {
@@ -35,6 +36,7 @@ enum Message {
     Request(Request),
     Reply(Value),
     Exit(String, u64, String),
+    #[cfg(windows)]
     Verified(u64, bool, Result<()>),
 }
 type Proxy = EventLoopProxy<Message>;
@@ -47,6 +49,7 @@ struct FileWorker {
 struct App {
     language: String,
     gate: hello::Gate,
+    #[cfg(windows)]
     hwnd: isize,
     sessions: HashMap<String, (u64, Sender<Action>)>,
     files: HashMap<String, FileWorker>,
@@ -129,6 +132,7 @@ impl App {
         if r.op == "locked" {
             return reply(&self.proxy, r.rid, Ok(json!(self.gate.locked)));
         }
+        #[cfg(windows)]
         if r.op == "verify" {
             if self.gate.busy {
                 return reply(
@@ -312,7 +316,8 @@ impl App {
             }
             "known" => {
                 let path = PathBuf::from(
-                    std::env::var_os("USERPROFILE").context(tr("Missing user directory"))?,
+                    std::env::var_os(spacelibre_termius::connection::HOME)
+                        .context(tr("Missing user directory"))?,
                 )
                 .join(".ssh/known_hosts");
                 let text = if path.try_exists()? {
@@ -376,6 +381,7 @@ fn desktop() -> Result<()> {
     let mut app = App {
         language: saved["language"].as_str().unwrap_or("auto").to_owned(),
         gate: hello::Gate::startup(saved["hello"] == true),
+        #[cfg(windows)]
         hwnd: window.hwnd(),
         proxy: events.create_proxy(),
         path: root.join("vault.bin"),
@@ -392,7 +398,11 @@ fn desktop() -> Result<()> {
             std::process::exit(90);
         });
     }
-    let web = builder
+    let builder =
+        builder.with_initialization_script(format!("window.desktopOS='{}';", std::env::consts::OS));
+    #[cfg(windows)]
+    let builder = builder.with_browser_accelerator_keys(false);
+    let builder = builder
         .with_custom_protocol("spacelibre".into(), |_, req| asset(req.uri().path()))
         .with_navigation_handler(|url| {
             matches!(
@@ -401,19 +411,26 @@ fn desktop() -> Result<()> {
             )
         })
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-        .with_browser_accelerator_keys(false)
         .with_devtools(cfg!(debug_assertions))
         .with_ipc_handler(move |req| {
             if let Ok(r) = serde_json::from_str(req.body()) {
                 let _ = proxy.send_event(Message::Request(r));
             }
         })
-        .with_url("spacelibre://localhost/")
-        .build(&window)?;
+        .with_url("spacelibre://localhost/");
+    #[cfg(target_os = "linux")]
+    let web = {
+        use tao::platform::unix::WindowExtUnix;
+        use wry::WebViewBuilderExtUnix;
+        builder.build_gtk(window.default_vbox().context("GTK container unavailable")?)?
+    };
+    #[cfg(not(target_os = "linux"))]
+    let web = builder.build(&window)?;
     events.run(move |event, _, flow| {
         let _keep_alive = (&lock, &window, &context);
         *flow = ControlFlow::Wait;
         match event {
+            #[cfg(windows)]
             Event::UserEvent(Message::Verified(seq, unlock, result)) => {
                 app.gate.complete(unlock, result.is_ok());
                 reply(&app.proxy, seq, result.map(|_| Value::Null));

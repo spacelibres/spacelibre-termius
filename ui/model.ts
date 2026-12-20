@@ -1,7 +1,7 @@
 import { tr } from "./i18n";
 export type Protocol = "ssh" | "telnet" | "serial" | "mosh";
 export type Kind =
-  Protocol | "powershell" | "cmd" | "wsl" | "forward" | "keygen";
+  Protocol | "shell" | "powershell" | "cmd" | "wsl" | "forward" | "keygen";
 export interface Entry {
   id: string;
   name: string;

@@ -1,31 +1,42 @@
 //! OpenSSH SSH_ASKPASS helper. Credentials go back only on the helper's
 //! stdout pipe. Only an encrypted blob may go through the WebView or disk.
-use std::{
-    io::{self, Write},
-    ptr::{null, null_mut},
-};
+use std::io::{self, Write};
+#[cfg(windows)]
+use std::ptr::{null, null_mut};
+#[cfg(windows)]
 use windows_sys::Win32::{Security::Credentials::*, UI::WindowsAndMessaging::*};
 
 pub fn prompt() -> i32 {
     let Some(question) = std::env::args().nth(1) else {
         return 1;
     };
-    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
-    let caption = wide("spacelibre SSH");
-    let message = wide(&question);
     // Buffers and labels remain live until the native modal call returns.
     if std::env::var("SSH_ASKPASS_PROMPT").as_deref() == Ok("confirm")
         || question.contains("yes/no")
     {
-        let ok = unsafe {
-            MessageBoxW(
-                null_mut(),
-                message.as_ptr(),
-                caption.as_ptr(),
-                MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING | MB_SETFOREGROUND,
-            )
+        #[cfg(unix)]
+        let accepted = rfd::MessageDialog::new()
+            .set_title("spacelibre SSH")
+            .set_description(&question)
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            == rfd::MessageDialogResult::Yes;
+        #[cfg(windows)]
+        let accepted = {
+            let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
+            let caption = wide("spacelibre SSH");
+            let message = wide(&question);
+            let ok = unsafe {
+                MessageBoxW(
+                    null_mut(),
+                    message.as_ptr(),
+                    caption.as_ptr(),
+                    MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING | MB_SETFOREGROUND,
+                )
+            };
+            ok == IDYES
         };
-        return if ok == IDYES && io::stdout().write_all(b"yes\n").is_ok() {
+        return if accepted && io::stdout().write_all(b"yes\n").is_ok() {
             0
         } else {
             1
@@ -52,6 +63,34 @@ pub fn prompt() -> i32 {
     }
 }
 
+#[cfg(unix)]
+pub fn secret(question: &str) -> Option<String> {
+    use std::process::Command;
+    #[cfg(target_os = "linux")]
+    let out = Command::new("/usr/bin/zenity")
+        .args([
+            "--password",
+            "--title",
+            &format!("spacelibre SSH · {question}"),
+        ])
+        .output()
+        .ok()?;
+    #[cfg(target_os="macos")]
+    let out=Command::new("/usr/bin/osascript").args(["-e",r#"on run argv
+return text returned of (display dialog (item 1 of argv) default answer "" with hidden answer with title "spacelibre SSH")
+end run"#,"--",question]).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(
+        String::from_utf8(out.stdout)
+            .ok()?
+            .trim_end_matches(['\n', '\r'])
+            .to_owned(),
+    )
+}
+
+#[cfg(windows)]
 pub fn secret(question: &str) -> Option<String> {
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
     let caption = wide("spacelibre SSH");

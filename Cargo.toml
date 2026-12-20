@@ -1,6 +1,6 @@
 [package]
 name = "spacelibre-termius"
-version = "0.0.13"
+version = "0.0.14"
 edition = "2024"
 publish = false
 
@@ -15,9 +15,20 @@ serde_json = "1"
 serialport = "4"
 sha2 = "0.11"
 tao = "0.38"
-tokio = { version = "1", features = ["rt-multi-thread", "fs", "io-util", "process", "time", "net", "sync", "macros"] }
-windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Security_Credentials"] }
 wry = "0.58"
+tokio = { version = "1", features = ["rt-multi-thread", "fs", "io-util", "process", "time", "net", "sync", "macros"] }
+
+[target.'cfg(unix)'.dependencies]
+chacha20poly1305 = "0.10"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = {version = "3.6", features = ["sync-secret-service", "crypto-rust"]}
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = {version = "3.6", features = ["apple-native"]}
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Security_Credentials"] }
 windows = { version = "0.62", features = ["Security_Credentials_UI", "Win32_System_WinRT"] }
 windows-future = "0.3"
 

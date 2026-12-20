@@ -1,16 +1,25 @@
 use crate::i18n::tr;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
+#[cfg(windows)]
+use std::ptr::{null, null_mut};
 use std::{
     env, fs,
     io::Write,
     path::{Path, PathBuf},
-    ptr::{null, null_mut},
 };
+#[cfg(windows)]
 use windows_sys::Win32::{
     Foundation::LocalFree, Security::Cryptography::*, Storage::FileSystem::*,
 };
 
+#[cfg(unix)]
+#[path = "unix_vault.rs"]
+mod unix_vault;
+#[cfg(unix)]
+pub use unix_vault::{directory, protect};
+
+#[cfg(windows)]
 pub fn directory() -> Result<PathBuf> {
     let dir = PathBuf::from(env::var_os("LOCALAPPDATA").context(tr("Missing LOCALAPPDATA"))?)
         .join("spacelibre/terminal");
@@ -18,6 +27,7 @@ pub fn directory() -> Result<PathBuf> {
     Ok(dir)
 }
 
+#[cfg(windows)]
 pub fn protect(input: &[u8], encrypt: bool) -> Result<Vec<u8>> {
     let data = CRYPT_INTEGER_BLOB {
         cbData: input.len().try_into()?,
@@ -65,15 +75,33 @@ pub fn load(path: &Path) -> Result<Value> {
 }
 
 pub fn save(path: &Path, value: &Value) -> Result<()> {
+    #[cfg(windows)]
     use std::os::windows::ffi::OsStrExt;
     ensure!(value["schema"] == 1, tr("Unsupported vault version"));
+    #[cfg(windows)]
     let temp = path.with_extension("new");
+    #[cfg(unix)]
+    let temp = path.with_extension(format!("{}.new", std::process::id()));
     let bytes = protect(&serde_json::to_vec(value)?, true)?;
+    #[cfg(windows)]
     let mut file = fs::File::create(&temp)?;
+    #[cfg(unix)]
+    let mut file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&temp)?
+    };
     file.write_all(&bytes)?;
     file.sync_all()?;
     drop(file);
+    #[cfg(unix)]
+    fs::rename(&temp, path)?;
+    #[cfg(windows)]
     let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    #[cfg(windows)]
     // Both paths are NUL terminated and remain alive until MoveFileExW returns.
     if unsafe {
         MoveFileExW(

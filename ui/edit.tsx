@@ -1,3 +1,4 @@
+import { windows, platform } from "./bridge";
 import { tr } from "./i18n";
 import { useState } from "preact/hooks";
 import type { TargetedSubmitEvent } from "preact";
@@ -250,7 +251,13 @@ export function Editor({
                   proto === "serial" ? tr("Serial port") : tr("Host address")
                 }
                 placeholder={
-                  proto === "serial" ? "COM3" : tr("Domain or IP address")
+                  proto === "serial"
+                    ? windows
+                      ? "COM3"
+                      : platform === "macos"
+                        ? "/dev/cu.usbserial"
+                        : "/dev/ttyUSB0"
+                    : tr("Domain or IP address")
                 }
                 name="address"
                 value={host?.address}
@@ -280,7 +287,7 @@ export function Editor({
                 <p class="full">
                   {tr(
                     "The local PATH must include mosh.exe. The remote host needs mosh-server.",
-                  )}
+                  ).replaceAll("mosh.exe", windows ? "mosh.exe" : "mosh")}
                 </p>
               )}
             </>
@@ -373,7 +380,11 @@ export function Editor({
                     : tr("Do not save")}
                 </option>
                 <option value="save">
-                  {tr("Enter in the Windows dialog when saving")}
+                  {windows
+                    ? tr("Enter in the Windows dialog when saving")
+                    : tr("Save") +
+                      " · " +
+                      (platform === "macos" ? "Keychain" : "Secret Service")}
                 </option>
               </select>
               <p>

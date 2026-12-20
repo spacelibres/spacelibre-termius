@@ -1,13 +1,16 @@
 //! Local application gate. DPAPI remains the at-rest protection.
 use anyhow::{Result, ensure};
 use spacelibre_termius::i18n::tr;
+#[cfg(windows)]
 use windows::{
     Security::Credentials::UI::{UserConsentVerificationResult, UserConsentVerifier},
     Win32::{Foundation::HWND, System::WinRT::IUserConsentVerifierInterop},
     core::{HSTRING, factory},
 };
+#[cfg(windows)]
 use windows_future::IAsyncOperation;
 
+#[cfg(windows)]
 pub fn begin(hwnd: isize) -> Result<IAsyncOperation<UserConsentVerificationResult>> {
     let interop = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
     // Called on the UI thread with the live top-level window owned by Tao.
@@ -18,6 +21,7 @@ pub fn begin(hwnd: isize) -> Result<IAsyncOperation<UserConsentVerificationResul
         )?
     })
 }
+#[cfg(windows)]
 pub fn finish(operation: IAsyncOperation<UserConsentVerificationResult>) -> Result<()> {
     let outcome = operation.join()?;
     ensure!(
@@ -49,6 +53,7 @@ impl Gate {
             ..Self::open(enabled)
         }
     }
+    #[cfg(any(windows, test))]
     pub fn complete(&mut self, unlock: bool, ok: bool) {
         self.busy = false;
         if unlock && ok {

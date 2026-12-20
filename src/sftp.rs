@@ -153,7 +153,9 @@ fn join(dir: &str, name: &str) -> Result<String> {
 
 async fn list_local(dir: &str) -> Result<Value> {
     let path = if dir.is_empty() {
-        PathBuf::from(std::env::var_os("USERPROFILE").context(tr("Missing user directory"))?)
+        PathBuf::from(
+            std::env::var_os(crate::connection::HOME).context(tr("Missing user directory"))?,
+        )
     } else {
         PathBuf::from(dir)
     };
@@ -176,11 +178,12 @@ impl Browser {
         Self::open(command).await
     }
     async fn open(mut command: Command) -> Result<Self> {
+        #[cfg(windows)]
+        command.creation_flags(0x08000000);
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .creation_flags(0x08000000)
             .kill_on_drop(true)
             .spawn()?;
         let channel = io::join(child.stdout.take().unwrap(), child.stdin.take().unwrap());
@@ -327,12 +330,10 @@ impl Browser {
                             && remote.size.is_some_and(|size| size > offset),
                         tr("The partial file does not match the source.")
                     );
-                    let mut dest = fs::OpenOptions::new()
-                        .read(true)
-                        .append(true)
-                        .share_mode(1)
-                        .open(file)
-                        .await?;
+                    let mut options = fs::OpenOptions::new();
+                    #[cfg(windows)]
+                    options.share_mode(1);
+                    let mut dest = options.read(true).append(true).open(file).await?;
                     let appended =
                         resume(&mut source, &mut dest, offset, control, batch, report).await?;
                     dest.sync_all().await?;

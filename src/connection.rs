@@ -34,6 +34,8 @@ pub struct Forward {
     pub destination: u16,
 }
 
+pub const HOME: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+#[cfg(windows)]
 pub fn system(name: &str) -> PathBuf {
     PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()))
         .join("System32")
@@ -41,7 +43,14 @@ pub fn system(name: &str) -> PathBuf {
 }
 
 pub fn ssh(program: &str) -> PathBuf {
-    system("OpenSSH").join(program)
+    #[cfg(windows)]
+    {
+        system("OpenSSH").join(program)
+    }
+    #[cfg(unix)]
+    {
+        PathBuf::from("/usr/bin").join(program.trim_end_matches(".exe"))
+    }
 }
 
 fn token(value: &str, extra: &str) -> bool {

@@ -1,6 +1,8 @@
+#[cfg(windows)]
+use crate::connection::system;
 use crate::i18n::tr;
 use crate::{
-    connection::{Forward, Host, ssh, system},
+    connection::{Forward, HOME, Host, ssh},
     telnet,
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -63,8 +65,17 @@ pub fn spawn(
 fn pty(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
     let h = &start.host;
     let mut command = match start.kind.as_str() {
+        #[cfg(unix)]
+        "shell" => CommandBuilder::new(
+            std::env::var_os("SHELL")
+                .filter(|p| std::path::Path::new(p).is_absolute())
+                .unwrap_or_else(|| "/bin/sh".into()),
+        ),
+        #[cfg(windows)]
         "powershell" => CommandBuilder::new(system(r"WindowsPowerShell\v1.0\powershell.exe")),
+        #[cfg(windows)]
         "cmd" => CommandBuilder::new(system("cmd.exe")),
+        #[cfg(windows)]
         "wsl" => CommandBuilder::new(system("wsl.exe")),
         "ssh" | "forward" => {
             let mut cmd = CommandBuilder::new(ssh("ssh.exe"));
@@ -94,7 +105,7 @@ fn pty(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
         }
         "mosh" => {
             h.validate()?;
-            let mut cmd = CommandBuilder::new("mosh.exe");
+            let mut cmd = CommandBuilder::new(if cfg!(windows) { "mosh.exe" } else { "mosh" });
             cmd.arg(format!("--ssh=ssh -p {}", h.port));
             cmd.arg(if h.user.is_empty() {
                 h.address.clone()
@@ -106,7 +117,7 @@ fn pty(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
         _ => bail!(tr("Unknown terminal type")),
     };
     command.env("TERM", "xterm-256color");
-    if let Some(home) = std::env::var_os("USERPROFILE") {
+    if let Some(home) = std::env::var_os(HOME) {
         command.cwd(home);
     }
     let pair = native_pty_system().openpty(size(start.cols, start.rows))?;
@@ -169,6 +180,14 @@ fn stream(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
         conn.set_write_timeout(Some(Duration::from_secs(10)))?;
         Box::new(conn)
     } else {
+        #[cfg(unix)]
+        ensure!(
+            serialport::available_ports()?
+                .iter()
+                .any(|port| port.port_name == h.address),
+            tr("Serial port")
+        );
+        #[cfg(windows)]
         ensure!(
             h.address
                 .strip_prefix("COM")
@@ -228,6 +247,7 @@ fn stream(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn conpty_round_trip() {
     let (out, inbox) = mpsc::channel();

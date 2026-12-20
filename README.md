@@ -1,6 +1,16 @@
 # spacelibre SSH
 
-Windows x64 桌面 SSH 工具。Rust 负责会话、代理、SFTP、凭据与本地存储。应用将 Preact、TypeScript 和 xterm.js 界面打包进 EXE，通过 Wry 与 WebView2 渲染。SSH 传输与主机密钥校验由 Windows OpenSSH 执行。
+面向 Windows、macOS 和 Linux 的桌面 SSH 工具。Rust 负责会话、代理、SFTP、凭据与本地存储。Preact、TypeScript 和 xterm.js 界面嵌入可执行文件，使用 Wry 与系统 WebView 渲染。SSH 传输与主机密钥校验由系统 OpenSSH 执行。
+
+## 安装
+
+| 平台 | 安装与运行 |
+| --- | --- |
+| Windows x64 | 运行 `*-windows-x64-setup.exe`，安装到当前用户，开始菜单启动。需要 WebView2 和 OpenSSH。卸载保留用户保险库。 |
+| Ubuntu 24.04 x64 | 使用 `sudo apt install ./spacelibre-ssh-*-amd64.deb`。需要图形桌面、Secret Service 与 zenity。 |
+| macOS Intel 和 Apple Silicon | 双击 `*-macos-universal.pkg`，安装到「应用程序」。需要系统钥匙串。 |
+
+桌面端构建暂未使用发布者证书签名和公证，操作系统可能阻止安装。Unix 下使用系统 Shell，凭据加密密钥保存在系统钥匙串，保险库位于 Linux 的 `$XDG_DATA_HOME/spacelibre/terminal`（默认 `~/.local/share`）或 macOS 的 `~/Library/Application Support/spacelibre/terminal`。Windows Hello 仅适用于 Windows。
 
 功能对照基线是 Windows 商店版 Termius 10.4.1.0。当前可用于本地工作流，**未达到全功能等价**。这是独立实现，无 Termius 账户、云同步、团队服务和商业授权依赖。详见[功能对照与验证范围](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/features.md)和 [Changelog](CHANGELOG.md)。
 
@@ -61,6 +71,8 @@ git fetch --tags
 ```
 
 脚本检查版本、提交和标签，执行 TypeScript 构建、浏览器界面测试、Rust 测试、Clippy、WebView2 隔离启动、Release 测试和 EXE 元数据校验。生成 `output\spacelibre-ssh-版本-windows-x64.zip` 与第三方声明。回环测试只监听 127.0.0.1，使用临时账户数据、临时密钥与专用 known_hosts。测试覆盖 SFTP、两种代理登录，以及本地、远程和动态转发的双向数据收发。
+
+使用 NSIS 3 编译 Windows 安装器，运行 `./scripts/installer.ps1 -Smoke`。Linux 和 macOS 的构建步骤见 [桌面打包工作流](.github/workflows/desktop.yml)。构建产物由 GitHub Actions 保存，不会提交二进制到源码目录。
 
 ## Git 版本规则
 
