@@ -1,0 +1,65 @@
+# spacelibre SSH
+
+Windows x64 桌面 SSH 工具。Rust 负责会话、代理、SFTP、凭据与本地存储。应用将 Preact、TypeScript 和 xterm.js 界面打包进 EXE，通过 Wry 与 WebView2 渲染。SSH 传输与主机密钥校验由 Windows OpenSSH 执行。
+
+功能对照基线是 Windows 商店版 Termius 10.4.1.0。当前可用于本地工作流，**未达到全功能等价**。这是独立实现，无 Termius 账户、云同步、团队服务和商业授权依赖。详见[功能对照与验证范围](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/features.md)和 [Changelog](CHANGELOG.md)。
+
+## 直接使用
+
+1. 在安装了 OpenSSH 客户端和 WebView2 Runtime 的 Windows 上，解压构建包，运行 `spacelibre-termius.exe`。应用无需启动本地 Web 服务。当前构建未签名。
+2. 在快速连接框输入 `user@host:22`、`ssh://user@[::1]:2222` 或 `sftp://user@host`。首次登录前，请通过可信渠道核对服务器指纹。也可以点击 PowerShell 或命令提示符打开本机终端。
+3. 在「主机」中新建分组和主机。将端口留空，才能继承上级分组端口。手动设置的身份字段优先于分组默认值。导入 OpenSSH 配置时会先预览具体主机，跳过通配符、Match 作用域和执行指令。系统 OpenSSH 在实际连接时仍会使用适用的本机配置。
+4. 在「密钥与身份」中生成密钥对或选择已有文件。生成完成后把私钥路径关联到身份或主机。使用硬件密钥、WSL、X11 或 Mosh 需相应设备、组件和服务器支持。
+5. 在「端口转发」保存规则并启动。规则在独立标签中运行，关闭对应会话即可停止。监听地址固定为回环地址。转发会话认证成功后可能没有额外输出。
+6. 在主机或 SSH 终端打开 SFTP。单击目录进入，单击普通文件传输，远程文件悬停时出现编辑、权限、重命名和删除操作。上传下载不会覆盖同名文件，中断后可能留下不完整文件，请确认后再重试。
+
+| 快捷键 | 操作 |
+| --- | --- |
+| Ctrl + K | 选择连接 |
+| Ctrl + T | 新建 PowerShell |
+| Ctrl + W | 关闭当前会话标签 |
+| Ctrl + Shift + F | 在终端查找 |
+| Ctrl + Shift + P | 从片段和手动保存的命令中补全 |
+| Ctrl + Shift + C / V | 复制选区或粘贴 |
+
+## 数据与安全边界
+
+- 配置存放在 `%LOCALAPPDATA%\spacelibre\terminal\vault.bin`，通过[当前用户的 Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)加密。它不能作为跨账户迁移格式。私钥仍保存在原路径。不会自动读取 Termius 保险库。
+- 可选 Windows Hello 在打开应用或手动上锁后验证身份。启用前请确保系统 PIN 或生物识别持续可用。锁定不会结束已运行的连接，也不能防御已控制本机用户账户的进程。应用没有独立的解锁后门。
+- 首次连接先保留「不保存」并核对指纹。密码自动登录只允许已有受信任主机记录的直连目标，限制为密码认证，与跳板链互斥。更改用户、地址或端口后请重新保存。代理目前支持无身份认证的 SOCKS5 或 HTTP CONNECT。
+- 标签页可分屏，广播会把输入发送给同组的所有会话。输入口令前关闭广播。Telnet 明文传输。只对可信主机开启 Agent 转发，使用前检查启动命令和片段。日志默认手动保存，回滚内容可能包含敏感信息，导出文件为明文。
+- SFTP 文本编辑限 1 MiB 内的 UTF-8 普通文件。保存时比较原文并要求服务器支持 POSIX 原子替换。比较和重命名之间仍可能发生并发写入。替换可能改变所有者、ACL、扩展属性或硬链接关系。
+
+## 构建与验证
+
+使用 Rust MSVC 稳定工具链、Visual Studio C++ Build Tools、Windows SDK 与 Node.js 24。以下命令在仓库根目录的 PowerShell 7 中运行。
+
+```powershell
+npm ci
+npm run desktop
+npm run release
+```
+
+先生成前端资源再编译 Rust。两个 npm 命令均已包含资源构建。Release 文件位于 `target\release\spacelibre-termius.exe`。仅运行 `npm run dev` 可预览界面，浏览器没有桌面 IPC，无法建立连接或保存配置。
+
+完整测试还需 Chrome、Python 3.11+、Paramiko、rustfmt、Clippy 和完整的 Git 标签历史。推荐在独立 Python 虚拟环境中安装测试依赖。
+
+```powershell
+python -m pip install paramiko==5.1.0
+git fetch --tags
+./scripts/verify.ps1 -Release
+```
+
+脚本检查版本、提交和标签，执行 TypeScript 构建、浏览器界面测试、Rust 测试、Clippy、WebView2 隔离启动、Release 测试和 EXE 元数据校验。生成 `output\spacelibre-ssh-版本-windows-x64.zip` 与第三方声明。回环测试只监听 127.0.0.1，使用临时账户数据、临时密钥与专用 known_hosts。
+
+## Git 版本规则
+
+初始基线为 0.0.0。每个通过验证的里程碑只递增末位，同一提交包含代码、锁文件和 `CHANGELOG.md`。不改写已发布的带注释标签。
+
+1. 完成改动，运行针对性测试。在变更日志最上方添加新版本、北京时间日期、具体变化和验证范围。
+2. 执行 `node scripts/version.mjs --bump`，然后运行 `npm run build` 与 `cargo check` 同步 Cargo.lock。使用 `./scripts/verify.ps1 -Pending` 检查待提交版本。
+3. 审核差异后提交并创建对应的 `git tag -a v0.0.N`。执行 `node scripts/history.mjs`，用 `git push --atomic origin main --follow-tags` 一起推送分支和标签。
+
+## 视觉资源
+
+采用 [spacelibre VI](https://vi.spacelibre.cn/) 1.5.34 的[版本化源文件](https://github.com/spacelibres/vi/tree/b9d766e3eb4dd8cef87d97f5792703ecab24a2b2)。`ui/vi` 保留官方横版、图标 SVG 与六套调色板。应用在渲染时按环境映射行星、轨道和字标颜色，保留遮罩与轮廓。Windows EXE 图标固定使用默认蓝色方案。

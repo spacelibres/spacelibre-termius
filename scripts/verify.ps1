@@ -1,0 +1,35 @@
+[CmdletBinding()]
+param([switch]$Pending, [switch]$Release)
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath (Resolve-Path (Join-Path $PSScriptRoot '..'))
+function Invoke-CheckedStep {
+    param([string]$Program, [string[]]$Arguments)
+    & $Program @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Program failed with $LASTEXITCODE" }
+}
+Invoke-CheckedStep node @('scripts/version.mjs')
+$history = @('scripts/history.mjs')
+if ($Pending) { $history += '--pending' }
+Invoke-CheckedStep node $history
+Invoke-CheckedStep git @('diff','--check')
+Invoke-CheckedStep npm.cmd @('run','build')
+Invoke-CheckedStep npm.cmd @('test')
+Invoke-CheckedStep cargo @('fmt','--check')
+Invoke-CheckedStep cargo @('clippy','--locked','--all-targets','--','-D','warnings')
+Invoke-CheckedStep cargo @('test','--locked','--','--include-ignored')
+Invoke-CheckedStep cargo @('build','--locked')
+$proc = Start-Process -FilePath '.\target\debug\spacelibre-termius.exe' -ArgumentList '--smoke' -WindowStyle Hidden -Wait -PassThru
+if ($proc.ExitCode -ne 0) { throw "WebView2 smoke test failed with $($proc.ExitCode)" }
+Write-Output 'Desktop smoke test passed.'
+if ($Release) {
+    Invoke-CheckedStep cargo @('build','--locked','--release')
+    Invoke-CheckedStep cargo @('test','--locked','--release','--','--include-ignored')
+    $exe = Get-Item -LiteralPath '.\target\release\spacelibre-termius.exe'
+    $version = (Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
+    if ($exe.VersionInfo.ProductVersion -ne $version) { throw 'Windows binary version mismatch' }
+    Invoke-CheckedStep node @('scripts/notices.mjs')
+    $out = New-Item -ItemType Directory -Path 'output' -Force
+    $zip = Join-Path $out.FullName "spacelibre-ssh-$version-windows-x64.zip"
+    Compress-Archive -LiteralPath @($exe.FullName,'README.md','CHANGELOG.md','docs/features.md','output/THIRD-PARTY-NOTICES.txt') -DestinationPath $zip -Force
+    Get-FileHash -Algorithm SHA256 -LiteralPath $zip
+}
