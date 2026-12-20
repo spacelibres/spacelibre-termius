@@ -351,5 +351,14 @@
   "Verify your identity to access spacelibre SSH.": "स्पेसिलिबर एसएसएच तक पहुंचने के लिए अपनी पहचान की जांच करें।",
   "Windows Hello verification failed. Check your PIN or biometric settings and try again.": "विंडोज हेलो सत्यापन विफल हो गया. अपने PIN या बायोमेट्रिक सेटिंग्स की जांच करें और फिर से कोशिश करें.",
   "Verify your identity to change the app lock.": "ऐप लॉक को बदलने के लिए अपनी पहचान की जांच करें।",
-  "Enable Windows Hello first.": "Windows Hello को पहले सक्षम करें।"
+  "Enable Windows Hello first.": "Windows Hello को पहले सक्षम करें।",
+  "Select all files": "सभी फ़ाइलें चुनें",
+  "Transfer queue": "स्थानांतरण कतार",
+  "Pause": "रोकें",
+  "Resume": "जारी रखें",
+  "Transfer canceled": "स्थानांतरण रद्द हुआ",
+  "Not a regular file": "यह सामान्य फ़ाइल नहीं है",
+  "Completed": "पूर्ण",
+  "Failed": "विफल",
+  "Waiting": "प्रतीक्षारत"
 }

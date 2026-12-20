@@ -351,5 +351,14 @@
   "Verify your identity to access spacelibre SSH.": "스페셜 리버 SSH에 액세스하기 위해 귀하의 신원을 확인하십시오.",
   "Windows Hello verification failed. Check your PIN or biometric settings and try again.": "Windows Hello 확인이 실패했습니다. PIN 또는 생체 설정을 확인하고 다시 시도하십시오.",
   "Verify your identity to change the app lock.": "앱 잠금을 변경하려면 귀하의 신원을 확인합니다.",
-  "Enable Windows Hello first.": "윈도우 헬로를 먼저 활성화합니다."
+  "Enable Windows Hello first.": "윈도우 헬로를 먼저 활성화합니다.",
+  "Select all files": "모든 파일 선택",
+  "Transfer queue": "전송 대기열",
+  "Pause": "일시 중지",
+  "Resume": "계속",
+  "Transfer canceled": "전송 취소됨",
+  "Not a regular file": "일반 파일이 아닙니다",
+  "Completed": "완료",
+  "Failed": "실패",
+  "Waiting": "대기 중"
 }

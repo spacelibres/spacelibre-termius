@@ -54,7 +54,12 @@ try {
           if (payload.action === "local")
             result = {
               path: "C:\\demo",
-              rows: [{ name: "sample.txt", size: 1225 }],
+              rows: [
+                { name: "sample.txt", size: 1225 },
+                { name: "another.txt", size: 900 },
+                { name: "shortcut", link: true, size: 0 },
+                { name: "data", dir: true, size: 0 },
+              ],
             };
           if (payload.action === "list")
             result = {
@@ -63,10 +68,28 @@ try {
               rows: [
                 { name: "work", dir: true },
                 { name: "readme.md", size: 219 },
+                { name: "output.txt", size: 45 },
               ],
             };
           if (payload.action === "read") result = "Example content";
-          if (payload.action === "upload") result = 1225;
+          if (["upload", "download"].includes(payload.action)) {
+            window.transfers ??= [];
+            window.transfers.push(payload);
+            if (window.hold) {
+              window.waiting = rid;
+              queueMicrotask(() => window.receive({ rid, progress: 100 }));
+              return;
+            }
+            result = 1225;
+          }
+          if (payload.action === "resume" || payload.action === "cancel") {
+            window.hold = false;
+            const error =
+              payload.action === "resume" ? "already exists" : "canceled";
+            queueMicrotask(() =>
+              window.receive({ rid: window.waiting, error }),
+            );
+          }
         }
         queueMicrotask(() => window.receive({ rid, result }));
       },
@@ -90,10 +113,57 @@ try {
   await checkLanguages(page, shot);
   await page.setViewportSize({ width: 1280, height: 820 });
   await btn("浏览 SFTP").click();
-  await btn("上传").click();
+  await page.locator(".file button[title='sample.txt']").click();
   await page.getByText(/上传完成/).waitFor();
-  await page.getByText("readme.md").hover();
-  await btn("编辑文本").click();
+  const all = page.getByRole("checkbox", { name: "全选文件" });
+  await all.first().check();
+  await page.evaluate(() => {
+    window.hold = true;
+  });
+  await btn("上传 · 2").click();
+  await page.locator("progress[value='100']").waitFor();
+  await btn("暂停").click();
+  await btn("继续").waitFor();
+  assert.equal(await page.evaluate(() => window.transfers.length), 2);
+  await shot("transfer");
+  await page.setViewportSize({ width: 800, height: 540 });
+  assert.ok(
+    await page.evaluate(() =>
+      [
+        ...document.querySelectorAll("dialog,.files,.filepanel,.transfers"),
+      ].every((el) => el.scrollWidth <= el.clientWidth + 2),
+    ),
+  );
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await btn("继续").click();
+  await page
+    .locator(".queue-list strong")
+    .filter({ hasText: "already exists" })
+    .waitFor();
+  await page.locator(".filemessage").filter({ hasText: "1/2" }).waitFor();
+  assert.deepEqual(
+    await page.evaluate(() => window.transfers.map((x) => x.name)),
+    ["sample.txt", "another.txt", "sample.txt"],
+  );
+  await all.last().check();
+  await page.evaluate(() => {
+    window.hold = true;
+  });
+  await btn("下载 · 2").click();
+  await btn("暂停").click();
+  await btn("取消").click();
+  await page
+    .locator(".filemessage")
+    .filter({ hasText: "传输已取消" })
+    .waitFor();
+  assert.equal(await page.evaluate(() => window.transfers.length), 4);
+  await all.last().check();
+  await btn("下载 · 2").click();
+  await page.getByText(/下载完成/).waitFor();
+  assert.equal(await page.evaluate(() => window.transfers.length), 6);
+  const file = page.locator(".file").filter({ hasText: "readme.md" });
+  await file.hover();
+  await file.getByRole("button", { name: "编辑文本" }).click();
   assert.equal(
     await page.locator(".fileeditor").inputValue(),
     "Example content",

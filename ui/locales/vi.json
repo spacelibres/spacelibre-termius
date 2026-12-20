@@ -351,5 +351,14 @@
   "Verify your identity to access spacelibre SSH.": "Kiểm tra danh tính của bạn để truy cập spacelibre SSH.",
   "Windows Hello verification failed. Check your PIN or biometric settings and try again.": "Windows Hello xác minh thất bại. kiểm tra PIN hoặc cài đặt biometric của bạn và thử lại.",
   "Verify your identity to change the app lock.": "Kiểm tra danh tính của bạn để thay đổi khóa ứng dụng.",
-  "Enable Windows Hello first.": "Chọn Windows Hello đầu tiên."
+  "Enable Windows Hello first.": "Chọn Windows Hello đầu tiên.",
+  "Select all files": "Chọn tất cả tệp",
+  "Transfer queue": "Hàng đợi truyền tệp",
+  "Pause": "Tạm dừng",
+  "Resume": "Tiếp tục",
+  "Transfer canceled": "Đã hủy truyền tệp",
+  "Not a regular file": "Không phải tệp thông thường",
+  "Completed": "Hoàn tất",
+  "Failed": "Thất bại",
+  "Waiting": "Đang chờ"
 }

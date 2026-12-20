@@ -351,5 +351,14 @@
   "Verify your identity to access spacelibre SSH.": "هویت خود را برای دسترسی به spacelibre SSH بررسی کنید.",
   "Windows Hello verification failed. Check your PIN or biometric settings and try again.": "ویندوز سلام تایید شکست خورده است، PIN یا تنظیمات بیومتریک خود را بررسی کنید و دوباره امتحان کنید.",
   "Verify your identity to change the app lock.": "هویت خود را برای تغییر قفل اپلیکیشن بررسی کنید.",
-  "Enable Windows Hello first.": "ویندوز سلام را اول فعال کنید."
+  "Enable Windows Hello first.": "ویندوز سلام را اول فعال کنید.",
+  "Select all files": "انتخاب همهٔ فایل‌ها",
+  "Transfer queue": "صف انتقال",
+  "Pause": "مکث",
+  "Resume": "ادامه",
+  "Transfer canceled": "انتقال لغو شد",
+  "Not a regular file": "فایل عادی نیست",
+  "Completed": "تکمیل شد",
+  "Failed": "ناموفق",
+  "Waiting": "در انتظار"
 }

@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use spacelibre_termius::{
     session::{self, Action},
+    sftp::{Control, TransferState},
     vault,
 };
 use std::{borrow::Cow, collections::HashMap, fs, path::PathBuf, sync::mpsc::Sender, thread};
@@ -38,12 +39,17 @@ enum Message {
 }
 type Proxy = EventLoopProxy<Message>;
 
+struct FileWorker {
+    jobs: tokio::sync::mpsc::UnboundedSender<Request>,
+    control: tokio::sync::watch::Sender<Control>,
+}
+
 struct App {
     language: String,
     gate: hello::Gate,
     hwnd: isize,
     sessions: HashMap<String, (u64, Sender<Action>)>,
-    files: HashMap<String, tokio::sync::mpsc::UnboundedSender<Request>>,
+    files: HashMap<String, FileWorker>,
     path: PathBuf,
     proxy: Proxy,
 }
@@ -160,7 +166,15 @@ impl App {
                     Some("open") => {
                         let proxy = self.proxy.clone();
                         let (sender, mut jobs) = tokio::sync::mpsc::unbounded_channel::<Request>();
-                        self.files.insert(id, sender);
+                        let (control, mut commands) =
+                            tokio::sync::watch::channel((0, TransferState::Running));
+                        self.files.insert(
+                            id,
+                            FileWorker {
+                                jobs: sender,
+                                control,
+                            },
+                        );
                         thread::spawn(move || {
                             let runtime = match tokio::runtime::Builder::new_current_thread()
                                 .enable_all()
@@ -178,14 +192,17 @@ impl App {
                                     spacelibre_termius::sftp::Browser::connect(&host).await
                                 };
                                 let browser = tokio::select! {
-                                    _=jobs.recv()=>return,
+                                    _=jobs.recv()=>{reply(&proxy,r.rid,Err(anyhow::anyhow!(tr("Closed"))));return},
                                     result=open=>match result{
                                         Ok(b)=>b,Err(e)=>{reply(&proxy,r.rid,Err(e));return}
                                     }
                                 };
                                 reply(&proxy, r.rid, Ok(Value::Null));
                                 while let Some(job) = jobs.recv().await {
-                                    reply(&proxy, job.rid, browser.execute(&job.payload).await)
+                                    let progress=|bytes| {
+                                        let _=proxy.send_event(Message::Reply(json!({"rid":job.rid,"progress":bytes})));
+                                    };
+                                    reply(&proxy, job.rid, browser.run(&job.payload,&mut commands,progress).await)
                                 }
                             });
                         });
@@ -194,9 +211,28 @@ impl App {
                         self.files.remove(&id);
                         reply(&self.proxy, r.rid, Ok(Value::Null));
                     }
+                    Some(command @ ("pause" | "resume" | "cancel")) => {
+                        let state = match command {
+                            "pause" => TransferState::Paused,
+                            "resume" => TransferState::Running,
+                            _ => TransferState::Canceled,
+                        };
+                        let batch = r.payload["batch"].as_u64().unwrap_or_default();
+                        let result = self
+                            .files
+                            .get(&id)
+                            .filter(|w| w.control.send((batch, state)).is_ok())
+                            .map(|_| Value::Null)
+                            .context(tr("Reconnect to SFTP."));
+                        reply(&self.proxy, r.rid, result);
+                    }
                     _ => {
                         let seq = r.rid;
-                        if !self.files.get(&id).is_some_and(|tx| tx.send(r).is_ok()) {
+                        if !self
+                            .files
+                            .get(&id)
+                            .is_some_and(|worker| worker.jobs.send(r).is_ok())
+                        {
                             reply(
                                 &self.proxy,
                                 seq,

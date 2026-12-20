@@ -66,12 +66,33 @@ def path(name):
 
 
 class Files(ssh.SFTPServerInterface):
+    # Windows does not store POSIX mode bits. Keep them in the test server's
+    # session so SETSTAT and READDIR round-trip over the actual SFTP channel.
+    def __init__(self, server):
+        super().__init__(server)
+        self.modes = {}
+
+    def attributes(self, file):
+        attrs = ssh.SFTPAttributes.from_stat(file.stat(), file.name)
+        if file in self.modes:
+            attrs.st_mode = (attrs.st_mode & ~0o777) | self.modes[file]
+        return attrs
+
+    def chattr(self, name, attr):
+        target = path(name)
+        if not target.exists():
+            return ssh.SFTP_NO_SUCH_FILE
+        if attr.st_mode is None or attr.st_mode & ~0o777:
+            return ssh.SFTP_FAILURE
+        self.modes[target] = attr.st_mode
+        return ssh.SFTP_OK
+
     def list_folder(self, name):
-        return [ssh.SFTPAttributes.from_stat(f.stat(), f.name) for f in path(name).iterdir()]
+        return [self.attributes(f) for f in path(name).iterdir()]
 
     def stat(self, name):
         try:
-            return ssh.SFTPAttributes.from_stat(path(name).stat())
+            return self.attributes(path(name))
         except OSError:
             return ssh.SFTP_NO_SUCH_FILE
 

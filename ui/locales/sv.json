@@ -351,5 +351,14 @@
   "Verify your identity to access spacelibre SSH.": "Verifiera din identitet för att komma åt spacelibre SSH.",
   "Windows Hello verification failed. Check your PIN or biometric settings and try again.": "Windows Hello-verifieringen misslyckades. Kontrollera PIN-kod eller biometri och försök igen.",
   "Verify your identity to change the app lock.": "Verifiera din identitet för att ändra applåset.",
-  "Enable Windows Hello first.": "Aktivera Windows Hello först."
+  "Enable Windows Hello first.": "Aktivera Windows Hello först.",
+  "Select all files": "Markera alla filer",
+  "Transfer queue": "Överföringskö",
+  "Pause": "Pausa",
+  "Resume": "Fortsätt",
+  "Transfer canceled": "Överföringen avbröts",
+  "Not a regular file": "Inte en vanlig fil",
+  "Completed": "Klart",
+  "Failed": "Misslyckades",
+  "Waiting": "Väntar"
 }

@@ -351,5 +351,14 @@
   "Verify your identity to access spacelibre SSH.": "あなたの身元を確認してスペースリバーSSHにアクセスします。",
   "Windows Hello verification failed. Check your PIN or biometric settings and try again.": "Windows Hello 確認が失敗しました. PIN またはバイオメトリック設定をチェックして再度試してみてください。",
   "Verify your identity to change the app lock.": "アイデンティティを確認してアプリのロックを変更します。",
-  "Enable Windows Hello first.": "Windows Hello を起動します。"
+  "Enable Windows Hello first.": "Windows Hello を起動します。",
+  "Select all files": "すべてのファイルを選択",
+  "Transfer queue": "転送キュー",
+  "Pause": "一時停止",
+  "Resume": "再開",
+  "Transfer canceled": "転送をキャンセルしました",
+  "Not a regular file": "通常のファイルではありません",
+  "Completed": "完了",
+  "Failed": "失敗",
+  "Waiting": "待機中"
 }

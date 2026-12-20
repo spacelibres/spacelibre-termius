@@ -351,5 +351,14 @@
   "Verify your identity to access spacelibre SSH.": "Periksa identitas Anda untuk mengakses spacelibre SSH.",
   "Windows Hello verification failed. Check your PIN or biometric settings and try again.": "Windows Hello verifikasi gagal. periksa PIN atau pengaturan biometrik Anda dan coba lagi.",
   "Verify your identity to change the app lock.": "Periksa identitas Anda untuk mengubah kunci aplikasi.",
-  "Enable Windows Hello first.": "Gunakan Windows Hello pertama."
+  "Enable Windows Hello first.": "Gunakan Windows Hello pertama.",
+  "Select all files": "Pilih semua berkas",
+  "Transfer queue": "Antrean transfer",
+  "Pause": "Jeda",
+  "Resume": "Lanjutkan",
+  "Transfer canceled": "Transfer dibatalkan",
+  "Not a regular file": "Bukan berkas biasa",
+  "Completed": "Selesai",
+  "Failed": "Gagal",
+  "Waiting": "Menunggu"
 }

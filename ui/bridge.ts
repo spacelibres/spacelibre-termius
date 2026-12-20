@@ -3,6 +3,7 @@ interface Response {
   rid: number;
   result: unknown;
   error?: string;
+  progress?: number;
 }
 export type StreamEvent = { session: string; chunk?: string; ended?: string };
 declare global {
@@ -14,7 +15,11 @@ declare global {
 let seq = 0;
 const pending = new Map<
   number,
-  { resolve: (v: any) => void; reject: (e: Error) => void }
+  {
+    resolve: (v: any) => void;
+    reject: (e: Error) => void;
+    progress?: (bytes: number) => void;
+  }
 >();
 export const streams = new Map<string, (event: StreamEvent) => void>();
 window.receive = (m) => {
@@ -23,18 +28,26 @@ window.receive = (m) => {
     return;
   }
   const req = pending.get(m.rid);
+  if (m.progress !== undefined) {
+    req?.progress?.(m.progress);
+    return;
+  }
   pending.delete(m.rid);
   if (m.error) req?.reject(Error(m.error));
   else req?.resolve(m.result);
 };
-export function call<T = void>(op: string, payload: unknown = {}): Promise<T> {
+export function call<T = void>(
+  op: string,
+  payload: unknown = {},
+  progress?: (bytes: number) => void,
+): Promise<T> {
   return new Promise((resolve, reject) => {
     if (!window.ipc) {
       reject(Error(tr("This action requires the Windows desktop app.")));
       return;
     }
     const rid = ++seq;
-    pending.set(rid, { resolve, reject });
+    pending.set(rid, { resolve, reject, progress });
     window.ipc.postMessage(JSON.stringify({ rid, op, payload }));
   });
 }

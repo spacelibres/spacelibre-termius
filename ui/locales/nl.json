@@ -351,5 +351,14 @@
   "Verify your identity to access spacelibre SSH.": "Controleer uw identiteit om toegang te krijgen tot spacelibre SSH.",
   "Windows Hello verification failed. Check your PIN or biometric settings and try again.": "Windows Hello verificatie mislukt. check your PIN or biometric settings and try again.",
   "Verify your identity to change the app lock.": "Controleer uw identiteit om de app lock te veranderen.",
-  "Enable Windows Hello first.": "Start met Windows Hello."
+  "Enable Windows Hello first.": "Start met Windows Hello.",
+  "Select all files": "Alle bestanden selecteren",
+  "Transfer queue": "Overdrachtswachtrij",
+  "Pause": "Pauzeren",
+  "Resume": "Hervatten",
+  "Transfer canceled": "Overdracht geannuleerd",
+  "Not a regular file": "Geen gewoon bestand",
+  "Completed": "Voltooid",
+  "Failed": "Mislukt",
+  "Waiting": "Wachten"
 }

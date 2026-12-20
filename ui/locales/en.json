@@ -351,5 +351,14 @@
   "Verify your identity to access spacelibre SSH.": "Verify your identity to access spacelibre SSH.",
   "Windows Hello verification failed. Check your PIN or biometric settings and try again.": "Windows Hello verification failed. Check your PIN or biometric settings and try again.",
   "Verify your identity to change the app lock.": "Verify your identity to change the app lock.",
-  "Enable Windows Hello first.": "Enable Windows Hello first."
+  "Enable Windows Hello first.": "Enable Windows Hello first.",
+  "Select all files": "Select all files",
+  "Transfer queue": "Transfer queue",
+  "Pause": "Pause",
+  "Resume": "Resume",
+  "Transfer canceled": "Transfer canceled",
+  "Not a regular file": "Not a regular file",
+  "Completed": "Completed",
+  "Failed": "Failed",
+  "Waiting": "Waiting"
 }

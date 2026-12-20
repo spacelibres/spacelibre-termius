@@ -11,13 +11,66 @@ use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
     process::Stdio,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{
     fs,
-    io::{self, AsyncReadExt, AsyncWriteExt},
+    io::{self, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     process::{Child, Command},
+    sync::watch,
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TransferState {
+    Running,
+    Paused,
+    Canceled,
+}
+pub type Control = (u64, TransferState);
+
+// Controls bypass the file request queue, so a paused copy cannot block its
+// own resume message. A batch number scopes controls to a single selection.
+async fn checkpoint(control: &mut watch::Receiver<Control>, batch: u64) -> Result<()> {
+    let event = control
+        .wait_for(|&(id, state)| id != batch || state != TransferState::Paused)
+        .await
+        .map(|current| *current);
+    if control.has_changed().is_err()
+        || !event.is_ok_and(|value| value != (batch, TransferState::Canceled))
+    {
+        bail!(tr("Transfer canceled"))
+    }
+    Ok(())
+}
+
+async fn transfer(
+    src: &mut (impl AsyncRead + Unpin),
+    dst: &mut (impl AsyncWrite + Unpin),
+    control: &mut watch::Receiver<Control>,
+    batch: u64,
+    mut report: impl FnMut(u64),
+) -> Result<u64> {
+    let mut buffer = vec![0; 64 * 1024];
+    let mut bytes = 0u64;
+    let mut last = Instant::now();
+    loop {
+        checkpoint(control, batch).await?;
+        let n = src.read(&mut buffer).await?;
+        if n == 0 {
+            break;
+        }
+        checkpoint(control, batch).await?;
+        dst.write_all(&buffer[..n]).await?;
+        bytes += n as u64;
+        if last.elapsed() >= Duration::from_millis(100) {
+            report(bytes);
+            last = Instant::now();
+        }
+    }
+    dst.flush().await?;
+    report(bytes);
+    Ok(bytes)
+}
 
 pub struct Browser {
     client: SftpSession,
@@ -143,7 +196,17 @@ impl Browser {
         );
         Ok(String::from_utf8(data)?)
     }
-    pub async fn execute(&self, p: &Value) -> Result<Value> {
+    #[cfg(test)]
+    async fn execute(&self, p: &Value) -> Result<Value> {
+        let (_tx, mut rx) = watch::channel((0, TransferState::Running));
+        self.run(p, &mut rx, |_| {}).await
+    }
+    pub async fn run(
+        &self,
+        p: &Value,
+        control: &mut watch::Receiver<Control>,
+        report: impl FnMut(u64),
+    ) -> Result<Value> {
         let s = &self.client;
         let action = field(p, "action")?;
         let dir = field(p, "remote")?;
@@ -180,6 +243,7 @@ impl Browser {
             Ok(dir.join(name))
         };
         let new = OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE;
+        let batch = p["batch"].as_u64().unwrap_or(0);
         match action {
             "mkdir" => s.create_dir(path).await?,
             "rename" => s.rename(path, join(dir, field(p, "to")?)?).await?,
@@ -206,22 +270,32 @@ impl Browser {
                 .await?
             }
             "download" => {
+                checkpoint(control, batch).await?;
+                ensure!(
+                    s.symlink_metadata(path.as_str()).await?.is_regular(),
+                    tr("Not a regular file")
+                );
                 let mut source = s.open(path).await?;
                 let mut dest = fs::File::create_new(local()?)
                     .await
                     .context(tr("The local file already exists or cannot be written."))?;
-                let size = io::copy(&mut source, &mut dest).await?;
+                let size = transfer(&mut source, &mut dest, control, batch, report).await?;
                 dest.sync_all().await?;
                 return Ok(json!(size));
             }
             "upload" => {
-                let mut source = fs::File::open(local()?).await?;
+                checkpoint(control, batch).await?;
+                let input = local()?;
+                ensure!(
+                    fs::symlink_metadata(&input).await?.is_file(),
+                    tr("Not a regular file")
+                );
+                let mut source = fs::File::open(input).await?;
                 let mut dest = s
                     .open_with_flags(path, new)
                     .await
                     .context(tr("The remote file already exists or cannot be written."))?;
-                let size = io::copy(&mut source, &mut dest).await?;
-                dest.flush().await?;
+                let size = transfer(&mut source, &mut dest, control, batch, report).await?;
                 dest.close().await?;
                 return Ok(json!(size));
             }
@@ -279,6 +353,55 @@ fn refuse_unsafe_names() {
 }
 
 #[tokio::test]
+async fn control_while_transferring() -> Result<()> {
+    use TransferState::*;
+    use tokio::time::timeout;
+    let (tx, mut rx) = watch::channel((1, Paused));
+    let mut source = &b"original bytes"[..];
+    let mut dest = Vec::new();
+    let mut sent = 0;
+    {
+        let task = transfer(&mut source, &mut dest, &mut rx, 1, |n| sent = n);
+        tokio::pin!(task);
+        assert!(timeout(Duration::from_millis(10), &mut task).await.is_err());
+        tx.send_replace((1, Running));
+        assert_eq!(task.await?, 14);
+    }
+    assert_eq!(dest, b"original bytes");
+    assert_eq!(sent, 14);
+    // Pause in the middle of a live stream and cancel while paused.
+    let (mut input, mut writer) = io::duplex(32);
+    let (mut output, mut reader) = io::duplex(32);
+    let action = async {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        writer.write_all(b"first").await?;
+        let mut data = [0u8; 5];
+        reader.read_exact(&mut data).await?;
+        assert_eq!(&data, b"first");
+        tx.send_replace((1, Paused));
+        writer.write_all(b"later").await?;
+        assert!(
+            timeout(Duration::from_millis(20), reader.read_exact(&mut data))
+                .await
+                .is_err()
+        );
+        tx.send_replace((1, Canceled));
+        Ok::<(), anyhow::Error>(())
+    };
+    let (result, actions) = timeout(Duration::from_secs(2), async {
+        tokio::join!(
+            transfer(&mut input, &mut output, &mut rx, 1, |_| {}),
+            action
+        )
+    })
+    .await?;
+    actions?;
+    assert_eq!(result.unwrap_err().to_string(), tr("Transfer canceled"));
+    checkpoint(&mut rx, 2).await?;
+    Ok(())
+}
+
+#[tokio::test]
 #[ignore = "requires python with paramiko and Windows OpenSSH"]
 async fn loopback_ssh_sftp() -> Result<()> {
     use tokio::io::AsyncBufReadExt;
@@ -331,6 +454,13 @@ async fn loopback_ssh_sftp() -> Result<()> {
     let body = "abc\n中文\r\n".repeat(12000);
     fs::write(&file, &body).await?;
     assert_eq!(b.execute(&call("upload")).await?, body.len());
+    let mut permissions = call("chmod");
+    permissions["mode"] = json!("640");
+    b.execute(&permissions).await?;
+    assert_eq!(b.execute(&call("list")).await?["rows"][0]["mode"], "640");
+    permissions["mode"] = json!("1777");
+    assert!(b.execute(&permissions).await.is_err());
+    assert_eq!(b.execute(&call("list")).await?["rows"][0]["mode"], "640");
     assert!(b.execute(&call("upload")).await.is_err());
     assert!(b.execute(&call("download")).await.is_err());
     assert_eq!(b.execute(&call("read")).await?, body);

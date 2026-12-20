@@ -12,6 +12,9 @@ import {
   Trash2,
   FilePenLine,
   ShieldCheck,
+  Pause,
+  Play,
+  Square,
 } from "lucide";
 import { call, errorText } from "./bridge";
 import { I, Btn, Dialog } from "./controls";
@@ -28,18 +31,41 @@ interface Listing {
   parent?: string;
   rows: Row[];
 }
+interface Batch {
+  server: boolean;
+  rows: Row[];
+  results: (number | string)[];
+  bytes: number;
+  paused: boolean;
+  canceled: boolean;
+  finished: boolean;
+}
+const side = (server: boolean) => (server ? "remote" : "local");
 const empty: Listing = { path: "", rows: [] };
 function bytes(n: number) {
-  return n < 1024
-    ? n + " B"
-    : n < 1048576
-      ? (n / 1024).toFixed(1) + " KiB"
-      : (n / 1048576).toFixed(1) + " MiB";
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let unit = 0;
+  while (n >= 1024 && unit < units.length - 1) {
+    n /= 1024;
+    unit++;
+  }
+  return (
+    n.toLocaleString(currentLocale(), { maximumFractionDigits: 1 }) +
+    " " +
+    units[unit]
+  );
 }
 export function Files({ host, close }: { host: Host; close: () => void }) {
   const [session] = useState(id);
   const [local, left] = useState(empty);
   const [remote, right] = useState(empty);
+  const [selected, select] = useState({
+    local: new Set<string>(),
+    remote: new Set<string>(),
+  });
+  const [queue, setQueue] = useState<Batch>();
+  const batchId = useRef(0);
+  const stop = useRef(false);
   const [busy, pending] = useState(tr("Connecting…"));
   const [status, info] = useState("");
   const [error, fail] = useState("");
@@ -49,21 +75,32 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
     text: string;
   }>();
   const live = useRef(false);
-  function request<T>(action: string, extra: object = {}) {
-    return call<T>("files", {
-      id: session,
-      local: local.path,
-      remote: remote.path,
-      action,
-      ...extra,
-    });
+  function request<T>(
+    action: string,
+    extra: object = {},
+    progress?: (bytes: number) => void,
+  ) {
+    return call<T>(
+      "files",
+      {
+        id: session,
+        local: local.path,
+        remote: remote.path,
+        action,
+        ...extra,
+      },
+      progress,
+    );
   }
   function refresh(server: boolean, path = server ? remote.path : local.path) {
     return (
       server
         ? request<Listing>("list", { remote: path })
         : request<Listing>("local", { local: path })
-    ).then(server ? right : left);
+    ).then((list) => {
+      (server ? right : left)(list);
+      select((cur) => ({ ...cur, [side(server)]: new Set<string>() }));
+    });
   }
   async function run(title: string, fn: () => Promise<void>) {
     pending(title);
@@ -103,21 +140,153 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
     )
       close();
   }
-  function transfer(server: boolean, row: Row) {
+  function transfer(server: boolean, rows: Row[]) {
+    if (!rows.length || busy || !local.path || !remote.path) return;
     const action = server ? tr("Download") : tr("Upload");
-    void run(action + " " + row.name, async () => {
-      const count = await request<number>(server ? "download" : "upload", {
-        name: row.name,
-      });
-      await refresh(!server);
-      info(
-        (server ? tr("Download complete") : tr("Upload complete")) +
-          " · " +
-          row.name +
-          " · " +
-          bytes(count),
-      );
+    const batch = ++batchId.current;
+    stop.current = false;
+    setQueue({
+      server,
+      rows,
+      results: [],
+      bytes: 0,
+      paused: false,
+      canceled: false,
+      finished: false,
     });
+    select((cur) => ({ ...cur, [side(server)]: new Set<string>() }));
+    void run(action, async () => {
+      let done = 0,
+        total = 0;
+      for (const { name } of rows) {
+        if (stop.current || !live.current) break;
+        let result: number | string;
+        try {
+          result = await request<number>(
+            server ? "download" : "upload",
+            { name, batch },
+            (bytes) => {
+              setQueue((q) => q && { ...q, bytes });
+            },
+          );
+          done++;
+          total += result;
+        } catch (e) {
+          if (stop.current) break;
+          result = errorText(e);
+        }
+        setQueue(
+          (q) => q && { ...q, results: [...q.results, result], bytes: 0 },
+        );
+      }
+      if (!live.current) return;
+      setQueue((q) => q && { ...q, finished: true });
+      info(
+        (stop.current
+          ? tr("Transfer canceled")
+          : done === rows.length
+            ? server
+              ? tr("Download complete")
+              : tr("Upload complete")
+            : tr("Completed")) +
+          " · " +
+          done +
+          "/" +
+          rows.length +
+          " · " +
+          bytes(total),
+      );
+      await refresh(!server);
+    });
+  }
+  function control(action: "pause" | "resume" | "cancel") {
+    const batch = batchId.current;
+    stop.current = action === "cancel";
+    setQueue(
+      (q) => q && { ...q, paused: action === "pause", canceled: stop.current },
+    );
+    void request(action, { batch }).catch((e) => {
+      if (batch !== batchId.current) return;
+      fail(errorText(e));
+      setQueue((q) => q && { ...q, paused: false });
+    });
+  }
+  function transfers(q: Batch) {
+    const i = q.results.length;
+    const current = q.rows[i];
+    const action = q.server ? tr("Download") : tr("Upload");
+    const failures = q.results.filter(
+      (result) => typeof result === "string",
+    ).length;
+    return (
+      <section class="transfers" aria-label={tr("Transfer queue")}>
+        {!q.finished && current && (
+          <div class="row">
+            <b>
+              {action} · {i + 1}/{q.rows.length}
+            </b>
+            <bdi class="grow" title={current.name}>
+              {current.name}
+            </bdi>
+            <code>
+              {bytes(q.bytes)} / {bytes(current.size)}
+            </code>
+            <progress
+              aria-label={action}
+              max={Math.max(current.size, 1)}
+              value={q.bytes}
+            />
+            <Btn
+              title={q.paused ? tr("Resume") : tr("Pause")}
+              icon={q.paused ? Play : Pause}
+              disabled={q.canceled}
+              onClick={() => control(q.paused ? "resume" : "pause")}
+            />
+            <Btn
+              title={tr("Cancel")}
+              icon={Square}
+              disabled={q.canceled}
+              onClick={() => control("cancel")}
+            />
+          </div>
+        )}
+        <details key={batchId.current} open={failures > 0}>
+          <summary>
+            {tr("Transfer queue")} · {tr("Completed")} {i - failures}/
+            {q.rows.length}
+            {failures > 0 && (
+              <strong>
+                {" "}
+                · {tr("Failed")} {failures}
+              </strong>
+            )}
+          </summary>
+          <div class="queue-list">
+            {q.rows.map((row, n) => {
+              const result = q.results[n];
+              return (
+                <div class="row" key={row.name}>
+                  <bdi class="grow" title={row.name}>
+                    {row.name}
+                  </bdi>
+                  {typeof result === "number" ? (
+                    <code>{bytes(result)} ✓</code>
+                  ) : typeof result === "string" ? (
+                    <strong>{result}</strong>
+                  ) : q.canceled ? (
+                    tr("Transfer canceled")
+                  ) : i === n && !q.paused ? (
+                    action
+                  ) : (
+                    tr("Waiting")
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      </section>
+    );
   }
   function modify(action: string, name: string, value?: string) {
     if (
@@ -153,15 +322,48 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
       void run(tr("Reading folder…"), () => refresh(server, path));
     const rows = [...listing.rows].sort(
       (a, b) =>
-        Number(b.dir) - Number(a.dir) ||
+        Number(!!b.dir) - Number(!!a.dir) ||
         a.name.localeCompare(b.name, currentLocale()),
     );
+    const files = rows.filter((r) => !r.link && !r.dir);
+    const checked = selected[side(server)];
+    const choose = (items: Set<string>) =>
+      select((cur) => ({ ...cur, [side(server)]: items }));
+    const ready = !!remote.path && !!local.path && !busy;
+    const all = files.length > 0 && files.length === checked.size;
     return (
       <section class="filepanel">
-        <div class="row">
+        <div class="row file-actions">
+          <input
+            type="checkbox"
+            aria-label={tr("Select all files")}
+            title={tr("Select all files")}
+            disabled={!ready || !files.length}
+            checked={all}
+            ref={(el) => {
+              if (el) el.indeterminate = !!checked.size && !all;
+            }}
+            onChange={() =>
+              choose(new Set(all ? [] : files.map((r) => r.name)))
+            }
+          />
           <h3>{server ? tr("Remote") : tr("Local")}</h3>
           <small>{rows.length}</small>
           <div class="grow" />
+          {checked.size > 0 && (
+            <button
+              class="primary"
+              disabled={!ready}
+              onClick={() =>
+                transfer(
+                  server,
+                  files.filter((r) => checked.has(r.name)),
+                )
+              }
+            >
+              {server ? tr("Download") : tr("Upload")} · {checked.size}
+            </button>
+          )}
           {server && (
             <Btn
               icon={FolderPlus}
@@ -206,14 +408,29 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
               listing.path.replace(/[\\/]$/, "") + (server ? "/" : "\\") + name;
             return (
               <div class="file" key={name}>
+                {!dir && !link ? (
+                  <input
+                    type="checkbox"
+                    aria-label={name}
+                    checked={checked.has(name)}
+                    disabled={!ready}
+                    onChange={() => {
+                      const items = new Set(checked);
+                      if (!items.delete(name)) items.add(name);
+                      choose(items);
+                    }}
+                  />
+                ) : (
+                  <span class="file-spacer" />
+                )}
                 <button
                   class="plain grow"
                   title={name}
-                  disabled={!!busy || link}
-                  onClick={() => (dir ? cd(path) : transfer(server, row))}
+                  disabled={!!busy || link || (!dir && !ready)}
+                  onClick={() => (dir ? cd(path) : transfer(server, [row]))}
                 >
                   <I icon={dir ? Folder : File} size={16} />
-                  <span>{name}</span>
+                  <span dir="auto">{name}</span>
                 </button>
                 {!dir && <code>{bytes(row.size)}</code>}
                 {link ? (
@@ -262,7 +479,7 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
                         icon={server ? ArrowLeft : ArrowRight}
                         title={server ? tr("Download") : tr("Upload")}
                         disabled={!!busy || !remote.path || !local.path}
-                        onClick={() => transfer(server, row)}
+                        onClick={() => transfer(server, [row])}
                       />
                     )}
                   </>
@@ -325,14 +542,17 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
           {panel(true, remote)}
         </div>
       )}
-      <p class={"filemessage " + (error ? "error" : "")}>
-        {error ||
-          busy ||
-          status ||
-          tr(
-            "Click a file to transfer it or a folder to open it. Existing files are kept.",
-          )}
-      </p>
+      {queue && !edit && transfers(queue)}
+      {(!queue || queue.finished || error) && (
+        <p role="status" class={"filemessage " + (error ? "error" : "")}>
+          {error ||
+            busy ||
+            status ||
+            tr(
+              "Click a file to transfer it or a folder to open it. Existing files are kept.",
+            )}
+        </p>
+      )}
     </Dialog>
   );
 }

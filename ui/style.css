@@ -819,6 +819,83 @@ pre {
   padding: 3px 5px;
   border-bottom: 1px solid var(--border);
 }
+.filepanel input[type="checkbox"],
+.file-spacer {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  margin: 0 4px;
+}
+.filepanel input[type="checkbox"] {
+  cursor: pointer;
+}
+.filepanel input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.file-actions {
+  flex-wrap: wrap;
+  padding-inline-start: 6px;
+  gap: 6px;
+}
+.file-actions .primary {
+  height: 32px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.file:has(input:checked) {
+  background: var(--tint);
+}
+.file .plain {
+  overflow: hidden;
+}
+.file .plain svg {
+  flex-shrink: 0;
+}
+.transfers {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.transfers .row {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.transfers bdi {
+  min-width: 50px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.transfers progress {
+  width: clamp(70px, 14vw, 180px);
+  accent-color: var(--action);
+}
+.transfers strong {
+  color: var(--bad);
+  font-weight: 500;
+  max-width: 72%;
+  overflow-wrap: anywhere;
+}
+.transfers summary {
+  color: var(--action);
+  font-weight: 600;
+  padding: 5px 0;
+}
+.queue-list {
+  max-height: 15vh;
+  overflow: auto;
+}
+.queue-list .row {
+  padding-block: 4px;
+  border-top: 1px solid var(--border);
+}
+dialog:has(.transfers) .filelist {
+  height: 37vh;
+}
+dialog:has(.transfers details[open]) .filelist {
+  height: 30vh;
+}
 .file:hover,
 .file:focus-within {
   background: var(--tint);
@@ -967,7 +1044,7 @@ nav .here {
 }
 [dir="rtl"] .orbit,
 [dir="rtl"] .connect button svg,
-[dir="rtl"] .file button.icon:last-child svg {
+[dir="rtl"] .file > button.icon:last-child svg {
   transform: scaleX(-1);
 }
 .screen,

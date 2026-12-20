@@ -351,5 +351,14 @@
   "Verify your identity to access spacelibre SSH.": "Spacelibre SSH'ye erişmek için kimliğinizi kontrol edin.",
   "Windows Hello verification failed. Check your PIN or biometric settings and try again.": "Windows Hello doğrulama başarısız oldu. PIN veya biometrik ayarlarınızı kontrol edin ve tekrar deneyin.",
   "Verify your identity to change the app lock.": "Uygulama kilidini değiştirmek için kimliğinizi kontrol edin.",
-  "Enable Windows Hello first.": "Windows Hello ilk olarak etkinleştirin."
+  "Enable Windows Hello first.": "Windows Hello ilk olarak etkinleştirin.",
+  "Select all files": "Tüm dosyaları seç",
+  "Transfer queue": "Aktarım kuyruğu",
+  "Pause": "Duraklat",
+  "Resume": "Sürdür",
+  "Transfer canceled": "Aktarım iptal edildi",
+  "Not a regular file": "Normal bir dosya değil",
+  "Completed": "Tamamlandı",
+  "Failed": "Başarısız",
+  "Waiting": "Bekliyor"
 }

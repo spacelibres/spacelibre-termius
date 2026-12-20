@@ -351,5 +351,14 @@
   "Verify your identity to access spacelibre SSH.": "验证身份以访问 spacelibre SSH",
   "Windows Hello verification failed. Check your PIN or biometric settings and try again.": "Windows Hello 未完成验证。请检查 PIN 或生物识别设置后重试。",
   "Verify your identity to change the app lock.": "更改应用锁需验证身份",
-  "Enable Windows Hello first.": "请先启用 Windows Hello"
+  "Enable Windows Hello first.": "请先启用 Windows Hello",
+  "Select all files": "全选文件",
+  "Transfer queue": "传输队列",
+  "Pause": "暂停",
+  "Resume": "继续",
+  "Transfer canceled": "传输已取消",
+  "Not a regular file": "不是普通文件",
+  "Completed": "已完成",
+  "Failed": "失败",
+  "Waiting": "等待中"
 }

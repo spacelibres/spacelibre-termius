@@ -351,5 +351,14 @@
   "Verify your identity to access spacelibre SSH.": "בדוק את זהותך כדי לגשת ל-spacelibre SSH.",
   "Windows Hello verification failed. Check your PIN or biometric settings and try again.": "בדיקת ה-PIN או ההגדרות הביומטריות שלך ולנסות שוב.",
   "Verify your identity to change the app lock.": "בדוק את זהותך כדי לשנות את סגור האפליקציה.",
-  "Enable Windows Hello first.": "הפעל את Windows Hello תחילה."
+  "Enable Windows Hello first.": "הפעל את Windows Hello תחילה.",
+  "Select all files": "בחירת כל הקבצים",
+  "Transfer queue": "תור העברות",
+  "Pause": "השהיה",
+  "Resume": "המשך",
+  "Transfer canceled": "ההעברה בוטלה",
+  "Not a regular file": "זה אינו קובץ רגיל",
+  "Completed": "הושלם",
+  "Failed": "נכשל",
+  "Waiting": "בהמתנה"
 }
