@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
 mod askpass;
+mod hello;
+use tao::platform::windows::WindowExtWindows;
 
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -31,10 +33,13 @@ enum Message {
     Request(Request),
     Reply(Value),
     Exit(String, u64, String),
+    Verified(u64, bool, Result<()>),
 }
 type Proxy = EventLoopProxy<Message>;
 
 struct App {
+    gate: hello::Gate,
+    hwnd: isize,
     sessions: HashMap<String, (u64, Sender<Action>)>,
     files: HashMap<String, tokio::sync::mpsc::UnboundedSender<Request>>,
     path: PathBuf,
@@ -101,6 +106,37 @@ fn dialog(op: &str, p: &Value) -> Result<Value> {
 
 impl App {
     fn handle(&mut self, r: Request) {
+        if r.op == "locked" {
+            return reply(&self.proxy, r.rid, Ok(json!(self.gate.locked)));
+        }
+        if r.op == "verify" {
+            if self.gate.busy {
+                return reply(
+                    &self.proxy,
+                    r.rid,
+                    Err(anyhow::anyhow!("等待 Windows Hello 验证")),
+                );
+            }
+            let unlock = self.gate.locked;
+            match hello::begin(self.hwnd) {
+                Err(e) => reply(&self.proxy, r.rid, Err(e)),
+                Ok(operation) => {
+                    self.gate.busy = true;
+                    let proxy = self.proxy.clone();
+                    thread::spawn(move || {
+                        let _ = proxy.send_event(Message::Verified(
+                            r.rid,
+                            unlock,
+                            hello::finish(operation),
+                        ));
+                    });
+                }
+            }
+            return;
+        }
+        if self.gate.locked {
+            return reply(&self.proxy, r.rid, Err(anyhow::anyhow!("应用已锁定")));
+        }
         match r.op.as_str() {
             "files" => {
                 let id = r.payload["id"].as_str().unwrap_or_default().to_string();
@@ -165,7 +201,14 @@ impl App {
         let id = p["session"].as_str().unwrap_or("");
         match r.op.as_str() {
             "load" => return vault::load(&self.path),
-            "save" => vault::save(&self.path, p)?,
+            "save" => {
+                let changed = self.gate.check_change(p["hello"] == true)?;
+                vault::save(&self.path, p)?;
+                if changed {
+                    self.gate = hello::Gate::open(p["hello"] == true);
+                }
+            }
+            "lock" => self.gate.lock()?,
             "start" => {
                 ensure!(
                     !id.is_empty() && !self.sessions.contains_key(id),
@@ -270,6 +313,8 @@ fn desktop() -> Result<()> {
         .with_window_icon(Some(icon))
         .build(&events)?;
     let mut app = App {
+        gate: hello::Gate::startup(vault::load(&root.join("vault.bin"))?["hello"] == true),
+        hwnd: window.hwnd(),
         proxy: events.create_proxy(),
         path: root.join("vault.bin"),
         sessions: HashMap::new(),
@@ -307,6 +352,10 @@ fn desktop() -> Result<()> {
         let _keep_alive = (&lock, &window, &context);
         *flow = ControlFlow::Wait;
         match event {
+            Event::UserEvent(Message::Verified(seq, unlock, result)) => {
+                app.gate.complete(unlock, result.is_ok());
+                reply(&app.proxy, seq, result.map(|_| Value::Null));
+            }
             Event::UserEvent(Message::Request(r)) if smoke && r.op == "smoke" => {
                 *flow = ControlFlow::ExitWithCode(r.payload.as_i64().unwrap_or(99) as i32)
             }

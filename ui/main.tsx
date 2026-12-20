@@ -91,7 +91,47 @@ function launchFor(v: Vault, h: Host): Launch {
 const contains = (s: string, q: string) =>
   s.toLowerCase().includes(q.trim().toLowerCase());
 
+function Locked({
+  unlock,
+  palette = 0,
+}: {
+  unlock: () => void;
+  palette?: number;
+}) {
+  const [error, fail] = useState("");
+  const [busy, wait] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = dialog.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog class="locked" ref={dialog} onCancel={(e) => e.preventDefault()}>
+      <img src={mark(palette, true)} alt="spacelibre" />
+      <h2>应用已锁定</h2>
+      <button
+        class="primary"
+        disabled={busy}
+        onClick={() => {
+          wait(true);
+          call("verify")
+            .then(unlock)
+            .catch((e) => {
+              fail(errorText(e));
+              wait(false);
+            });
+        }}
+      >
+        <I icon={LockKeyhole} />
+        使用 Windows Hello 解锁
+      </button>
+      {error && <div>{error}</div>}
+    </dialog>
+  );
+}
 function App({ vault }: { vault: Vault }) {
+  const [locked, lock] = useState(false);
   const [v, set] = useState(vault);
   const ref = useRef(vault);
   const [error, setError] = useState("");
@@ -142,6 +182,24 @@ function App({ vault }: { vault: Vault }) {
       .catch((e) => setError(errorText(e)));
   }
   const reloadKnown = () => call<string[][]>("known").then(keys).catch(report);
+  async function toggleHello() {
+    try {
+      if (
+        !v.hello &&
+        !confirm(
+          "启动和手动锁定后将要求 Windows Hello 验证。请确认可持续使用当前 Windows 账户的 PIN 或生物识别。",
+        )
+      )
+        return;
+      await call("verify");
+      const next = { ...ref.current, hello: !v.hello };
+      await call("save", next);
+      ref.current = next;
+      set(next);
+    } catch (e) {
+      report(e);
+    }
+  }
   function go(p: Page) {
     activate("");
     cast(false);
@@ -877,6 +935,15 @@ function App({ vault }: { vault: Vault }) {
             <p>Ctrl + Shift + F　查找　　 Ctrl + Shift + C / V　复制或粘贴</p>
             <p>Ctrl + Shift + P　命令输入与历史补全</p>
             <h3>本地数据</h3>
+            <button onClick={toggleHello}>
+              <I icon={LockKeyhole} />
+              {v.hello
+                ? "停用 Windows Hello 应用锁"
+                : "启用 Windows Hello 应用锁"}
+            </button>
+            <p>
+              启用后，启动或手动锁定时需要系统验证。锁定期间已有连接继续运行。
+            </p>
             <p>
               保险库由 Windows
               当前用户加密。私钥保留在所选文件中。导出的终端记录为明文。
@@ -921,6 +988,20 @@ function App({ vault }: { vault: Vault }) {
         </nav>
         <div class="version">
           <span>SSH　/　v{__VERSION__}</span>
+          {v.hello && (
+            <Btn
+              icon={LockKeyhole}
+              title="锁定应用"
+              onClick={() =>
+                call("lock")
+                  .then(() => {
+                    cast(false);
+                    lock(true);
+                  })
+                  .catch(report)
+              }
+            />
+          )}
           <Btn
             icon={v.dark ? Sun : Moon}
             title="切换外观"
@@ -1120,6 +1201,7 @@ function App({ vault }: { vault: Vault }) {
           close={() => showComposer(false)}
         />
       )}
+      {locked && <Locked palette={v.palette} unlock={() => lock(false)} />}
       {notice && <div class="toast">{notice}</div>}
       {edit && (
         <Editor
@@ -1251,6 +1333,11 @@ function upsertTab(tabs: Tab[], t: Tab) {
 const root = document.querySelector("#app")!;
 async function boot() {
   try {
+    if (window.ipc && (await call<boolean>("locked"))) {
+      theme(initial);
+      render(<Locked unlock={() => void boot()} />, root);
+      return;
+    }
     const vault = window.ipc ? await call<Vault | null>("load") : null;
     if (vault && vault.schema !== 1) throw Error("保险库版本不兼容");
     theme(vault || initial);

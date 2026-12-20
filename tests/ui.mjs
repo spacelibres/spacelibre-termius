@@ -26,6 +26,8 @@ try {
       postMessage(raw) {
         const { op, rid, payload } = JSON.parse(raw);
         if (op === "save") localStorage.vault = JSON.stringify(payload);
+        if (op === "lock") window.locked = true;
+        if (op === "verify") window.locked = false;
         if (op === "start") {
           window.lastSession = payload;
           queueMicrotask(() =>
@@ -41,6 +43,7 @@ try {
             : op === "known"
               ? []
               : null;
+        if (op === "locked") result = window.locked;
         if (op === "files") {
           if (payload.action === "local")
             result = {
@@ -137,6 +140,12 @@ try {
   ])
     await nav(title);
   const palettes = JSON.parse(readFileSync("ui/vi/palette-tokens.json"));
+  page.once("dialog", (d) => d.accept());
+  await btn("启用 Windows Hello 应用锁").click();
+  await btn("锁定应用").click();
+  await page.keyboard.press("Escape");
+  await btn("使用 Windows Hello 解锁").click();
+  await btn("停用 Windows Hello 应用锁").click();
   for (let i = 0; i < palettes.length; i++) {
     await page.locator(".palette button").nth(i).click();
     await page.waitForFunction(

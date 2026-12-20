@@ -63,6 +63,7 @@ export interface History extends Entry {
   hostId?: string;
 }
 export interface Vault {
+  hello: boolean;
   commands: string[];
   logs: RecordEntry[];
   schema: 1;
@@ -82,6 +83,7 @@ export interface Vault {
   sort: boolean;
 }
 export const initial: Vault = {
+  hello: false,
   commands: [],
   logs: [],
   schema: 1,

@@ -2245,7 +2245,7 @@ dependencies = [
 
 [[package]]
 name = "spacelibre-termius"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2258,6 +2258,8 @@ dependencies = [
  "tao",
  "tempfile",
  "tokio",
+ "windows",
+ "windows-future",
  "windows-sys 0.61.2",
  "winresource",
  "wry",

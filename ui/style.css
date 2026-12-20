@@ -880,3 +880,32 @@ pre {
     overflow-x: auto;
   }
 }
+dialog.locked {
+  background: var(--deep);
+  color: var(--card);
+  text-align: center;
+  max-width: 440px;
+  padding: 40px;
+}
+dialog.locked[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  align-items: center;
+}
+dialog.locked img {
+  width: 240px;
+  margin-bottom: 12px;
+}
+dialog.locked::backdrop {
+  background: var(--deep);
+  backdrop-filter: none;
+}
+.compact .version {
+  flex-direction: column;
+}
+@media (max-width: 1040px) {
+  .version {
+    flex-direction: column;
+  }
+}

@@ -1,6 +1,6 @@
 [package]
 name = "spacelibre-termius"
-version = "0.0.5"
+version = "0.0.6"
 edition = "2024"
 publish = false
 
@@ -17,6 +17,8 @@ tao = "0.38"
 tokio = { version = "1", features = ["rt-multi-thread", "fs", "io-util", "process", "time", "net", "sync", "macros"] }
 windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Security_Credentials"] }
 wry = "0.58"
+windows = { version = "0.62", features = ["Security_Credentials_UI", "Win32_System_WinRT"] }
+windows-future = "0.3"
 
 [build-dependencies]
 winresource = "0.1"
