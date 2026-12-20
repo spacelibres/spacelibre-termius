@@ -60,7 +60,7 @@ git fetch --tags
 ./scripts/verify.ps1 -Release
 ```
 
-脚本检查版本、提交和标签，执行 TypeScript 构建、浏览器界面测试、Rust 测试、Clippy、WebView2 隔离启动、Release 测试和 EXE 元数据校验。生成 `output\spacelibre-ssh-版本-windows-x64.zip` 与第三方声明。回环测试只监听 127.0.0.1，使用临时账户数据、临时密钥与专用 known_hosts。
+脚本检查版本、提交和标签，执行 TypeScript 构建、浏览器界面测试、Rust 测试、Clippy、WebView2 隔离启动、Release 测试和 EXE 元数据校验。生成 `output\spacelibre-ssh-版本-windows-x64.zip` 与第三方声明。回环测试只监听 127.0.0.1，使用临时账户数据、临时密钥与专用 known_hosts。测试覆盖 SFTP、两种代理登录，以及本地、远程和动态转发的双向数据收发。
 
 ## Git 版本规则
 

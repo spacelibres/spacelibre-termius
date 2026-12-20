@@ -6,12 +6,12 @@
 
 | 功能 | 本项目实现 | 验证与边界 |
 | --- | --- | --- |
-| SSH 交互终端 | Windows OpenSSH、ConPTY、xterm.js、重连、查找、复制粘贴 | 真实本机 SSH 子进程通过公钥、密码和 HTTP 代理登录。WebView2 的真实终端冒烟测试使用 CMD。未逐项验证远端全屏 TUI |
+| SSH 交互终端 | Windows OpenSSH、ConPTY、xterm.js、重连、查找、复制粘贴 | 真实本机 SSH 子进程通过公钥、密码、HTTP 与 SOCKS5 代理登录。WebView2 的真实终端冒烟测试使用 CMD。未逐项验证远端全屏 TUI |
 | SFTP | 双栏、多选、上传下载队列、进度、暂停、继续、取消、双向断点续传、建目录、重命名、删除、chmod、文本编辑 | 回环测试覆盖传输、续传与内容冲突、中文、原子替换、目录操作和 chmod 报文。测试服务器模拟 POSIX 权限，队列交互使用模拟 IPC，暂停取消另用 Rust 字节流验证。暂不含递归、队列持久化和远端对远端 |
 | 本地终端、Telnet、串口、Mosh | PowerShell、CMD、WSL；Telnet 基础选项协商；COM 8N1；调用外部 mosh.exe | 已验证 CMD 和 Telnet 分包协商。WSL、真实串口和 Mosh 服务器未实测 |
-| 端口转发 | 本地、远程、动态 SOCKS 的独立会话 | 验证参数及 IPv6 格式。未验证三种模式的真实业务流量 |
+| 端口转发 | 本地、远程、动态 SOCKS 的独立会话 | 三种模式均已通过 Windows OpenSSH 子进程的 IPv4 回环双向数据测试。IPv6 只验证参数格式，跨网络和长连接待实测 |
 | 连接选项 | 跳板链、Agent 和 X11 转发、保活、SetEnv、启动命令 | 主要验证参数。环境变量依赖服务端 AcceptEnv，启动命令面向 POSIX shell |
-| 代理 | HTTP CONNECT、SOCKS5 | 无认证。HTTP 已通过本机端到端测试，SOCKS5 验证握手与后续字节边界 |
+| 代理 | HTTP CONNECT、SOCKS5 | 两者均已验证实际代理子进程和回环 SSH 登录。暂不支持代理认证 |
 | 主机、分组与身份 | 嵌套分组，端口、跳板和身份继承，标签、收藏、搜索、复制、导入配置 | 浏览器测试使用模拟 IPC，检查保存和继承。导入仅覆盖具体 Host 的常用字段 |
 | 密钥与认证 | 指定私钥路径、SSH 证书、系统 Agent、ssh-keygen、FIDO2 算法入口、绑定目标的可选密码 | 公钥与密码通过本机测试。证书、硬件密钥、交互式 Windows 凭据提示均未实测 |
 | 主机指纹 | OpenSSH 主机校验、只读 known_hosts、SHA256 指纹搜索与复制、CA 和吊销标记 | 未知指纹的非交互连接被拒绝。临时 Ed25519 密钥的指纹与 ssh-keygen 一致。暂不编辑信任记录，也不展开自定义路径或哈希主机名 |

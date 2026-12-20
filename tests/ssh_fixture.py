@@ -146,16 +146,74 @@ class ExtendedSFTP(ssh.SFTPServer):
         return int.from_bytes(payload[:4], "big")
 
 
+class ForwardServer(Server):
+    """Only for the loopback transfer test. Allow exactly one target and message."""
+    def __init__(self, transport):
+        self.transport = transport
+        self.target = ("127.0.0.1", int(sys.argv[3]))
+        self.binding = ("127.0.0.1", int(sys.argv[4]))
+
+    @staticmethod
+    def expect(stream, message):
+        value = b""
+        while len(value) < len(message):
+            part = stream.recv(len(message) - len(value))
+            if not part:
+                raise EOFError()
+            value += part
+        if value != message:
+            raise ValueError("unexpected test message")
+
+    def exchange(self, incoming, outgoing):
+        incoming.settimeout(8)
+        outgoing.settimeout(8)
+        self.expect(incoming, b"ping")
+        outgoing.sendall(b"ping")
+        self.expect(outgoing, b"pong")
+        incoming.sendall(b"pong")
+
+    def check_channel_direct_tcpip_request(self, chanid, origin, destination):
+        if destination == self.target:
+            return ssh.OPEN_SUCCEEDED
+        return ssh.OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
+
+    def direct(self, channel):
+        with socket.create_connection(self.target, timeout=8) as endpoint:
+            self.exchange(channel, endpoint)
+
+    def check_port_forward_request(self, address, port):
+        if (address, port) != self.binding:
+            return False
+        listener = socket.socket()
+        listener.settimeout(10)
+        listener.bind(self.binding)
+        listener.listen(1)
+
+        def one_request():
+            with listener:
+                client, origin = listener.accept()
+                with client:
+                    with self.transport.open_forwarded_tcpip_channel(origin, self.binding) as channel:
+                        self.exchange(client, channel)
+
+        threading.Thread(target=one_request, daemon=True).start()
+        return port
+
+
 def serve(client):
     with ssh.Transport(client) as transport:
         transport.add_server_key(host)
         transport.set_subsystem_handler("sftp", ExtendedSFTP, Files)
         try:
-            transport.start_server(server=Server())
+            forwarding = sys.argv[2:3] == ["forward"]
+            handler = ForwardServer(transport) if forwarding else Server()
+            transport.start_server(server=handler)
         except (EOFError, ConnectionResetError, ssh.SSHException):
             return
         channel = transport.accept(10)
         if channel:
+            if forwarding:
+                handler.direct(channel)
             transport.join(45)
 
 
@@ -166,7 +224,7 @@ with socket.socket() as listener:
     port = listener.getsockname()[1]
     (base / "known").write_text(f"[127.0.0.1]:{port} {host.get_name()} {host.get_base64()}\n")
     print(port, flush=True)
-    if len(sys.argv) > 2:
+    if sys.argv[2:3] == ["auth"]:
         print(password, flush=True)
     while True:
         client, _ = listener.accept()

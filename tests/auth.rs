@@ -2,7 +2,7 @@
 use anyhow::{Context, Result, ensure};
 use spacelibre_termius::connection::{Host, ssh};
 use std::{
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
     process::{Command, Stdio},
     thread,
@@ -77,30 +77,48 @@ fn password_and_proxy() -> Result<()> {
             Ok(())
         };
         auth(&h)?;
-        let proxy = TcpListener::bind("127.0.0.1:0")?;
-        h.proxy_type = "http".into();
-        h.proxy_host = h.address.clone();
-        h.proxy_port = proxy.local_addr()?.port();
-        thread::spawn(move || -> std::io::Result<()> {
-            let (mut client, _) = proxy.accept()?;
-            let mut reader = BufReader::new(client.try_clone()?);
-            let mut request = String::new();
-            while !request.ends_with("\r\n\r\n") && request.len() < 4096 {
-                if reader.read_line(&mut request)? == 0 {
-                    return Ok(());
+        for scheme in ["http", "socks5"] {
+            let proxy = TcpListener::bind("127.0.0.1:0")?;
+            h.proxy_type = scheme.into();
+            h.proxy_host = h.address.clone();
+            h.proxy_port = proxy.local_addr()?.port();
+            thread::spawn(move || -> std::io::Result<()> {
+                let (mut client, _) = proxy.accept()?;
+                let mut reader = BufReader::new(client.try_clone()?);
+                if scheme == "socks5" {
+                    let mut greeting = [0; 3];
+                    reader.read_exact(&mut greeting)?;
+                    assert_eq!(greeting, [5, 1, 0]);
+                    client.write_all(&[5, 0])?;
+                    let mut request = [0; 10];
+                    reader.read_exact(&mut request)?;
+                    let [high, low] = port.to_be_bytes();
+                    assert_eq!(request, [5, 1, 0, 1, 127, 0, 0, 1, high, low]);
+                } else {
+                    let mut request = String::new();
+                    while !request.ends_with("\r\n\r\n") && request.len() < 4096 {
+                        if reader.read_line(&mut request)? == 0 {
+                            return Ok(());
+                        }
+                    }
+                    assert!(request.starts_with(&format!("CONNECT 127.0.0.1:{port} ")));
                 }
-            }
-            assert!(request.starts_with(&format!("CONNECT 127.0.0.1:{port} ")));
-            let mut upstream = TcpStream::connect(("127.0.0.1", port))?;
-            client.write_all(b"HTTP/1.1 200 OK\r\n\r\n")?;
-            let mut writer = upstream.try_clone()?;
-            thread::spawn(move || {
-                let _ = std::io::copy(&mut reader, &mut writer);
+                let mut upstream = TcpStream::connect(("127.0.0.1", port))?;
+                if scheme == "socks5" {
+                    let [high, low] = upstream.local_addr()?.port().to_be_bytes();
+                    client.write_all(&[5, 0, 0, 1, 127, 0, 0, 1, high, low])?;
+                } else {
+                    client.write_all(b"HTTP/1.1 200 OK\r\n\r\n")?;
+                }
+                let mut writer = upstream.try_clone()?;
+                thread::spawn(move || {
+                    let _ = std::io::copy(&mut reader, &mut writer);
+                });
+                std::io::copy(&mut upstream, &mut client)?;
+                Ok(())
             });
-            std::io::copy(&mut upstream, &mut client)?;
-            Ok(())
-        });
-        auth(&h)?;
+            auth(&h)?;
+        }
         Ok(())
     })();
     let _ = server.kill();
