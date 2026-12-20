@@ -34,6 +34,7 @@ if ($Release) {
     $exe = Get-Item -LiteralPath (Join-Path $target 'release/spacelibre-termius.exe')
     $version = (Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
     if ($exe.VersionInfo.ProductVersion -ne $version) { throw 'Windows binary version mismatch' }
+    & "$PSScriptRoot/check-runtime.ps1" -Path @($exe.FullName,'web/target/release/spacelibre-gateway.exe')
     Invoke-CheckedStep node @('scripts/notices.mjs')
     $out = New-Item -ItemType Directory -Path 'output' -Force
     $zip = Join-Path $out.FullName "spacelibre-ssh-$version-windows-x64.zip"

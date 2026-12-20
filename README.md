@@ -6,7 +6,7 @@
 
 | 平台 | 安装与运行 |
 | --- | --- |
-| Windows x64 | 运行 `*-windows-x64-setup.exe`，安装到当前用户，开始菜单启动。需要 WebView2 和 OpenSSH。卸载保留用户保险库。 |
+| Windows x64 | 运行 `*-windows-x64-setup.exe`，安装到当前用户，开始菜单启动。需要 WebView2 和 OpenSSH。自 0.0.18 起，安装版和便携版均已静态链接 Visual C++ 运行库。卸载保留用户保险库。 |
 | Ubuntu 24.04 x64 | 使用 `sudo apt install ./spacelibre-ssh-*-amd64.deb`。需要图形桌面、Secret Service 与 zenity。 |
 | macOS Intel 和 Apple Silicon | 双击 `*-macos-universal.pkg`，安装到「应用程序」。需要系统钥匙串。 |
 
@@ -78,7 +78,7 @@ git fetch --tags
 
 脚本检查版本、提交和标签，执行 TypeScript 构建、浏览器界面测试、Rust 测试、Clippy、WebView2 隔离启动、WASM 构建与双用户浏览器测试、Release 测试和 EXE 元数据校验。生成 `output\spacelibre-ssh-版本-windows-x64.zip` 与第三方声明。回环测试只监听 127.0.0.1，使用临时账户数据、临时密钥与专用 known_hosts。测试覆盖 SFTP、两种代理登录，以及本地、远程和动态转发的双向数据收发。
 
-使用 NSIS 3 编译 Windows 安装器，运行 `./scripts/installer.ps1 -Smoke`。Linux 和 macOS 的构建步骤见 [桌面打包工作流](.github/workflows/desktop.yml)。构建产物由 GitHub Actions 保存，不会提交二进制到源码目录。
+使用 NSIS 3 编译 Windows 安装器，运行 `./scripts/installer.ps1 -Smoke`。Windows x64 的 Cargo 配置对桌面程序和网关启用 `+crt-static`。打包时通过 Visual Studio Build Tools 的 `dumpbin` 检查导入表。安装测试使用独立配置目录启动已安装的程序。Linux 和 macOS 的构建步骤见 [桌面打包工作流](.github/workflows/desktop.yml)。构建产物由 GitHub Actions 保存，不会提交二进制到源码目录。
 
 ## Git 版本规则
 
