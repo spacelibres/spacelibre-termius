@@ -1,6 +1,6 @@
 {
   "name": "spacelibre-termius",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build && node scripts/icon.mjs",
     "desktop": "npm run build && cargo run --locked",
     "release": "npm run build && cargo build --locked --release",
-    "test": "playwright test"
+    "test": "node tests/ui.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
@@ -19,9 +19,9 @@
     "preact": "^11.3.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.1",
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.12",
+    "playwright": "^1.66.1",
     "png-to-ico": "^3.0.2",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2",

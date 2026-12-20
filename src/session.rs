@@ -217,10 +217,7 @@ fn stream(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
                 if matches!(
                     e.kind(),
                     ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
-                ) =>
-            {
-                ()
-            }
+                ) => {}
             Err(e) => return Err(e.into()),
         }
     }

@@ -1,0 +1,285 @@
+#![windows_subsystem = "windows"]
+
+use anyhow::{Context, Result, bail, ensure};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use spacelibre_termius::{
+    session::{self, Action},
+    vault,
+};
+use std::{borrow::Cow, collections::HashMap, fs, path::PathBuf, sync::mpsc::Sender, thread};
+use tao::{
+    dpi::LogicalSize,
+    event::{Event, WindowEvent},
+    event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
+    window::{Icon, WindowBuilder},
+};
+use wry::{
+    NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows, http::Response,
+};
+
+#[derive(Deserialize)]
+struct Request {
+    rid: u64,
+    op: String,
+    payload: Value,
+}
+
+enum Message {
+    Request(Request),
+    Reply(Value),
+    Exit(String, u64, String),
+}
+type Proxy = EventLoopProxy<Message>;
+
+struct App {
+    sessions: HashMap<String, (u64, Sender<Action>)>,
+    path: PathBuf,
+    proxy: Proxy,
+}
+
+fn reply(proxy: &Proxy, rid: u64, result: Result<Value>) {
+    let msg = match result {
+        Ok(v) => json!({"rid":rid,"result":v}),
+        Err(e) => json!({"rid":rid,"error":format!("{e:#}")}),
+    };
+    let _ = proxy.send_event(Message::Reply(msg));
+}
+
+fn dialog(op: &str, p: &Value) -> Result<Value> {
+    let dialog = rfd::FileDialog::new();
+    match op {
+        "pick" => {
+            let path = if p["save"] == true {
+                dialog.save_file()
+            } else {
+                dialog.pick_file()
+            };
+            Ok(json!(path.unwrap_or_default()))
+        }
+        "import" => {
+            let Some(file) = dialog.set_title("选择 OpenSSH config").pick_file() else {
+                return Ok(json!(""));
+            };
+            ensure!(fs::metadata(&file)?.len() < 4_000_000, "配置文件过大");
+            Ok(json!(fs::read_to_string(file)?))
+        }
+        "log" => {
+            let Some(file) = dialog.set_file_name("session.ansi").save_file() else {
+                return Ok(json!(false));
+            };
+            fs::write(file, p["text"].as_str().context("缺少日志")?)?;
+            Ok(json!(true))
+        }
+        _ => bail!("未知文件操作"),
+    }
+}
+
+impl App {
+    fn handle(&mut self, r: Request) {
+        match r.op.as_str() {
+            "pick" | "import" | "log" => {
+                let proxy = self.proxy.clone();
+                thread::spawn(move || reply(&proxy, r.rid, dialog(&r.op, &r.payload)));
+            }
+            _ => {
+                let result = self.run(&r);
+                reply(&self.proxy, r.rid, result);
+            }
+        }
+    }
+    fn run(&mut self, r: &Request) -> Result<Value> {
+        let p = &r.payload;
+        let id = p["session"].as_str().unwrap_or("");
+        match r.op.as_str() {
+            "load" => return vault::load(&self.path),
+            "save" => vault::save(&self.path, p)?,
+            "start" => {
+                ensure!(
+                    !id.is_empty() && !self.sessions.contains_key(id),
+                    "会话已存在"
+                );
+                let (output, exit) = (self.proxy.clone(), self.proxy.clone());
+                let (a, b, seq) = (id.to_string(), id.to_string(), r.rid);
+                let input = session::spawn(
+                    serde_json::from_value(p.clone())?,
+                    Box::new(move |bytes| {
+                        let _ = output.send_event(Message::Reply(
+                            json!({"session":a,"chunk":STANDARD.encode(bytes)}),
+                        ));
+                    }),
+                    move |s| {
+                        let _ = exit.send_event(Message::Exit(b, seq, s));
+                    },
+                );
+                self.sessions.insert(id.into(), (seq, input));
+            }
+            "input" | "resize" => {
+                if let Some((_, tx)) = self.sessions.get(id) {
+                    let act = if r.op == "input" {
+                        Action::Input(p["text"].as_str().context("缺少输入")?.as_bytes().to_vec())
+                    } else {
+                        Action::Size(
+                            serde_json::from_value(p["cols"].clone())?,
+                            serde_json::from_value(p["rows"].clone())?,
+                        )
+                    };
+                    let _ = tx.send(act);
+                }
+            }
+            "stop" => {
+                if let Some((_, tx)) = self.sessions.remove(id) {
+                    let _ = tx.send(Action::Stop);
+                }
+            }
+            "known" => {
+                let path = PathBuf::from(std::env::var_os("USERPROFILE").context("缺少用户目录")?)
+                    .join(".ssh/known_hosts");
+                let text = if path.try_exists()? {
+                    fs::read_to_string(path)?
+                } else {
+                    String::new()
+                };
+                return Ok(json!(
+                    text.lines()
+                        .filter(|l| !l.trim().starts_with('#'))
+                        .filter_map(|l| {
+                            let mut iter = l.split_whitespace();
+                            Some((iter.next()?, iter.next()?))
+                        })
+                        .collect::<Vec<_>>()
+                ));
+            }
+            _ => bail!("未知请求"),
+        }
+        Ok(Value::Null)
+    }
+}
+
+fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
+    let (mime, bytes): (&str, &[u8]) = match path {
+        "/" => (
+            "text/html; charset=utf-8",
+            include_bytes!("../dist/index.html"),
+        ),
+        "/app.css" => ("text/css", include_bytes!("../dist/app.css")),
+        "/app.js" => ("text/javascript", include_bytes!("../dist/app.js")),
+        _ => {
+            return Response::builder()
+                .status(404)
+                .body(Cow::Borrowed(&[][..]))
+                .unwrap();
+        }
+    };
+    Response::builder().header("Content-Type",mime)
+      .header("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: 'self'; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-src 'none'")
+      .body(Cow::Borrowed(bytes)).unwrap()
+}
+
+fn desktop() -> Result<()> {
+    let smoke = cfg!(debug_assertions) && std::env::args().nth(1).as_deref() == Some("--smoke");
+    let root = if smoke {
+        let d = std::env::temp_dir().join(format!("spacelibre-test-{}", std::process::id()));
+        fs::create_dir_all(&d)?;
+        d
+    } else {
+        vault::directory()?
+    };
+    let lock = fs::File::create(root.join("window.lock"))?;
+    lock.try_lock()
+        .context("已有一个 spacelibre SSH 窗口打开")?;
+    let events = EventLoopBuilder::<Message>::with_user_event().build();
+    let icon = Icon::from_rgba(include_bytes!("../dist/icon.rgba").to_vec(), 64, 64)?;
+    let window = WindowBuilder::new()
+        .with_visible(!smoke)
+        .with_title(concat!("spacelibre SSH   ·   ", env!("CARGO_PKG_VERSION")))
+        .with_inner_size(LogicalSize::new(1280., 820.))
+        .with_min_inner_size(LogicalSize::new(800., 540.))
+        .with_window_icon(Some(icon))
+        .build(&events)?;
+    let mut app = App {
+        proxy: events.create_proxy(),
+        path: root.join("vault.bin"),
+        sessions: HashMap::new(),
+    };
+    let proxy = events.create_proxy();
+    let mut context = WebContext::new(Some(root.join("webview")));
+    let mut builder = WebViewBuilder::new_with_web_context(&mut context);
+    if smoke {
+        builder = builder.with_initialization_script(include_str!("../tests/desktop.js"));
+        thread::spawn(|| {
+            thread::sleep(std::time::Duration::from_secs(25));
+            std::process::exit(90);
+        });
+    }
+    let web = builder
+        .with_custom_protocol("spacelibre".into(), |_, req| asset(req.uri().path()))
+        .with_navigation_handler(|url| {
+            matches!(
+                url.trim_end_matches('/'),
+                "http://spacelibre.localhost" | "spacelibre://localhost"
+            )
+        })
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+        .with_browser_accelerator_keys(false)
+        .with_devtools(cfg!(debug_assertions))
+        .with_ipc_handler(move |req| {
+            if let Ok(r) = serde_json::from_str(req.body()) {
+                let _ = proxy.send_event(Message::Request(r));
+            }
+        })
+        .with_url("spacelibre://localhost/")
+        .build(&window)?;
+    events.run(move |event, _, flow| {
+        let _keep_alive = (&lock, &window, &context);
+        *flow = ControlFlow::Wait;
+        match event {
+            Event::UserEvent(Message::Request(r)) if smoke && r.op == "smoke" => {
+                *flow = ControlFlow::ExitWithCode(r.payload.as_i64().unwrap_or(99) as i32)
+            }
+            Event::UserEvent(Message::Request(r)) => app.handle(r),
+            Event::UserEvent(Message::Reply(value)) => {
+                let _ = web.evaluate_script(&format!("window.receive({value})"));
+            }
+            Event::UserEvent(Message::Exit(id, seq, status)) => {
+                if app.sessions.get(&id).is_some_and(|(n, _)| *n == seq) {
+                    app.sessions.remove(&id);
+                    let _ = app
+                        .proxy
+                        .send_event(Message::Reply(json!({"session":id,"ended":status})));
+                }
+            }
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                if !app.sessions.is_empty()
+                    && rfd::MessageDialog::new()
+                        .set_title("退出 spacelibre SSH")
+                        .set_description("关闭全部终端和转发连接？")
+                        .set_buttons(rfd::MessageButtons::YesNo)
+                        .show()
+                        != rfd::MessageDialogResult::Yes
+                {
+                    return;
+                }
+                for (_, (_, tx)) in app.sessions.drain() {
+                    let _ = tx.send(Action::Stop);
+                }
+                *flow = ControlFlow::Exit
+            }
+            _ => (),
+        }
+    })
+}
+
+fn main() {
+    if let Err(e) = desktop() {
+        rfd::MessageDialog::new()
+            .set_title("spacelibre SSH")
+            .set_description(format!("{e:#}"))
+            .set_level(rfd::MessageLevel::Error)
+            .show();
+    }
+}

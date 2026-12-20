@@ -1,0 +1,124 @@
+import { chromium } from "playwright";
+import { preview } from "vite";
+import { strict as assert } from "node:assert";
+import { mkdirSync, readFileSync } from "node:fs";
+const server = await preview({ preview: { host: "127.0.0.1", port: 45195 } });
+const browser = await chromium.launch({
+  channel: process.env.BROWSER_CHANNEL || "chrome",
+});
+const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+page.setDefaultTimeout(4000);
+const btn = (name) => page.getByRole("button", { name, exact: true });
+const nav = (title) =>
+  page
+    .locator("nav")
+    .locator('[title="' + title + '"]')
+    .click();
+const input = (name) => page.locator('dialog [name="' + name + '"]');
+const shot = (name) =>
+  page.screenshot({ path: "output/playwright/" + name + ".png" });
+mkdirSync("output/playwright", { recursive: true });
+try {
+  await page.addInitScript(() => {
+    window.ipc = {
+      postMessage(raw) {
+        const { op, rid, payload } = JSON.parse(raw);
+        if (op === "save") localStorage.vault = JSON.stringify(payload);
+        if (op === "start") window.lastSession = payload;
+        const result =
+          op === "load"
+            ? JSON.parse(localStorage.vault || "null")
+            : op === "known"
+              ? []
+              : null;
+        queueMicrotask(() => window.receive({ rid, result }));
+      },
+    };
+  });
+  await page.goto(server.resolvedUrls.local[0]);
+  await btn("新建分组").click();
+  await input("name").fill("开发环境");
+  await input("port").fill("2202");
+  await btn("保存").click();
+  await btn("新建主机").click();
+  await input("name").fill("本地测试机");
+  await input("address").fill("127.0.0.1");
+  await input("user").fill("dev");
+  await input("port").fill("");
+  await input("group").selectOption({ label: "开发环境" });
+  await btn("保存").click();
+  await page.reload();
+  await page.getByText("dev@127.0.0.1:2202").waitFor();
+  await shot("hosts");
+  await btn("编辑主机").click();
+  assert.equal(await input("address").inputValue(), "127.0.0.1");
+  await btn("取消").click();
+  await page.locator(".host .plain").click();
+  await page.locator(".xterm").waitFor();
+  assert.equal(await page.evaluate(() => window.lastSession.host.port), 2202);
+  await btn("分屏").click();
+  await page.locator("dialog button").filter({ hasText: "PowerShell" }).click();
+  await page.locator(".xterm").nth(1).waitFor();
+  await btn("切换方向").click();
+  await nav("命令片段");
+  await btn("新建命令片段").click();
+  await input("name").fill("检查目录");
+  await input("body").fill("ls {{path}}");
+  await btn("保存").click();
+  await btn("发送到会话").click();
+  assert.equal(await input("dest").count(), 2);
+  await btn("取消").click();
+  for (const title of [
+    "工作区",
+    "密钥与身份",
+    "端口转发",
+    "已知主机",
+    "连接历史",
+    "设置",
+  ])
+    await nav(title);
+  const palettes = JSON.parse(readFileSync("ui/vi/palette-tokens.json"));
+  for (let i = 0; i < palettes.length; i++) {
+    await page.locator(".palette button").nth(i).click();
+    await page.waitForFunction(
+      (color) =>
+        decodeURIComponent(document.querySelector(".brand .word").src).includes(
+          'stroke="' + color + '"',
+        ),
+      palettes[i].colors.planetOnDark,
+    );
+    assert.ok(
+      await page.evaluate(
+        (color) =>
+          decodeURIComponent(document.querySelector("#favicon").href).includes(
+            color,
+          ),
+        palettes[i].colors.planetOnLight,
+      ),
+    );
+  }
+  await page.locator(".palette button").nth(1).click();
+  await btn("切换深色").click();
+  await nav("主机");
+  await page.setViewportSize({ width: 800, height: 540 });
+  await page.waitForTimeout(250);
+  await shot("compact");
+  assert.ok(
+    await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          ".layout,main,.content,.toolbar,.quick,.tabs",
+        ),
+      ].every((e) => e.scrollWidth <= e.clientWidth + 1),
+    ),
+  );
+  assert.deepEqual(errors, []);
+  console.log(
+    "UI OK: saved vault, inherited port, tabs, split, snippets, six logo palettes, 800x540",
+  );
+} finally {
+  await browser.close();
+  await server.close();
+}

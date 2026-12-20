@@ -7,3 +7,6 @@
 .env*
 *.pem
 *.key
+
+/output/
+/.playwright-cli/

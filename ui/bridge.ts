@@ -1,0 +1,47 @@
+interface Response {
+  rid: number;
+  result: unknown;
+  error?: string;
+}
+export type StreamEvent = { session: string; chunk?: string; ended?: string };
+declare global {
+  interface Window {
+    ipc?: { postMessage(msg: string): void };
+    receive: (msg: Response | StreamEvent) => void;
+  }
+}
+let seq = 0;
+const pending = new Map<
+  number,
+  { resolve: (v: any) => void; reject: (e: Error) => void }
+>();
+export const streams = new Map<string, (event: StreamEvent) => void>();
+window.receive = (m) => {
+  if ("session" in m) {
+    streams.get(m.session)?.(m);
+    return;
+  }
+  const req = pending.get(m.rid);
+  pending.delete(m.rid);
+  if (m.error) req?.reject(Error(m.error));
+  else req?.resolve(m.result);
+};
+export function call<T = void>(op: string, payload: unknown = {}): Promise<T> {
+  return new Promise((resolve, reject) => {
+    if (!window.ipc) {
+      reject(Error("此操作需要在 Windows 桌面客户端中使用"));
+      return;
+    }
+    const rid = ++seq;
+    pending.set(rid, { resolve, reject });
+    window.ipc.postMessage(JSON.stringify({ rid, op, payload }));
+  });
+}
+export const errorText = (e: unknown) =>
+  e instanceof Error ? e.message : String(e);
+export function notify(message: string) {
+  window.dispatchEvent(new CustomEvent("notice", { detail: message }));
+}
+export function report(e: unknown) {
+  notify(errorText(e));
+}
