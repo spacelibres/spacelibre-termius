@@ -1,6 +1,6 @@
 [package]
 name = "spacelibre-web"
-version = "0.0.24"
+version = "0.0.25"
 edition = "2024"
 publish = false
 
@@ -26,6 +26,8 @@ base64 = "0.22"
 getrandom = "0.4"
 portable-pty = "0.9"
 sha2 = "0.11"
+sha2_compat = { package = "sha2", version = "0.10" }
+hmac = "0.12"
 subtle = "2"
 tokio = { version="1", features=["rt-multi-thread","sync","net","macros","time","signal"] }
 totp-rs = { version = "5", features = ["otpauth"] }

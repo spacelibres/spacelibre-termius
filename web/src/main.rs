@@ -1,5 +1,6 @@
 mod accounts;
 mod api;
+mod billing;
 mod cloud;
 mod menu;
 mod services;
@@ -61,6 +62,9 @@ const USAGE: &str = "spacelibre-gateway <command> <private-directory> ...
   ai DIR ollama-model < question.txt
   checkout DIR account
   billing-require DIR account
+  billing-reset DIR account
+  billing-portal DIR account
+  billing-watch DIR account
   billing-sync DIR account sub_id
   billing-off DIR account
   serve DIR [port] [https://external-origin]";
@@ -254,7 +258,15 @@ async fn main() -> Result<()> {
     }
     if matches!(
         op.as_str(),
-        "do-list" | "do-grant" | "aws-list" | "aws-grant" | "ai" | "checkout" | "billing-sync"
+        "do-list"
+            | "do-grant"
+            | "aws-list"
+            | "aws-grant"
+            | "ai"
+            | "checkout"
+            | "billing-sync"
+            | "billing-portal"
+            | "billing-watch"
     ) {
         return services::dispatch(&dir, op, rest);
     }
@@ -291,6 +303,10 @@ async fn main() -> Result<()> {
         .route("/api/v1/hosts", post(api::hosts))
         .route("/api/v1/inventory", post(api::inventory))
         .layer(axum::extract::DefaultBodyLimit::max(4096))
+        .route(
+            "/api/v1/stripe/webhook",
+            post(billing::webhook).layer(axum::extract::DefaultBodyLimit::max(512 * 1024)),
+        )
         .fallback(get(resource))
         .with_state(service);
     println!(

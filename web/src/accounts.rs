@@ -44,6 +44,8 @@ pub struct Account {
     #[serde(default)]
     pub paid_until: Option<u64>,
     #[serde(default)]
+    pub stripe: crate::billing::Binding,
+    #[serde(default)]
     pub cloud: BTreeMap<String, Vec<String>>,
 }
 pub fn account_file(dir: &Path, name: &str) -> Result<PathBuf> {
@@ -159,9 +161,17 @@ pub fn change(dir: &Path, op: &str, args: &[String]) -> Result<()> {
         "sso-unlink" if args.len() == 1 => account.email = None,
         "billing-require" if args.len() == 1 => {
             ensure!(account.paid_until.is_none(), "Subscription already enabled");
+            account.stripe = crate::billing::Binding::new()?;
             account.paid_until = Some(0)
         }
-        "billing-off" if args.len() == 1 => account.paid_until = None,
+        "billing-off" if args.len() == 1 => {
+            account.paid_until = None;
+            account.stripe = Default::default();
+        }
+        "billing-reset" if args.len() == 1 && account.paid_until.is_some() => {
+            account.stripe = crate::billing::Binding::new()?;
+            account.paid_until = Some(0)
+        }
         "disable" if args.len() == 1 => account.token_hash.clear(),
         "grant" if args.len() == 6 => {
             let t = Target {

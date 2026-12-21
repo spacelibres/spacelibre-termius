@@ -62,7 +62,7 @@ fn text(v: &Value) -> Result<&str> {
         .filter(|s| !s.is_empty())
         .context("Missing response field")
 }
-fn safe_id(id: &str, prefix: &str) -> Result<()> {
+pub fn safe_id(id: &str, prefix: &str) -> Result<()> {
     ensure!(
         id.starts_with(prefix)
             && id.len() > prefix.len()
@@ -131,7 +131,7 @@ fn grant(
         &[user.into(), id, name, ip, "22".into(), login.into()],
     )
 }
-fn expiry(row: &Value, name: &str, id: &str, price: &str) -> Result<u64> {
+pub fn expiry(row: &Value, name: &str, id: &str, price: &str) -> Result<u64> {
     ensure!(
         row["id"] == id && row["metadata"]["spacelibre_account"] == name,
         "Wrong subscription or account"
@@ -155,11 +155,35 @@ fn billing(dir: &Path, op: &str, name: &str, args: &[String]) -> Result<()> {
     let account = accounts::read(dir, name)?;
     let price = setting("STRIPE_PRICE_ID")?;
     safe_id(&price, "price_")?;
-    if op == "checkout" {
+    if matches!(op, "checkout" | "billing-portal") {
         ensure!(args.is_empty());
         let url = setting("SPACELIBRE_RETURN_URL")?;
         let uri: axum::http::Uri = url.parse()?;
         ensure!(uri.scheme_str() == Some("https") && uri.host().is_some());
+        if op == "billing-portal" {
+            let customer = account
+                .stripe
+                .customer
+                .as_deref()
+                .context("Sync the subscription first")?;
+            safe_id(customer, "cus_")?;
+            let session = stripe(
+                "billing_portal/sessions",
+                &[("customer", customer), ("return_url", &url)],
+            )?;
+            let url = text(&session["url"])?;
+            ensure!(
+                url.starts_with("https://billing.stripe.com/")
+                    && !url.chars().any(char::is_control)
+            );
+            store::audit(dir, "@admin", "billing.portal", name)?;
+            println!("{url}");
+            return Ok(());
+        }
+        ensure!(
+            account.stripe.subscription.is_none(),
+            "Subscription already linked"
+        );
         store::audit(dir, "@admin", "billing.checkout", name)?;
         let response = stripe(
             "checkout/sessions",
@@ -169,6 +193,10 @@ fn billing(dir: &Path, op: &str, name: &str, args: &[String]) -> Result<()> {
                 ("line_items[0][quantity]", "1"),
                 ("client_reference_id", name),
                 ("subscription_data[metadata][spacelibre_account]", name),
+                (
+                    "subscription_data[metadata][spacelibre_reference]",
+                    &account.stripe.reference,
+                ),
                 ("success_url", &url),
                 ("cancel_url", &url),
             ],
@@ -200,6 +228,10 @@ fn billing(dir: &Path, op: &str, name: &str, args: &[String]) -> Result<()> {
         fresh.fingerprint()? == account.fingerprint()?,
         "Concurrent account update"
     );
+    fresh.stripe.bind(&row)?;
+    if fresh.stripe.created == 0 || fresh.paid_until != Some(until) {
+        fresh.stripe.created = store::now();
+    }
     fresh.paid_until = Some(until);
     store::save(&accounts::account_file(dir, name)?, &fresh)?;
     store::audit(dir, "@admin", "billing.sync", name)?;
@@ -321,7 +353,20 @@ pub fn dispatch(dir: &Path, op: &str, args: &[String]) -> Result<()> {
             store::audit(dir, "@admin", op, "ollama")?;
             println!("{}", generate(model, &prompt, 11434)?)
         }
-        ("checkout" | "billing-sync", [account, rest @ ..]) => billing(dir, op, account, rest)?,
+        ("billing-watch", [name]) => loop {
+            let a = accounts::read(dir, name)?;
+            let id = a.stripe.subscription.context("First bind a subscription")?;
+            if a.stripe.canceled {
+                break;
+            }
+            if let Err(e) = billing(dir, "billing-sync", name, &[id]) {
+                eprintln!("Refresh failed: {e}")
+            }
+            std::thread::sleep(Duration::from_secs(3600));
+        },
+        ("checkout" | "billing-portal" | "billing-sync", [account, rest @ ..]) => {
+            billing(dir, op, account, rest)?
+        }
         _ => bail!(super::USAGE),
     }
     Ok(())

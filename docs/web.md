@@ -145,10 +145,12 @@ spacelibre-gateway cloud-watch "$dir" aws alice operator i-abcdef,i-123456
 
 Stripe 是可选的管理员操作，默认账号不要求订阅。在测试模式使用测试密钥和测试价格 ID。设置 `STRIPE_SECRET_KEY`、`STRIPE_PRICE_ID` 及 `SPACELIBRE_RETURN_URL`（自己的 HTTPS 返回页面）。**正式环境中的结账会创建真实订阅并产生费用**。上线前核对价格、税务、退款、续费与取消流程。
 
-1. `spacelibre-gateway checkout "$dir" alice` 创建 [Stripe 托管的订阅结账页面](https://docs.stripe.com/api/checkout/sessions/create)，输出地址。命令只供管理员按需执行，重复执行可能生成不同结账会话。网关不收集银行卡号。
-2. 确认已在 Stripe 获得匹配的订阅标识后，运行 `spacelibre-gateway billing-require "$dir" alice`。此操作将暂停账号访问，直到下一步同步有效订阅。
-3. `spacelibre-gateway billing-sync "$dir" alice sub_XXXXXXXX` 从 [Stripe 订阅接口](https://docs.stripe.com/api/subscriptions/object) 核对订阅 ID、账号元数据、价格 ID、状态和截止时间。有效及试用中订阅可访问至已核实的截止时间。取消或不符合条件的订阅在同步后停用访问。网络失败不延长截止时间。登录和已有会话均检查到期状态。尚未接入 webhook，续费、取消后与到期前需在外部调度系统重新同步。
-4. `spacelibre-gateway billing-off "$dir" alice` 只取消本地访问限制。停止 Stripe 扣费必须在 Stripe 中单独取消订阅。
+1. 本地管理员运行 `spacelibre-gateway billing-require "$dir" alice`。该账号会暂停访问并分配新的订阅关联码。不要对管理员、无关账号执行。此前版本已绑定的订阅请先使用下述手动同步做一次迁移。
+2. 通过 HTTPS 向 `/api/v1/stripe/webhook` 配置 [Stripe 快照事件](https://docs.stripe.com/billing/subscriptions/webhooks)，选择 `customer.subscription.created`、`updated`、`deleted`、`paused`、`resumed`。代理必须保留原始正文和 Stripe-Signature。仅在启动网关的进程配置独立的 `STRIPE_WEBHOOK_SECRET`、`STRIPE_WEBHOOK_MODE=test` 或 `live` 和同一 `STRIPE_PRICE_ID`。不要向监听进程提供支付 API 密钥。开启 HTTPS 外部来源并重启服务。网关核对 [Stripe 签名](https://docs.stripe.com/webhooks)、五分钟时间窗口、环境、账号、关联码、订阅及客户。事件乱序时忽略旧事件，同秒冲突优先停用。已取消订阅不能被后续事件恢复。
+3. 从管理进程运行 `spacelibre-gateway checkout "$dir" alice` 创建 [Stripe 托管结账页面](https://docs.stripe.com/api/checkout/sessions/create)，只向本人提供链接。每次调用可能生成新会话，请勿重复下单。有效或试用状态且价格匹配时，回调会自动更新账号截止时间。暂停、欠费或取消时停止访问。已连接的会话在下次授权检查时断开。
+4. `spacelibre-gateway billing-sync "$dir" alice sub_XXXXXXXX` 从 Stripe 拉取并核对已有订阅，首次可由管理员绑定。已绑定后可单独运行 `billing-watch "$dir" alice` 每小时核对，网络失败不延长授权，退出该进程停止轮询。收到同秒冲突、漏接事件或初次迁移时应主动核对。
+5. 在 Stripe 配置 [客户门户](https://docs.stripe.com/api/customer_portal/sessions/create)，管理员运行 `billing-portal "$dir" alice` 获取短期链接，只向核实过的本人提供，用于管理支付方式、发票或取消订阅。允许的操作由 Stripe 后台配置决定。付款、退款、税务及客服仍由商户负责。
+6. `billing-reset "$dir" alice` 重置本地关联并保持停用，用于更换订阅。 `billing-off "$dir" alice` 解除本地订阅限制。两者均不会取消 Stripe 扣款，需先通过 Stripe 处理原订阅。
 
 登录网页后打开侧栏「支持工单」提交问题。工单由自己的网关管理员处理，按账号分开，以可读文本保存在私有目录。不要提交密码、私钥、令牌、支付信息。每个账号最多 8 条未结工单、100 条记录，满时优先淘汰最早已关闭的工单。每条只保留最后一次答复。菜单内点刷新查看结果。
 

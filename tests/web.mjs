@@ -182,6 +182,10 @@ try {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const second = server.address().port;
   await new Promise((r) => server.close(r));
+  const webhookSecret = "whsec_" + randomBytes(32).toString("hex");
+  process.env.STRIPE_WEBHOOK_SECRET = webhookSecret;
+  process.env.STRIPE_PRICE_ID = "price_demo";
+  process.env.STRIPE_WEBHOOK_MODE = "test";
   federated = bg(gateway, [
     "serve",
     temp,
@@ -189,6 +193,83 @@ try {
     "https://test.example.org",
   ]);
   await reader(federated).next();
+  admin("billing-require", "stage");
+  const state = () =>
+    JSON.parse(readFileSync(join(temp, "account-stage.json"), "utf8"));
+  const now = Math.floor(Date.now() / 1000);
+  const subscription = {
+    object: "subscription",
+    id: "sub_demo",
+    customer: "cus_demo",
+    status: "active",
+    metadata: {
+      spacelibre_account: "stage",
+      spacelibre_reference: state().stripe.reference,
+    },
+    items: {
+      data: [{ price: { id: "price_demo" }, current_period_end: now + 900 }],
+    },
+  };
+  const event = async (
+    sequence,
+    overrides = {},
+    ts = now,
+    sign = webhookSecret,
+    mode = false,
+    type = "updated",
+  ) => {
+    const body = JSON.stringify({
+      type: "customer.subscription." + type,
+      id: "evt_" + sequence,
+      created: now - 20 + sequence,
+      livemode: mode,
+      data: { object: { ...subscription, ...overrides } },
+    });
+    const signature = createHmac("sha256", sign)
+      .update(ts + "." + body)
+      .digest("hex");
+    return (
+      await fetch("http://127.0.0.1:" + second + "/api/v1/stripe/webhook", {
+        method: "POST",
+        body,
+        headers: { "Stripe-Signature": "t=" + ts + ",v1=" + signature },
+      })
+    ).status;
+  };
+  assert.equal(await event(1, {}, now, "bad"), 400);
+  assert.equal(await event(1, {}, now - 350), 400);
+  assert.equal(await event(1, {}, now, webhookSecret, true), 400);
+  assert.equal(
+    await event(1, { metadata: { spacelibre_account: "stage" } }),
+    204,
+  );
+  assert.equal(state().paid_until, 0);
+  assert.equal(await event(2, {}, now, webhookSecret, false, "created"), 204);
+  assert.equal((await api("hosts", stageAuth)).status, 200);
+  assert.equal(
+    await event(3, {
+      items: {
+        data: [{ price: { id: "price_demo" }, current_period_end: now + 3600 }],
+      },
+    }),
+    204,
+  );
+  assert.equal(state().paid_until, now + 3600);
+  await event(3);
+  await event(2);
+  await event(4, { id: "sub_wrong", status: "canceled" });
+  assert.equal(state().paid_until, now + 3600);
+  await event(5, { status: "past_due" });
+  assert.equal((await api("hosts", stageAuth)).status, 401);
+  await event(6);
+  assert.equal(state().paid_until, now + 900);
+  await event(7, { status: "canceled" }, now, webhookSecret, false, "deleted");
+  await event(8);
+  assert.equal(state().paid_until, 0);
+  admin("billing-reset", "stage");
+  await event(9);
+  assert.equal(state().paid_until, 0);
+  admin("billing-off", "stage");
   const auth = (email, secret = shared) =>
     api(
       "hosts",
