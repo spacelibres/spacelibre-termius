@@ -4,6 +4,17 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.45] - 2026-12-22
+
+### Website downloads, fallback updates and right-click clipboard
+
+- Offer [direct website downloads](https://termius.spacelibre.cn/downloads) without sign-in. Publish only complete signed releases with a separate Rust service. Use the website for desktop and gateway updates when GitHub is unreachable. Older clients without GitHub access need one manual download.
+- Right-click to copy and clear a selection or paste plain text in native and browser terminals. Preserve multiline confirmation, read-only guests and application mouse tracking. Shift keeps the usual menu.
+
+### Verification
+
+- Offline tests covered source switching, rejection of invalid releases and preservation of the previous catalog. Browser tests checked right-click actions, six links, invalid versions and RTL layout. Windows release checks including SSH, SFTP, MCP, WASM, mobile HTTPS, isolated install, startup and uninstall passed. Hosted CI, public mirror and offline-from-GitHub upgrade checks await release. No Windows publisher signature, Apple notarization or physical mobile acceptance.
+
 ## [0.0.44] - 2026-12-22
 
 ### Rust website updates and Windows cache activation

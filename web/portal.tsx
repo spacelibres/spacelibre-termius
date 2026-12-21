@@ -1,9 +1,16 @@
-import { useState } from "preact/hooks";
+import { download_catalog } from "./pkg/spacelibre_web";
+import { useEffect, useState } from "preact/hooks";
 import { Dialog, I } from "../ui/controls";
 import { currentLocale, tr } from "../ui/i18n";
 import {
   Users,
   BookOpen,
+  Laptop,
+  Monitor,
+  Archive,
+  Terminal,
+  Smartphone,
+  Tablet,
   Download,
   ArrowRight,
   CircleCheck,
@@ -27,16 +34,139 @@ export function Links() {
         {p.guide}
       </a>
       <a
-        href={home + "/releases/latest"}
+        href={
+          location.pathname === "/downloads"
+            ? "/"
+            : "https://termius.spacelibre.cn/downloads"
+        }
         target="_blank"
         rel="noopener noreferrer"
       >
-        <I icon={Download} size={16} />
-        {tr("Download")}
+        <I
+          icon={location.pathname === "/downloads" ? ArrowRight : Download}
+          size={16}
+        />
+        {location.pathname === "/downloads" ? words().login : tr("Download")}
       </a>
     </nav>
   );
 }
+const unsigned: Record<string, string> = {
+  en: "Windows packages have no publisher signature.",
+  "zh-CN": "Windows 安装包和便携包尚无发布者签名。",
+  "zh-TW": "Windows 安裝檔與可攜版尚無發行者簽章。",
+  ja: "Windows 版には発行元の署名がありません。",
+  ko: "Windows 패키지에 게시자 서명이 없습니다.",
+  es: "Los paquetes de Windows no tienen firma del editor.",
+  pt: "Os pacotes do Windows não têm assinatura do fornecedor.",
+  fr: "Les paquets Windows ne portent pas la signature de l’éditeur.",
+  de: "Die Windows-Pakete haben keine Herausgebersignatur.",
+  it: "I pacchetti Windows non hanno la firma dell’editore.",
+  ru: "У пакетов Windows нет подписи издателя.",
+  ar: "حزم Windows غير موقعة من الناشر.",
+  hi: "Windows पैकेज पर प्रकाशक के हस्ताक्षर नहीं हैं।",
+  id: "Paket Windows tidak memiliki tanda tangan penerbit.",
+  vi: "Các gói Windows chưa có chữ ký nhà phát hành.",
+  th: "แพ็กเกจ Windows ไม่มีลายเซ็นของผู้เผยแพร่",
+  tr: "Windows paketlerinde yayıncı imzası yok.",
+  nl: "De Windows-pakketten hebben geen uitgevershandtekening.",
+  pl: "Pakiety Windows nie mają podpisu wydawcy.",
+  fa: "بسته‌های Windows امضای ناشر ندارند.",
+  uk: "Пакети Windows не мають підпису видавця.",
+  he: "לחבילות Windows אין חתימת מפרסם.",
+  sv: "Windows-paketen saknar utgivarsignatur.",
+};
+const packages = [
+  ["Windows", "x64 · Setup EXE", Monitor],
+  ["Windows", "x64 · ZIP", Archive],
+  ["Linux", "amd64 · DEB", Terminal],
+  ["macOS", "Intel + Apple Silicon · PKG", Laptop],
+  ["Android", "Preview · APK", Smartphone],
+  ["iOS", "Simulator · ARM64 ZIP", Tablet],
+] as const;
+type Catalog = {
+  version: string;
+  unsigned: boolean;
+  files: { href: string; bytes: number; sha: string }[];
+};
+export function Downloads() {
+  const [release, set] = useState<Catalog | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/releases/spacelibre-update-v1.json", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (r) => {
+        if (!r.ok) throw Error();
+        const { payload } = await r.json();
+        if (typeof payload !== "string" || payload.length > 32768)
+          throw Error();
+        const parsed = download_catalog(atob(payload));
+        if (!parsed) throw Error();
+        set(JSON.parse(parsed));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) set(null);
+      });
+    return () => controller.abort();
+  }, []);
+  return (
+    <section class="downloads">
+      <div class="download-heading">
+        <h1>{tr("Download")}</h1>
+        {release && <code dir="ltr">v{release.version}</code>}
+      </div>
+      {release === undefined ? (
+        <span role="status">{tr("Checking for updates…")}</span>
+      ) : !release ? (
+        <>
+          <span role="alert">{tr("Update failed. Try again later.")}</span>
+          <a class="saml-link" href="/downloads">
+            {tr("Retry")}
+          </a>
+        </>
+      ) : (
+        <>
+          <div class="download-rows">
+            {release.files.map(({ href, bytes, sha }, i) => {
+              const [name, format, icon] = packages[i];
+              return (
+                <div class="download-item" key={href}>
+                  <a href={href} download>
+                    <I icon={icon} size={21} />
+                    <span>
+                      <b>{name}</b>
+                      <small dir="ltr">{format}</small>
+                    </span>
+                    <small dir="ltr">
+                      {bytes >= 1048576
+                        ? (bytes / 1048576).toFixed(1) + " MiB"
+                        : Math.ceil(bytes / 1024) + " KiB"}
+                    </small>
+                    <I icon={Download} size={18} />
+                  </a>
+                  <details>
+                    <summary>SHA-256</summary>
+                    <code dir="ltr">{sha}</code>
+                  </details>
+                </div>
+              );
+            })}
+          </div>
+          {release.unsigned && <small>{unsigned[currentLocale()]}</small>}
+        </>
+      )}
+      <div class="download-bottom">
+        <a href="/">{words().login}</a>
+        <a href={home + "/releases/latest"} rel="noopener noreferrer">
+          GitHub Releases ↗
+        </a>
+      </div>
+    </section>
+  );
+}
+
 function Secret({ value, title }: { value: string; title: string }) {
   return (
     <label class="portal-token">

@@ -5,6 +5,7 @@ import { Users, ShieldCheck, X, Eye, Keyboard, Radio } from "lucide";
 import { Btn, I } from "../ui/controls";
 import { tr } from "../ui/i18n";
 import { labelsForTeam } from "./team-words";
+import { terminalClipboard } from "../ui/terminal";
 import { VaultPanel } from "./vault";
 import { type Channel, type Room, type Teams } from "./channel";
 
@@ -30,6 +31,12 @@ function Guest({
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
+    let writable = false;
+    const removeClipboard = terminalClipboard(
+      box.current!,
+      term,
+      () => writable,
+    );
     term.open(box.current!);
     fit.fit();
     const resize = new ResizeObserver(() => fit.fit());
@@ -48,7 +55,8 @@ function Guest({
       .then((write) => {
         if (disposed) return;
         connected();
-        if (write && room.control)
+        writable = write && room.control;
+        if (writable)
           term.onData((text) => {
             channel.call("type", { room: room.id, text }).catch(leave);
           });
@@ -57,6 +65,7 @@ function Guest({
       .catch(leave);
     return () => {
       disposed = true;
+      removeClipboard();
       channel.listener = undefined;
       void channel.call("leave", { room: room.id }).catch(() => {});
       resize.disconnect();

@@ -4,13 +4,13 @@
 
 ## Rust 源码规则
 
-提交钩子用 rustc 编译暂存的 `scripts/rust-policy.rs`。CI 重复检查索引并测试规则本身。存量文件列表以 `v0.0.43` 为基线。完成替换时删除相应条目。新增源码文件必须使用 Rust，例外限于 web/ 内、web/src/ 外与 WASM 浏览器绑定相关的 TypeScript 和 TSX。两个服务必须直接调用指定的 Rust 子命令。配置只作声明用途。暂存后可用 `rustc --edition 2024 scripts/rust-policy.rs -o output/rust-policy.exe` 编译，再运行该程序。
+提交钩子用 rustc 编译暂存的 `scripts/rust-policy.rs`。CI 重复检查索引并测试规则本身。存量文件列表以 `v0.0.43` 为基线。完成替换时删除相应条目。新增源码文件必须使用 Rust，例外限于 web/ 内、web/src/ 外与 WASM 浏览器绑定相关的 TypeScript 和 TSX。网关、通知接收器与镜像各有独立服务单元。三个服务必须直接调用指定的 Rust 子命令。配置只作声明用途。暂存后可用 `rustc --edition 2024 scripts/rust-policy.rs -o output/rust-policy.exe` 编译，再运行该程序。
 
 检查覆盖路径和 systemd 入口，文件内部仍需代码审查。已有桌面 WebView 的 TypeScript 和 Preact、xterm.js、Java 与 Swift 启动器、打包签名工具、Git 钩子和测试框架仍在使用。Python 与 Paramiko 仅为临时 SSH/SFTP 测试服务所用，应用运行时不得依赖它们。维护这些部分时将可复用逻辑移至 Rust。
 
 ## 集成检查
 
-Rust 网关测试包含离线 Webhook 验证，浏览器测试覆盖隔离注册与 MCP。SSH 测试使用与 CI 相同的 Python 3.13。SFTP 测试服务独立规范化虚拟 POSIX 路径，不依赖 Windows 盘符语义。按功能同步维护 `skills/` 中四套双语技能，验证 SKILL.md 元数据、指南链接和凭据处理。网站变更检查桌面和移动宽度，并单独验证真实 Webhook。
+Rust 网关测试包含离线 Webhook 验证，浏览器测试覆盖隔离注册、MCP、右键复制粘贴与公开下载目录。使用隔离缓存模拟 GitHub 不可达，按签名清单逐个核验镜像文件。SSH 测试使用与 CI 相同的 Python 3.13。SFTP 测试服务独立规范化虚拟 POSIX 路径，不依赖 Windows 盘符语义。按功能同步维护 `skills/` 中四套双语技能，验证 SKILL.md 元数据、指南链接和凭据处理。网站变更检查桌面和移动宽度，并单独验证真实 Webhook。
 
 Windows 工作流在解压前验证 Windows x64 wasm-bindgen CLI 归档的 SHA-256，版本和摘要须一起更新。CI 中的 SSH 测试服务允许两次连接间隔最多 180 秒。Windows 工作流安装与锁定的 Playwright 版本匹配的 Chromium。复现时运行 `npx playwright install chromium`，设置 `CI=true` 与 `BROWSER_CHANNEL=chromium`，再跑界面与网关测试。托管环境单项界面操作限时 20 秒，网关流程总计 180 秒。本地默认桌面操作 4 秒、网页操作 8 秒、网页总计 80 秒。核对渲染后提示符跳转和取消后恢复队列。集成失败时即使已有安装包也要暂停发布。
 

@@ -25,12 +25,12 @@ use tokio::{
 };
 
 const REPOSITORY: &str = "spacelibres/spacelibre-termius";
-const RELEASE_DIR: &str = "/var/lib/slssh-release";
+pub(super) const RELEASE_DIR: &str = "/var/lib/slssh-release";
 const LIMIT: usize = 1024 * 1024;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 type Hmac256 = Hmac<sha2_compat::Sha256>;
 
-fn patch(version: &str) -> Result<u32> {
+pub(super) fn patch(version: &str) -> Result<u32> {
     let digits = version.strip_prefix("0.0.").context("version")?;
     ensure!(
         (1..=9).contains(&digits.len())
@@ -78,7 +78,7 @@ fn verify(secret: &[u8], headers: &HeaderMap, raw: &[u8]) -> Result<Option<u32>>
     Ok(Some(patch(version)?))
 }
 
-fn published(dir: &Path) -> Result<u32> {
+pub(super) fn published(dir: &Path) -> Result<u32> {
     match fs::read_to_string(dir.join("published")) {
         Ok(value) => Ok(value.trim().parse()?),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(0),

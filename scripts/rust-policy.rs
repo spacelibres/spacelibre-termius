@@ -12,7 +12,10 @@ fn allowed(path: &str) -> bool {
     if path.starts_with("deploy/") {
         return matches!(
             path,
-            "deploy/slssh.service" | "deploy/slssh-webhook.service" | "deploy/termius.caddy"
+            "deploy/slssh.service"
+                | "deploy/slssh-mirror.service"
+                | "deploy/slssh-webhook.service"
+                | "deploy/termius.caddy"
         );
     }
     if path.starts_with("web/")
@@ -119,6 +122,7 @@ fn main() {
     for (unit, action) in [
         ("slssh", "serve-managed"),
         ("slssh-webhook", "release-hook"),
+        ("slssh-mirror", "mirror-watch"),
     ] {
         let body = git(&["show", &format!(":deploy/{unit}.service")]);
         let commands = body

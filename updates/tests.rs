@@ -32,6 +32,52 @@ fn fixture(k: &Ed25519KeyPair, v: &str) -> (Vec<u8>, Vec<u8>) {
 }
 
 #[test]
+fn network_errors_switch_sources_but_verification_stops() {
+    let order = [Source::Github, Source::Website, Source::Api];
+    let mut tried = Vec::new();
+    let result = through(&order, |s| {
+        tried.push(s);
+        match s {
+            Source::Github => Err(anyhow::anyhow!("offline").context(Phase("index-download"))),
+            Source::Website => Ok(42),
+            Source::Api => panic!("mirror suffices"),
+        }
+    })
+    .unwrap();
+    assert_eq!(result, (42, Source::Website));
+    assert_eq!(tried, &order[..2]);
+    let mut attempted = Vec::new();
+    through(&order, |s| {
+        attempted.push(s);
+        if s != Source::Api {
+            return Err(
+                anyhow::Error::new(io::Error::from(io::ErrorKind::ConnectionReset))
+                    .context(Phase("package-read")),
+            );
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(attempted, order);
+    for phase in [
+        "index-read",
+        "signed-index",
+        "archive-integrity",
+        "file-integrity",
+        "startup-probe",
+        "cache-activate",
+    ] {
+        let mut calls = 0;
+        let result: Result<((), Source)> = through(&order, |_| {
+            calls += 1;
+            Err(anyhow::anyhow!("untrusted data").context(Phase(phase)))
+        });
+        assert!(result.is_err());
+        assert_eq!(calls, 1);
+    }
+}
+
+#[test]
 fn refuses_untrusted_channel_and_noncanonical_versions() {
     let k = keys();
     let key = k.public_key().as_ref();
@@ -209,6 +255,11 @@ fn release_asset_api_fallback() -> Result<()> {
         hex(&Sha256::digest(&data)),
         "fe6f23a3a0d76e07eeff399aa022a738ec7c09d8a00eb7bedcb69a2a506bc5c8"
     );
-    assert_eq!(bounded(asset(Some("0.0.28"), name, 30)?, 4096)?, data);
+    assert_eq!(
+        package(&[Source::Github, Source::Api], "0.0.28", name, |r| bounded(
+            r, 4096
+        ))?,
+        data
+    );
     Ok(())
 }

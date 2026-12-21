@@ -8,7 +8,7 @@ The 2026-12-21 review used [Termius workspaces](https://termius.com/blog/workspa
 
 ## Rust website services
 
-Two Linux systemd units run the Rust gateway. The release receiver verifies the unparsed event, repository and stable tag. Tests cover replay, malformed tags, oversized payloads and reconnects during idle detection. Windows retries transient rename errors during activation. Tests cover bounded retries and non-retryable errors. See [updates](updates.md).
+Three Linux systemd units run the Rust gateway. The isolated download worker publishes a verified copy of the release on the [website](https://termius.spacelibre.cn/downloads). Offline tests simulate interrupted transport, a corrupted final archive, rollback and duplicate publication. Browser tests cover six download links, RTL layout, invalid versions, right-click selection copying, single paste and rejection of multiline input. The release receiver verifies the unparsed event, repository and stable tag. Tests cover replay, malformed tags, oversized payloads and reconnects during idle detection. Windows retries transient rename errors during activation. Tests cover bounded retries and non-retryable errors. See [updates](updates.md).
 
 ## Hosted workspace
 

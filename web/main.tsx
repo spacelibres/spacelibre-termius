@@ -25,7 +25,7 @@ import { Workspace } from "./team";
 import { Channel, type Teams } from "./channel";
 import { send, focus } from "../ui/terminal";
 import { words } from "./words";
-import { Portal, Register, Links } from "./portal";
+import { Portal, Register, Links, Downloads } from "./portal";
 import { portalWords } from "./portal-words";
 import "../ui/style.css";
 import "./style.css";
@@ -438,7 +438,9 @@ function App() {
           </div>
           <code>v{__VERSION__} · MCP</code>
         </div>
-        {register ? (
+        {location.pathname === "/downloads" ? (
+          <Downloads />
+        ) : register ? (
           <Register close={() => registration(false)} />
         ) : (
           <form

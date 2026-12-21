@@ -19,8 +19,8 @@ use std::{
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const RELEASES: &str = "https://github.com/spacelibres/spacelibre-termius/releases";
-const MAX_INDEX: u64 = 32 * 1024;
-const MAX_BYTES: u64 = 128 * 1024 * 1024;
+pub(super) const MAX_INDEX: u64 = 32 * 1024;
+pub(super) const MAX_BYTES: u64 = 128 * 1024 * 1024;
 const INTERVAL: u64 = 15 * 60;
 
 pub(super) fn platform() -> Result<&'static str> {
@@ -67,7 +67,7 @@ pub(super) fn root() -> Result<PathBuf> {
     Ok(dir)
 }
 
-fn number(v: &str) -> Result<[u32; 3]> {
+pub(super) fn number(v: &str) -> Result<[u32; 3]> {
     let p: Vec<_> = v.split('.').collect();
     ensure!(p.len() == 3, "Invalid release number");
     let n = [p[0].parse()?, p[1].parse()?, p[2].parse()?];
@@ -84,21 +84,24 @@ struct Envelope {
     signature: String,
 }
 #[derive(Deserialize)]
-struct Manifest {
+pub(super) struct Manifest {
     schema: String,
-    version: String,
-    targets: HashMap<String, Package>,
+    pub(super) version: String,
+    pub(super) targets: HashMap<String, Package>,
+    #[serde(default)]
+    #[allow(dead_code)] // Used only by the gateway's mirror worker.
+    pub(super) downloads: HashMap<String, Entry>,
 }
 #[derive(Deserialize)]
-struct Package {
+pub(super) struct Package {
     #[serde(flatten)]
-    archive: Entry,
+    pub(super) archive: Entry,
     files: Vec<Entry>,
 }
 #[derive(Deserialize)]
-struct Entry {
-    bytes: u64,
-    sha256: String,
+pub(super) struct Entry {
+    pub(super) bytes: u64,
+    pub(super) sha256: String,
 }
 
 pub(super) struct Release {
@@ -109,19 +112,24 @@ pub(super) struct Release {
 pub(super) fn pin() -> Result<Vec<u8>> {
     Ok(STANDARD.decode(include_str!("public-key.txt").trim())?)
 }
-fn decode(raw: &[u8], key: &[u8], target: &str) -> Result<Release> {
+pub(super) fn manifest(raw: &[u8], key: &[u8]) -> Result<Manifest> {
     ensure!(raw.len() as u64 <= MAX_INDEX, "Index too large");
     let msg: Envelope = serde_json::from_slice(raw)?;
     let data = STANDARD.decode(msg.payload)?;
     UnparsedPublicKey::new(&ED25519, key)
         .verify(&data, &STANDARD.decode(msg.signature)?)
         .map_err(|_| anyhow::anyhow!("Update signature rejected"))?;
-    let mut manifest: Manifest = serde_json::from_slice(&data)?;
+    let manifest: Manifest = serde_json::from_slice(&data)?;
     ensure!(
         manifest.schema == "spacelibre-ssh/1",
         "Unexpected update format"
     );
     number(&manifest.version)?;
+    Ok(manifest)
+}
+
+pub(super) fn decode(raw: &[u8], key: &[u8], target: &str) -> Result<Release> {
+    let mut manifest = manifest(raw, key)?;
     let package = manifest.targets.remove(target).context("Missing target")?;
     // File names are compiled in. A release cannot supply paths or arguments.
     let mut paths: HashMap<String, Vec<String>> = serde_json::from_str(include_str!("files.json"))?;
@@ -160,7 +168,7 @@ pub(super) fn hex(bytes: &[u8]) -> String {
     }
     out
 }
-fn verify(file: &mut File, entry: &Entry) -> Result<()> {
+pub(super) fn verify(file: &mut File, entry: &Entry) -> Result<()> {
     ensure!(
         file.metadata()?.len() == entry.bytes,
         "Update length mismatch"
@@ -473,13 +481,13 @@ fn api_asset(tag: Option<&str>, name: &str, seconds: u64) -> Result<ureq::BodyRe
     get(&format!("{API}/assets/{id}"), seconds)
 }
 #[derive(Debug)]
-struct Phase(&'static str);
+pub(super) struct Phase(pub(super) &'static str);
 impl std::fmt::Display for Phase {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.0)
     }
 }
-fn category(error: &anyhow::Error) -> &'static str {
+pub(super) fn category(error: &anyhow::Error) -> &'static str {
     if let Some(e) = error.downcast_ref::<ureq::Error>() {
         return match e {
             ureq::Error::HostNotFound => "dns",
@@ -514,24 +522,95 @@ impl std::fmt::Display for Direct {
         write!(f, "direct: {}", self.0)
     }
 }
-fn asset(tag: Option<&str>, name: &str, seconds: u64) -> Result<ureq::BodyReader<'static>> {
-    let path = tag.map_or_else(
-        || "latest/download".to_owned(),
-        |v| format!("download/v{v}"),
-    );
-    get(&format!("{RELEASES}/{path}/{name}"), seconds).or_else(|direct| {
-        let result = api_asset(tag, name, seconds);
-        let result = if result
-            .as_ref()
-            .is_err_and(|e| matches!(category(e), "dns" | "timeout" | "connection" | "server"))
-        {
-            thread::sleep(Duration::from_millis(500));
-            api_asset(tag, name, seconds)
-        } else {
-            result
-        };
-        result.context(Direct(category(&direct)))
+pub(super) const INDEX: &str = "spacelibre-update-v1.json";
+const SITE: &str = "https://termius.spacelibre.cn/releases";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Source {
+    Github,
+    Website,
+    Api,
+}
+
+fn open(
+    source: Source,
+    tag: Option<&str>,
+    name: &str,
+    seconds: u64,
+) -> Result<ureq::BodyReader<'static>> {
+    match source {
+        Source::Github => {
+            let path = tag.map_or_else(
+                || "latest/download".to_owned(),
+                |v| format!("download/v{v}"),
+            );
+            get(&format!("{RELEASES}/{path}/{name}"), seconds)
+        }
+        Source::Website => {
+            let path = tag.map_or_else(String::new, |v| format!("v{v}/"));
+            get(&format!("{SITE}/{path}{name}"), seconds)
+        }
+        Source::Api => {
+            let result = api_asset(tag, name, seconds);
+            if result
+                .as_ref()
+                .is_err_and(|e| matches!(category(e), "dns" | "timeout" | "connection" | "server"))
+            {
+                thread::sleep(Duration::from_millis(500));
+                api_asset(tag, name, seconds)
+            } else {
+                result
+            }
+        }
+    }
+}
+
+// Each attempt owns its reader and temporary directory. Never try another
+// source after a signature, archive, file, disk or startup failure.
+fn through<T>(
+    order: &[Source],
+    mut attempt: impl FnMut(Source) -> Result<T>,
+) -> Result<(T, Source)> {
+    let mut first = None;
+    for (i, &source) in order.iter().enumerate() {
+        match attempt(source) {
+            Ok(value) => return Ok((value, source)),
+            Err(e) => {
+                let opening = e
+                    .downcast_ref::<Phase>()
+                    .is_some_and(|p| matches!(p.0, "index-download" | "package-download"));
+                if i + 1 == order.len() || !(opening || lost_stream(&e)) {
+                    return match first {
+                        None => Err(e),
+                        Some(kind) => Err(e.context(Direct(kind))),
+                    };
+                }
+                first.get_or_insert_with(|| category(&e));
+            }
+        }
+    }
+    bail!("No update source")
+}
+
+pub(super) fn index(order: &[Source]) -> Result<(Vec<u8>, Source)> {
+    through(order, |source| {
+        let reader = open(source, None, INDEX, 30).context(Phase("index-download"))?;
+        bounded(reader, MAX_INDEX).context(Phase("index-read"))
     })
+}
+
+pub(super) fn package<T>(
+    order: &[Source],
+    version: &str,
+    name: &str,
+    mut consume: impl FnMut(ureq::BodyReader<'static>) -> Result<T>,
+) -> Result<T> {
+    through(order, |source| {
+        let reader =
+            open(source, Some(version), name, 30 * 60).context(Phase("package-download"))?;
+        consume(reader)
+    })
+    .map(|x| x.0)
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -618,17 +697,15 @@ fn status(dir: &Path) -> Status {
 
 fn lost_stream(e: &anyhow::Error) -> bool {
     e.downcast_ref::<Phase>()
-        .is_some_and(|phase| phase.0 == "package-read")
-        && matches!(category(e), "timeout" | "connection")
+        .is_some_and(|phase| matches!(phase.0, "package-read" | "index-read"))
+        && (matches!(category(e), "timeout" | "connection")
+            || e.downcast_ref::<io::Error>()
+                .is_some_and(|e| e.kind() == io::ErrorKind::UnexpectedEof))
 }
 fn refresh(dir: &Path, base: &str) -> Result<()> {
     let key = pin()?;
     let target = platform()?;
-    let raw = bounded(
-        asset(None, "spacelibre-update-v1.json", 30).context(Phase("index-download"))?,
-        MAX_INDEX,
-    )
-    .context(Phase("index-read"))?;
+    let (raw, origin) = index(&[Source::Github, Source::Website, Source::Api])?;
     let release = decode(&raw, &key, target).context(Phase("signed-index"))?;
     let current = candidate(dir, base, &key, target)?;
     let newest = current.as_ref().map_or(base, |(_, r)| r.version.as_str());
@@ -646,19 +723,13 @@ fn refresh(dir: &Path, base: &str) -> Result<()> {
     let v = &release.version;
     record(dir, "downloading", v)?;
     let name = format!("spacelibre-ssh-{v}-{target}.update");
-    const BUDGET: u64 = 30 * 60;
-    let input = asset(Some(v), &name, BUDGET).context(Phase("package-download"))?;
-    if let Err(e) = stage(dir, &release, &raw, input, probe) {
-        if !lost_stream(&e) {
-            return Err(e);
-        }
-        // Start again in a fresh temporary directory. Never retry verification
-        // failures or mix bytes from two different responses.
-        let retry = api_asset(Some(v), &name, BUDGET)
-            .context(Phase("package-download"))
-            .context(Direct(category(&e)))?;
-        stage(dir, &release, &raw, retry, probe).context(Direct(category(&e)))?;
-    }
+    let order = match origin {
+        Source::Website => [Source::Website, Source::Github, Source::Api],
+        Source::Github | Source::Api => [Source::Github, Source::Website, Source::Api],
+    };
+    package(&order, v, &name, |input| {
+        stage(dir, &release, &raw, input, probe)
+    })?;
     record(dir, "ready", v)?;
     // Keep the last two verified releases as well as the original installation.
     let mut good = 0;

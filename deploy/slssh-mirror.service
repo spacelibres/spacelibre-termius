@@ -1,0 +1,28 @@
+[Unit]
+Description=spacelibre SSH verified release mirror
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=slssh-mirror
+Group=slssh-mirror
+StateDirectory=slssh-mirror
+StateDirectoryMode=0755
+WorkingDirectory=/var/lib/slssh-mirror
+ExecStart=/opt/slssh/spacelibre-gateway mirror-watch
+Restart=always
+RestartSec=15
+UMask=0022
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

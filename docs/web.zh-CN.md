@@ -8,6 +8,12 @@
 
 [Linux 部署](updates.zh-CN.md)通过 `spacelibre-gateway release-hook` 接收签名通知，使用 `spacelibre-gateway serve-managed DIR [port] [https://external-origin]` 提供可自动重启的网页与 MCP 网关。使用正式构建并由 systemd 管理。仅独立接收进程在回环端口 18788 上提供 `POST /hooks/github`。原 `serve` 仍需手动重启切换。
 
+## 下载和终端剪贴板
+
+无需账号即可打开[下载页](https://termius.spacelibre.cn/downloads)，查看六种平台文件、大小和完整 SHA-256。Android 为预览版，iOS 压缩包用于 ARM64 模拟器。WASM 客户端仅接受固定文件名与规范版本号。[镜像服务](updates.zh-CN.md)独立提供目录。自建门户的下载链接也指向此托管下载页。
+
+在终端内选中文本后单击鼠标右键即可复制，成功后自动清除选区。再次右键粘贴纯文本，多行内容仍需确认。Shift 加右键、触屏和使用鼠标跟踪的程序保持原有行为。仅向可信站点授予剪贴板权限，不支持剪贴板时可使用原生菜单。只读访客可复制，输入须获控制权限。粘贴前请核对广播目标。
+
 ## 托管登录与注册
 
 打开[网页门户](https://termius.spacelibre.cn)。移动端预填该地址，连接前可以修改。网站不读取桌面保险库。使用小写账号及管理员签发的 15 分钟邀请码注册，离开结果页前请私密保存访问令牌。邀请码限指定名称单次使用，签发人的权限也必须保持一致。使用账号、令牌及可选 TOTP 登录。新用户默认没有主机或团队授权。

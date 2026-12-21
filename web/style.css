@@ -609,6 +609,113 @@ body {
     gap: 14px;
   }
 }
+.signin:has(.downloads) {
+  width: min(950px, 100%);
+}
+.downloads {
+  display: flex;
+  flex-direction: column;
+  flex: 1.25;
+  min-width: 0;
+  padding: clamp(24px, 3vw, 36px);
+  gap: 16px;
+}
+.download-heading,
+.download-bottom,
+.download-item a {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+}
+.download-heading {
+  flex-wrap: wrap;
+}
+.download-heading h1 {
+  margin: 0;
+}
+.download-heading code,
+.download-item a > svg,
+.download-bottom a {
+  color: var(--action);
+}
+.download-item {
+  padding-block: 6px 4px;
+  border-top: 1px solid var(--border);
+}
+.download-item:last-child {
+  border-bottom: 1px solid var(--border);
+}
+.download-item a {
+  text-decoration: none;
+  color: var(--fg);
+  border-radius: 8px;
+  min-height: 44px;
+}
+.download-item a:hover,
+.download-item a:focus-visible {
+  background: var(--tint);
+}
+.download-item a > span {
+  flex: 1;
+  min-width: 0;
+}
+.download-item small,
+.downloads > small,
+.download-item summary {
+  display: block;
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.downloads small {
+  background: transparent;
+  padding: 0;
+  font-weight: 400;
+}
+.download-item small {
+  margin-top: 0;
+}
+.download-item summary {
+  display: list-item;
+  width: fit-content;
+  cursor: pointer;
+  font:
+    11px/1.5 Consolas,
+    monospace;
+}
+.download-item details {
+  padding-inline-start: 35px;
+}
+.download-item details code {
+  display: block;
+  white-space: normal;
+  overflow: visible;
+  user-select: all;
+  margin-block: 6px;
+  font:
+    12px/1.5 Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.download-bottom {
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+@media (max-width: 720px) {
+  .signin:has(.downloads) {
+    width: min(440px, 100%);
+  }
+  .downloads {
+    flex: none;
+  }
+  .download-item a {
+    gap: 8px;
+  }
+  .download-item details {
+    padding-inline-start: 29px;
+  }
+}
 .portal-scope p {
   margin-block: 4px 12px;
   overflow-wrap: anywhere;

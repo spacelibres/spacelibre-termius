@@ -10,6 +10,7 @@ mod federation;
 mod managed;
 mod mcp;
 mod menu;
+mod mirror;
 mod portal;
 mod services;
 mod store;
@@ -92,7 +93,8 @@ const USAGE: &str = "spacelibre-gateway [command] [arguments...]
   billing-off DIR account
   serve DIR [port] [https://external-origin]
   serve-managed DIR [port] [https://external-origin]    (Linux systemd)
-  release-hook    (Linux systemd, loopback port 18788)";
+  release-hook    (Linux systemd, loopback port 18788)
+  mirror-watch    (Linux systemd, verified public downloads)";
 #[derive(Clone)]
 struct Service {
     dir: PathBuf,
@@ -107,7 +109,7 @@ async fn version() -> impl IntoResponse {
     ([("cache-control", "no-store")], env!("CARGO_PKG_VERSION"))
 }
 async fn resource(uri: Uri) -> Response {
-    let Some((mime, body)) = asset(if uri.path() == "/" {
+    let Some((mime, body)) = asset(if matches!(uri.path(), "/" | "/downloads") {
         "/index.html"
     } else {
         uri.path()
@@ -306,6 +308,12 @@ async fn session(
 }
 
 fn main() -> Result<()> {
+    if std::env::args_os()
+        .skip(1)
+        .eq([std::ffi::OsString::from("mirror-watch")])
+    {
+        return mirror::watch();
+    }
     // The credential reader must never load the gateway user's update cache.
     if std::env::args_os()
         .skip(1)

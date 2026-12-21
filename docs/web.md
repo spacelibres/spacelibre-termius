@@ -8,6 +8,12 @@ Run `spacelibre-gateway --help` for syntax or `spacelibre-gateway --version` for
 
 The [Linux deployment](updates.md) uses `spacelibre-gateway release-hook` for signed release notifications and `spacelibre-gateway serve-managed DIR [port] [https://external-origin]` for the supervised web and MCP gateway. Use the release build with systemd. Only the separate notification process serves `POST /hooks/github` on loopback port 18788. Regular `serve` keeps its existing manual restart behavior.
 
+## Downloads and terminal clipboard
+
+Open [Download](https://termius.spacelibre.cn/downloads) without an account. The hosted site serves six platform files and their sizes and SHA-256 values. Android is a preview and the iOS archive is for the ARM64 simulator. The WASM client accepts fixed file names and a canonical version. The [mirror service](updates.md) supplies the catalog separately. The local portal links to the hosted downloads page.
+
+In a terminal, right-click a selection to copy. Once copying succeeds the selection clears. Right-click again to paste plain text. Multiline input still requires approval. Shift + right-click, touch and applications using mouse tracking keep their default handling. Grant clipboard access only on a trusted site. Without clipboard support use the native menu. Read-only guests may copy. Input requires a controlling grant. Review broadcast targets before pasting.
+
 ## Hosted access and registration
 
 Open [the web portal](https://termius.spacelibre.cn). Mobile launchers prefill that address. You can change it before connecting. The link opens no local vault. Register with a lowercase account ID and an operator's 15-minute invitation. Save your access token privately before leaving the result screen. The invitation only works once, for the exact name and original issuer permissions. Sign in with your account, token and optional TOTP. A new user has no hosts or teams.

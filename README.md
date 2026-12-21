@@ -22,7 +22,7 @@ The native gateway includes an MCP server and client. Run `spacelibre-gateway --
 
 ## Installation
 
-Choose the file for your platform from [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest). Files ending in `.update`, `.signed` or `.json` are for the updater.
+Use [website downloads](https://termius.spacelibre.cn/downloads) without signing in or choose your platform on [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest). Files ending in `.update`, `.signed` or `.json` are for the updater.
 
 | Platform | Download and run |
 | --- | --- |
@@ -65,6 +65,7 @@ Save a workspace from the terminal toolbar to keep host references, local shell 
 | Ctrl + Shift + M | Mark the cursor line |
 | Ctrl + Shift + ↑ / ↓ | Jump between prompts or manual marks |
 | Ctrl + Shift + P | Complete from snippets and explicitly saved history when broadcast is off |
+| Right-click in a terminal | Copy the selection and clear it after success. Without a selection paste the clipboard. Multiline input still asks for confirmation. Shift + right-click leaves the native menu available. Remote mouse tracking takes precedence |
 | Ctrl + Shift + C / V | Copy selection or paste. Confirm multiline text before sending |
 
 The terminal recognizes OSC 133 A prompt markers. Manual marks work without shell integration. Each session holds up to 512 marks until the corresponding lines leave scrollback or the session reconnects. Marks track lines without recording commands.
@@ -87,7 +88,7 @@ The Rust WebAssembly client uses xterm.js. The gateway runs OpenSSH and can see 
 
 ## Automatic updates
 
-Since v0.0.29, release builds and the gateway's `serve` process check GitHub for verified updates. On v0.0.34 or later, close all tabs, SFTP and editors, clear search and Quick Connect, then leave the desktop idle for a few seconds. It will restart when ready. Earlier clients need one exit and relaunch. Gateway administrators choose when to restart. Use **Settings → Software updates** to check now or disable automatic downloads.
+Since v0.0.29, release builds and the gateway's `serve` process check GitHub for verified updates. On v0.0.34 or later, close all tabs, SFTP and editors, clear search and Quick Connect, then leave the desktop idle for a few seconds. It will restart when ready. Earlier clients need one exit and relaunch. From v0.0.45, network failures can switch the manifest and packages to the website. Earlier installations need one manual website download if GitHub is already unreachable. Regular gateways restart manually. The managed Linux service waits for idle sessions. Use **Settings → Software updates** to check now or disable automatic downloads.
 
 The updater verifies an Ed25519 signature independently of Windows publisher signing. Users on v0.0.29 or later do not need a migration tool. See [updates and recovery](docs/updates.md).
 

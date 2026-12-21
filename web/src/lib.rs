@@ -4,6 +4,44 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 pub const LIMIT: usize = 8;
+
+pub const INSTALLERS: &[&str] = &[
+    "windows-x64-setup.exe",
+    "windows-x64.zip",
+    "linux-amd64.deb",
+    "macos-universal.pkg",
+    "android-preview.apk",
+    "ios-simulator-arm64.zip",
+];
+
+// Display only. The mirror authenticates the manifest before publication.
+// Native clients independently verify its signature before trusting any data.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+pub fn download_catalog(payload: &str) -> Option<String> {
+    if payload.len() > 32 * 1024 {
+        return None;
+    }
+    let data: serde_json::Value = serde_json::from_str(payload).ok()?;
+    let v = data["version"].as_str()?;
+    let patch = v.strip_prefix("0.0.")?.parse::<u32>().ok()?;
+    if patch == 0 || v != format!("0.0.{patch}") || data["schema"] != "spacelibre-ssh/1" {
+        return None;
+    }
+    let mut files = Vec::new();
+    for suffix in INSTALLERS {
+        let meta = &data["downloads"][*suffix];
+        let bytes = meta["bytes"].as_u64()?;
+        let sha = meta["sha256"].as_str()?;
+        if !(1..=128 * 1024 * 1024).contains(&bytes)
+            || sha.len() != 64
+            || !sha.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return None;
+        }
+        files.push(serde_json::json!({"href":format!("/releases/v{v}/spacelibre-ssh-{v}-{suffix}"),"bytes":bytes,"sha":sha}));
+    }
+    Some(serde_json::json!({"version":v,"files":files,"unsigned":data["distribution"]!="windows-signed"}).to_string())
+}
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Target {

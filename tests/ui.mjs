@@ -28,6 +28,7 @@ try {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {
       value: {
+        readText: async () => window.copied,
         writeText: async (value) => {
           window.copied = value;
         },
@@ -402,6 +403,26 @@ try {
   await page.getByPlaceholder("查找终端内容").fill("Case");
   await btn("复制选区").click();
   assert.equal(await page.evaluate(() => window.copied), "Case");
+  const surface = page.locator(".xterm-screen").first();
+  await page.evaluate(() => {
+    window.copied = "unchanged";
+  });
+  await surface.click({ button: "right" });
+  await page.waitForFunction(() => window.copied === "Case");
+  assert.deepEqual(await page.evaluate(() => window.terminalInputs ?? []), []);
+  await surface.click({ button: "right" });
+  await page.waitForFunction(() => window.terminalInputs?.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.terminalInputs), ["Case"]);
+  await page.evaluate(() => {
+    window.copied = "first\nsecond";
+  });
+  const prompt = page.waitForEvent("dialog");
+  const click = surface.click({ button: "right" });
+  const dialog = await prompt;
+  assert.match(dialog.message(), /多行/);
+  await dialog.dismiss();
+  await click;
+  assert.deepEqual(await page.evaluate(() => window.terminalInputs), ["Case"]);
   await btn("退出查找").click();
   await btn("命令输入").click();
   await page.getByPlaceholder("搜索历史和片段，按 Tab 补全").fill("echo demo");

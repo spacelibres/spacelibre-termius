@@ -2,23 +2,29 @@
 
 [English](updates.md) · **简体中文** · [中文 Wiki](https://github.com/spacelibres/spacelibre-termius/wiki/Home-zh-CN) · [下载](https://github.com/spacelibres/spacelibre-termius/releases/latest)
 
+## 网站独立下载
+
+[无需登录即可下载](https://termius.spacelibre.cn/downloads)。文件存放在网站服务器上。从 0.0.45 起，桌面和网关更新器先访问 GitHub 正式版，网络故障时尝试[网站清单](https://termius.spacelibre.cn/releases/spacelibre-update-v1.json)，最后再试 GitHub API。如果清单来自网站，更新包也优先从网站获取。遇到连接重置或超时会换源从头下载。所有来源共用原公钥、版本检查、大小限制、摘要和试启动机制。验签或完整性检查失败即停止。旧版若已无法访问 GitHub，先从网站手动下载一次新版安装包或便携包。
+
+为 slssh-mirror.service 创建独立的低权限 slssh-mirror 用户及同名组。Rust 的 `mirror-watch` 在启动时、Webhook 发布标记增加后及每小时直接检查 GitHub。清单未到或同步失败时两分钟后再试。按签名清单逐一校验六个安装包或预览包和三个更新包。文件不全时不切换公开索引。Caddy 将 `/releases/` 映射到 `/var/lib/slssh-mirror/public`。版本目录包含九个文件和版本签名，验证完成后原子替换公共清单。应监测剩余空间并保留旧版以便在途下载完成。上游中断时继续提供最近一次完整版本。镜像和通知接收器使用管理员安装的程序，与托管网关分开维护。
+
 ## 网站发布 Webhook
 
 网页界面和 WASM 内嵌于签名更新渠道中的 Linux 网关。GitHub 仓库 Webhook 启用 TLS 验证，通过 `https://termius.spacelibre.cn/hooks/github` 发送 Release JSON。此通知与校验发布渠道的 Actions 任务相互独立。解析前先验证 GitHub 的 [HMAC 签名](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)，只接受指定仓库公开发布的正式标签。仅记录递增的补丁号，不接收下载地址或命令。
 
-Linux 需安装 systemd、Caddy 与 OpenSSH，使用版本化[部署文件](https://github.com/spacelibres/spacelibre-termius/tree/main/deploy)。将已验证的 0.0.44 或更新版本网关安装到 `/opt/slssh/spacelibre-gateway`，属主为 root。单独创建低权限用户 slssh 和 slssh-hook。由 slssh 持有私有目录 `/var/lib/slssh/accounts`。共享密钥仅保存在 GitHub 和 root 专属的 `/etc/slssh/github.secret`。启用两个服务，只导入新增的 Caddy 站点，验证配置后再重载，并检查 HTTPS 与签名 ping。两个回环端口均不可直接对外开放。
+Linux 需安装 systemd、Caddy 与 OpenSSH，使用版本化[部署文件](https://github.com/spacelibres/spacelibre-termius/tree/main/deploy)。将已验证的 0.0.45 或更新版本网关安装到 `/opt/slssh/spacelibre-gateway`，属主为 root。单独创建低权限用户 slssh、slssh-hook 和 slssh-mirror。由 slssh 持有私有目录 `/var/lib/slssh/accounts`。共享密钥仅保存在 GitHub 和 root 专属的 `/etc/slssh/github.secret`。启用三个服务，只导入新增的 Caddy 站点，验证配置后再重载，并检查 HTTPS 与签名 ping。两个回环端口均不可直接对外开放。
 
 Rust 的 `release-hook` 在回环端口 18788 接收事件，服务管理器通过 `CREDENTIALS_DIRECTORY` 提供密钥。接收器不使用网关升级缓存，只向 `/var/lib/slssh-release/published` 原子写入补丁号。运维时通过已验证的安装包更新 root 持有的程序。
 
 Rust 的 `serve-managed` 正式构建启动时检查签名渠道，每六秒查看是否有新的发布通知，每小时另做兜底检查。清单未到或检查失败时两分钟后重试。禁用自动更新会阻止自动切换。网关空闲等待四秒后复核签名候选版本，一次性获取全部 64 个会话名额，拒绝新会话并等待 HTTP 请求结束。systemd 两秒后重启。单机切换会短暂影响新连接。分别核对投递、服务日志和 `GET /api/v1/version`。HTTP 202 仅代表接收成功。
 
-迁移时先完成现有会话，保留旧版程序，替换两个服务单元和已验证的引导程序，重载 systemd 并重启两个服务。从 0.0.42 升级后移除临时图形库配置。恢复时先停止网关，保留账号目录，隔离异常更新缓存，恢复已验证的上个版本与配套服务单元。
+迁移时先完成现有会话，保留旧版程序，替换三个服务单元和已验证的引导程序，重载 systemd 并重启三个服务。从 0.0.42 升级后移除临时图形库配置。恢复时先停止网关，保留账号目录，隔离异常更新缓存，恢复已验证的上个版本与配套服务单元。
 
 Windows 试启动结束后可能短暂占用可执行文件。仅最终目录改名遇到错误码 5、32 或 33 时，在 2.75 秒内最多重试六次。签名或完整性校验失败会直接停止切换。
 
 ## 排查更新失败
 
-查看设置或运行 `spacelibre-gateway --update-status`。更新检查失败时保留已知候选版本。可选的 `failure` 对象记录阶段、类别、可取得的系统错误码、Unix 时间，以及备用 API 也失败时的直连错误类别。不会写入原始路径、网址、凭据和原始错误文本。缓存锁冲突直接返回调用方，不覆盖正在写入的状态。中止的下载标为中断。备用 API 遇到暂时连接故障、DNS、超时或服务器错误时只重试一次。Windows 更新器优先使用显式代理环境变量，否则读取当前用户已启用的手动 HTTP 代理中适用于 HTTPS 目标的设置，并应用简单主机和域名排除项。不执行 PAC 脚本，不从 Windows 导入代理凭据。此项与主机 SSH 代理设置独立。每次请求升级包最多 30 分钟，单次网络读取最多 60 秒。数据流超时或连接被重置时，可在全新暂存目录通过 API 从头重试一次。此设置在升级到 0.0.39 之后生效，旧程序首次升级前仍有原超时限制。签名、摘要或试启动异常不会触发网络重试。
+查看设置或运行 `spacelibre-gateway --update-status`。更新检查失败时保留已知候选版本。可选的 `failure` 对象记录阶段、类别、可取得的系统错误码、Unix 时间，以及备用 API 也失败时的直连错误类别。不会写入原始路径、网址、凭据和原始错误文本。缓存锁冲突直接返回调用方，不覆盖正在写入的状态。中止的下载标为中断。备用 API 遇到暂时连接故障、DNS、超时或服务器错误时只重试一次。Windows 更新器优先使用显式代理环境变量，否则读取当前用户已启用的手动 HTTP 代理中适用于 HTTPS 目标的设置，并应用简单主机和域名排除项。不执行 PAC 脚本，不从 Windows 导入代理凭据。此项与主机 SSH 代理设置独立。每次请求升级包最多 30 分钟，单次网络读取最多 60 秒。数据流超时或连接被重置时，可在全新暂存目录通过下一个来源从头重试。此设置在升级到 0.0.39 之后生效，旧程序首次升级前仍有原超时限制。签名、摘要或试启动异常不会触发网络重试。
 
 发布后使用匹配的标签，显式运行两个默认忽略的联网用例，测试使用临时存储。
 
@@ -45,7 +51,7 @@ cargo test --release --locked --bin spacelibre-termius release_asset_api_fallbac
 
 ## 网关和恢复
 
-在运行网关的系统账户下执行命令。自动检查只在启动桌面应用和 `serve` 服务时运行，普通账户管理命令不会发起更新请求。
+在运行网关的系统账户下执行命令。自动检查在启动桌面应用、`serve` 或 `serve-managed` 服务时运行，普通账户管理命令不会发起更新请求。
 
 | 命令 | 操作 |
 | --- | --- |
@@ -67,7 +73,7 @@ cargo test --release --locked --bin spacelibre-termius release_asset_api_fallbac
 
 ## GitHub 事件和签名
 
-[更新工作流](../.github/workflows/update.yml) 使用 GitHub Actions 原生的 [release.published Webhook 事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release)。只有公开发布的正式版可进入更新通道。事件接收端在 GitHub 内，无需额外部署 HTTP 服务或公开客户端端口。客户端定期获取[最新正式版的签名清单](https://github.com/spacelibres/spacelibre-termius/releases/latest/download/spacelibre-update-v1.json)。直接下载请求失败时，使用 GitHub Releases API 按附件名称查找数字 ID 并重试，仍然验证同一签名和摘要。客户端发现新版本会有检查间隔。
+[更新工作流](../.github/workflows/update.yml) 使用 GitHub Actions 原生的 [release.published Webhook 事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release)。只有公开发布的正式版可进入更新通道。事件接收端在 GitHub 内，无需额外部署 HTTP 服务或公开客户端端口。客户端定期获取[最新正式版的签名清单](https://github.com/spacelibres/spacelibre-termius/releases/latest/download/spacelibre-update-v1.json)。直接下载和网站均不可用时，使用 GitHub Releases API 按附件名称查找数字 ID 并重试，仍然验证同一签名和摘要。客户端发现新版本会有检查间隔。
 
 ### 同时发布安装包和应用内更新
 

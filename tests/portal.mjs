@@ -45,7 +45,77 @@ try {
     viewport: { width: 1366, height: 830 },
   });
   page.setDefaultTimeout(15000);
+  // Use the real WASM renderer with a disposable, local catalog.
+  const installers = [
+    "windows-x64-setup.exe",
+    "windows-x64.zip",
+    "linux-amd64.deb",
+    "macos-universal.pkg",
+    "android-preview.apk",
+    "ios-simulator-arm64.zip",
+  ];
+  const listing = {
+    schema: "spacelibre-ssh/1",
+    version: cliVersion(),
+    distribution: "windows-unsigned",
+    downloads: Object.fromEntries(
+      installers.map((s) => [s, { bytes: 4096, sha256: "a".repeat(64) }]),
+    ),
+  };
+  await page.route("**/releases/spacelibre-update-v1.json", (route) =>
+    route.fulfill({
+      json: {
+        payload: Buffer.from(JSON.stringify(listing)).toString("base64"),
+      },
+    }),
+  );
+  await page.goto(url + "/downloads");
+  await page.locator(".download-item a").nth(5).waitFor();
+  assert.deepEqual(
+    await page
+      .locator(".download-item a")
+      .evaluateAll((links) => links.map((l) => l.getAttribute("href"))),
+    installers.map(
+      (s) =>
+        "/releases/v" +
+        listing.version +
+        "/spacelibre-ssh-" +
+        listing.version +
+        "-" +
+        s,
+    ),
+  );
+  await page.locator(".download-item summary").first().click();
+  assert.ok(
+    await page
+      .locator(".download-item details code")
+      .first()
+      .evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.innerText.length === 64,
+      ),
+  );
+  await page.locator(".signin img").evaluate((img) => img.decode());
+  await page.screenshot({ path: "output/playwright/downloads.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("select[name=language]").selectOption("ar");
+  await page.waitForFunction(() => document.documentElement.dir === "rtl");
+  assert.ok(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <= innerWidth &&
+        document.querySelector(".downloads").scrollWidth <=
+          document.querySelector(".downloads").clientWidth,
+    ),
+  );
+  await page.screenshot({ path: "output/playwright/downloads-mobile.png" });
+  listing.version = "../invalid";
+  await page.reload();
+  await page.locator(".downloads [role=alert]").waitFor();
+  assert.equal(await page.locator(".download-item").count(), 0);
+  await page.setViewportSize({ width: 1366, height: 830 });
   await page.goto(url);
+  await page.locator("select[name=language]").selectOption("en");
+  await page.waitForFunction(() => document.documentElement.lang === "en");
   const signIn = async (user, token) => {
     await page.locator("input[name=account]").fill(user);
     await page.locator("input[name=token]").fill(token);

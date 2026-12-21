@@ -2,7 +2,7 @@
 
 [English](reference.md) · **简体中文**
 
-源码版本 `0.0.44`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
+源码版本 `0.0.45`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
 
 ## 桌面端与更新
 
@@ -66,6 +66,7 @@ spacelibre-gateway [command] [arguments...]
   serve DIR [port] [https://external-origin]
   serve-managed DIR [port] [https://external-origin]    (Linux systemd)
   release-hook    (Linux systemd, loopback port 18788)
+  mirror-watch    (Linux systemd, verified public downloads)
 ```
 
 ## 网关路由

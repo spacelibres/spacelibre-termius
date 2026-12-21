@@ -44,6 +44,68 @@ function allowPaste(text: string) {
     confirm(tr("Paste multiple lines? This may execute commands."))
   );
 }
+// Shared DOM bindings for the desktop WebView, WASM and guest terminals.
+export function terminalClipboard(
+  el: HTMLElement,
+  term: Terminal,
+  writable: () => boolean,
+) {
+  let disposed = false;
+  const review = (event: ClipboardEvent) => {
+    const text = event.clipboardData?.getData("text/plain");
+    if (!writable() || text === undefined || !allowPaste(text)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  };
+  const right = (event: MouseEvent) => {
+    if (
+      !event.isTrusted ||
+      event.button !== 2 ||
+      event.shiftKey ||
+      (event instanceof PointerEvent && event.pointerType === "touch") ||
+      term.modes.mouseTrackingMode !== "none" ||
+      !navigator.clipboard
+    )
+      return;
+    const selection = term.getSelection();
+    if (!selection && (!writable() || !navigator.clipboard.readText)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    term.focus();
+    if (selection) {
+      navigator.clipboard
+        .writeText(selection)
+        .then(() => {
+          if (!disposed && term.getSelection() === selection)
+            term.clearSelection();
+        })
+        .catch(report);
+      return;
+    }
+    navigator.clipboard
+      .readText()
+      .then((text) => {
+        if (
+          !disposed &&
+          text &&
+          writable() &&
+          el.contains(document.activeElement) &&
+          document.visibilityState === "visible" &&
+          allowPaste(text)
+        )
+          term.paste(text);
+      })
+      .catch(report);
+  };
+  el.addEventListener("paste", review, true);
+  el.addEventListener("contextmenu", right, true);
+  return () => {
+    disposed = true;
+    el.removeEventListener("paste", review, true);
+    el.removeEventListener("contextmenu", right, true);
+  };
+}
 const active = new Map<string, Terminal>();
 export const send = (session: string, text: string) =>
   call("input", { session, text }).catch(report);
@@ -198,14 +260,11 @@ export function Console({
       return true;
     });
     const el = container.current!;
-    const review = (event: ClipboardEvent) => {
-      const text = event.clipboardData?.getData("text/plain");
-      if (text === undefined || !allowPaste(text)) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    };
-    el.addEventListener("paste", review, true);
+    const removeClipboard = terminalClipboard(
+      el,
+      term,
+      () => active.get(id) === term,
+    );
     term.open(el);
     fit.fit();
     end("");
@@ -291,7 +350,7 @@ export function Console({
     return () => {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(scrollJob.current);
-      el.removeEventListener("paste", review, true);
+      removeClipboard();
       observer.disconnect();
       streams.delete(id);
       active.delete(id);
