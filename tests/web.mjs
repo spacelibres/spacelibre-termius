@@ -1,7 +1,13 @@
 import { request } from "node:http";
-import { randomBytes } from "node:crypto";
+import { randomBytes, createHmac } from "node:crypto";
 import { chromium } from "playwright";
-import { mkdtempSync, readFileSync, existsSync, mkdirSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  existsSync,
+  mkdirSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync, spawn } from "node:child_process";
@@ -20,7 +26,7 @@ const fixture = bg("python", ["tests/ssh_fixture.py", temp, "auth"]);
 const reader = (p) =>
   createInterface({ input: p.stdout })[Symbol.asyncIterator]();
 const lines = reader(fixture);
-let service, browser;
+let service, browser, federated;
 const guard = setTimeout(() => {
   fixture.kill();
   service?.kill();
@@ -46,9 +52,89 @@ try {
     ["bob", "beta"],
   ])
     admin("grant", user, id, id, "127.0.0.1", port, "test");
+  admin("team", "alice", "ops", "write");
+  admin("team", "bob", "ops", "write");
+  const eve = admin("add-user", "eve"),
+    ted = admin("add-user", "ted");
+  admin("team", "eve", "ops", "read");
+  admin("grant", "eve", "third", "third", "127.0.0.1", port, "test");
+  const totp = new URL(admin("totp-enable", "ted"));
+  const secret = totp.searchParams.get("secret");
+  const bits = [...secret]
+    .map((c) =>
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+        .indexOf(c)
+        .toString(2)
+        .padStart(5, "0"),
+    )
+    .join("");
+  const key = Buffer.from(bits.match(/.{8}/g).map((x) => parseInt(x, 2)));
+  const code = () => {
+    const counter = Buffer.alloc(8);
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+    const mac = createHmac("sha1", key).update(counter).digest();
+    return ((mac.readUInt32BE(mac.at(-1) & 15) & 0x7fffffff) % 1000000)
+      .toString()
+      .padStart(6, "0");
+  };
   service = bg(gateway, ["serve", temp, "0"]);
   const url = (await reader(service).next()).value.split(" · ").at(-1);
   console.log("Test server ready", url);
+  const api = (path, data, headers = {}, base = url) =>
+    fetch(base + "/api/v1/" + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(data),
+    });
+  assert.equal(
+    (await api("hosts", { account: "ted", token: ted })).status,
+    401,
+  );
+  const one = { account: "ted", token: ted, otp: code() };
+  assert.equal((await api("hosts", one)).status, 200);
+  assert.equal((await api("hosts", one)).status, 401);
+  const inventory = await (
+    await api("inventory", { account: "alice", token: alice })
+  ).json();
+  assert.deepEqual(inventory, JSON.parse(admin("inventory", "alice")));
+  assert.deepEqual(inventory.spacelibre.hosts, ["ssh_alpha"]);
+  admin("sso-link", "ted", "test@example.org");
+  admin("totp-disable", "ted");
+  const shared = randomBytes(32).toString("hex");
+  writeFileSync(
+    join(temp, "sso.json"),
+    JSON.stringify({ proxy_secret: shared, domains: ["example.org"] }),
+  );
+  assert.equal(
+    (await api("hosts", { account: "ted", token: ted })).status,
+    401,
+  );
+  // Reserve a loopback port for a second gateway configured for the external HTTPS origin.
+  const { createServer } = await import("node:net");
+  const server = createServer();
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const second = server.address().port;
+  await new Promise((r) => server.close(r));
+  federated = bg(gateway, [
+    "serve",
+    temp,
+    String(second),
+    "https://test.example.org",
+  ]);
+  await reader(federated).next();
+  const auth = (email, secret = shared) =>
+    api(
+      "hosts",
+      { account: "ted" },
+      { "x-spacelibre-proxy": secret, "x-spacelibre-email": email },
+      "http://127.0.0.1:" + second,
+    );
+  assert.equal((await auth("test@example.org", "invalid")).status, 401);
+  assert.equal((await auth("test@example.org")).status, 200);
+  admin("sso-link", "ted", "test@other.example.org");
+  assert.equal((await auth("test@other.example.org")).status, 401);
+  federated.kill();
+
   const crossOrigin = await new Promise((resolve, reject) => {
     const req = request(
       url + "/session",
@@ -125,6 +211,8 @@ try {
     );
     if (code === "ar") await shot(b, "web-mobile");
   }
+  await b.locator("[name=language]").selectOption("zh-CN");
+  await b.waitForFunction(() => document.documentElement.lang === "zh-CN");
   await login(b, "alice", bob);
   await b.locator("[role=alert]").waitFor();
   await login(a, "alice", alice);
@@ -138,6 +226,111 @@ try {
     "beta",
   ]);
   await shot(a, "web-hosts");
+  const teamVault = async (page) => {
+    await page.locator('button[title="加密保险库"]').click();
+    await page.locator("[name=vault-scope]").selectOption("ops");
+  };
+  const unlock = async (page, k) => {
+    await page.locator("[name=vault-key]").fill(k);
+    await page.locator("dialog form .primary").click();
+  };
+  const closeDialog = (page) => page.keyboard.press("Escape");
+  await teamVault(a);
+  const vaultKey = await a.locator("[name=vault-key]").inputValue();
+  assert.equal(vaultKey.length, 44);
+  await a.locator("dialog input[type=checkbox]").check();
+  await a.locator("dialog form .primary").click();
+  await a.locator("[name=entry-name]").fill("shared-log");
+  await a.locator("[name=entry-text]").fill("private-data-async");
+  await a.locator("dialog .primary").click();
+  await a.locator("dialog code").filter({ hasText: "v1" }).waitFor();
+  const encrypted = readFileSync(join(temp, "vault-team-ops.json"), "utf8");
+  assert.ok(
+    ![vaultKey, "private-data-async", "shared-log"].some((s) =>
+      encrypted.includes(s),
+    ),
+  );
+  await teamVault(b);
+  await unlock(b, randomBytes(32).toString("base64"));
+  await b.locator("dialog [role=alert]").waitFor();
+  await unlock(b, vaultKey);
+  assert.equal(
+    await b.locator("[name=entry-text]").inputValue(),
+    "private-data-async",
+  );
+  assert.ok(await b.locator("dialog h2").isVisible());
+  assert.ok(await b.locator("[name=entry]").isVisible());
+  await shot(b, "mobile-vault");
+  await a.locator("[name=entry-text]").fill("concurrent");
+  await b.locator("[name=entry-text]").fill("second user");
+  await b.locator("dialog .primary").click();
+  await b.locator("dialog code").filter({ hasText: "v2" }).waitFor();
+  await a.locator("[name=entry-text]").fill("concurrent");
+  await a.locator("dialog .primary").click({ timeout: 6000 });
+  await a.locator("dialog [role=alert]").waitFor();
+  assert.equal(await a.locator("[name=entry-text]").inputValue(), "concurrent");
+  await closeDialog(a);
+  await closeDialog(b);
+  const device = await open();
+  await a.locator('button[title="加密保险库"]').click();
+  const privateKey = await a.locator("[name=vault-key]").inputValue();
+  assert.notEqual(vaultKey, privateKey);
+  await a.locator("dialog input[type=checkbox]").check();
+  await a.locator("dialog form .primary").click();
+  await a.locator("[name=entry-text]").fill("personal first");
+  await a.locator("dialog .primary").click();
+  await a.locator("dialog code").filter({ hasText: "v1" }).waitFor();
+  await login(device, "alice", alice);
+  await device.locator('button[title="加密保险库"]').click();
+  await unlock(device, privateKey);
+  assert.equal(
+    await device.locator("[name=entry-text]").inputValue(),
+    "personal first",
+  );
+  await a.locator("[name=entry-text]").fill("synced edit");
+  await a.locator("dialog .primary").click();
+  await device.waitForFunction(
+    () => document.querySelector("[name=entry-text]")?.value === "synced edit",
+  );
+  await device.close();
+  await closeDialog(a);
+  const raw = async (account, token) =>
+    b.evaluate(
+      async ({ account, token }) => {
+        const sock = new WebSocket("ws://" + location.host + "/session");
+        const next = () =>
+          new Promise(
+            (res) => (sock.onmessage = (e) => res(JSON.parse(e.data))),
+          );
+        await new Promise((res) => (sock.onopen = res));
+        sock.send(JSON.stringify({ account, token }));
+        await next();
+        const ask = async (request) => {
+          sock.send(JSON.stringify({ rpc: 1, request }));
+          return await next();
+        };
+        const list = (await ask({ op: "list" })).data;
+        const results = { length: list.length };
+        if (list.length) {
+          const room = list[0].id;
+          results.canType = (await ask({ op: "join", room })).data;
+          results.denied = (
+            await ask({ op: "type", room, text: "restricted" })
+          ).error;
+          results.noWrite = (
+            await ask({
+              op: "save",
+              team: "ops",
+              revision: 2,
+              data: btoa("x".repeat(40)),
+            })
+          ).error;
+        }
+        sock.close();
+        return results;
+      },
+      { account, token },
+    );
   const denied = await b.evaluate(
     (token) =>
       new Promise((resolve) => {
@@ -191,8 +384,36 @@ try {
   await a.keyboard.type(password);
   await a.keyboard.press("Enter");
   await waitText("loopback shell ready");
-  await a.keyboard.type("check");
-  await a.keyboard.press("Enter");
+  await a.locator(".team-button").click();
+  await a.locator("[name=control]").check();
+  await a.locator("dialog .primary").click();
+  await a.locator(".room").waitFor();
+  await shot(a, "collaborate");
+  assert.deepEqual(await raw("eve", eve), {
+    length: 1,
+    canType: false,
+    denied: true,
+    noWrite: true,
+  });
+  await closeDialog(a);
+  await b.locator(".team-button").click();
+  await b.locator(".room button").click();
+  await b.locator(".team-terminal .xterm").waitFor();
+  await b.waitForFunction(() =>
+    document.activeElement?.classList.contains("xterm-helper-textarea"),
+  );
+  await b.keyboard.type("check");
+  await b.keyboard.press("Enter");
+  await b.waitForFunction(() =>
+    document
+      .querySelector(".team-terminal .xterm-rows")
+      ?.textContent.includes("browser SSH OK"),
+  );
+  assert.ok(
+    !(await b.locator(".team-terminal .xterm-rows").textContent()).includes(
+      "fingerprint",
+    ),
+  );
   await waitText("browser SSH OK");
   assert.ok(existsSync(join(temp, "known-alice")));
   assert.ok(!existsSync(join(temp, "known-bob")));
@@ -200,6 +421,30 @@ try {
   admin("revoke", "alice", "alpha");
   await a.locator("form").waitFor();
   assert.equal(await a.locator(".xterm").count(), 0);
+  await b.locator(".team-terminal").waitFor({ state: "detached" });
+  const log = admin("audit");
+  for (const secret of [
+    alice,
+    bob,
+    ted,
+    vaultKey,
+    password,
+    "private-data-async",
+    "second user",
+    shared,
+    "restricted",
+    "browser SSH OK",
+  ])
+    assert.ok(!log.includes(secret));
+  for (const event of [
+    "login.denied",
+    "share.control",
+    "share.join",
+    "vault.save",
+    "team",
+    "api.read",
+  ])
+    assert.ok(log.includes(event));
   assert.equal(await b.locator(".web-nav .endpoint").count(), 1);
   admin("rotate", "bob");
   await b.locator("form").waitFor();
@@ -207,11 +452,12 @@ try {
   await b.locator("[role=alert]").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "WebAssembly, 23 locales, two users, scoped hosts, OpenSSH, revocation and rotation OK",
+    "WASM, 23 locales, TOTP, trusted proxy, inventory, vault sync, conflicts, team ACL, shared SSH, revocation and audit OK",
   );
 } finally {
   clearTimeout(guard);
   await browser?.close();
   fixture.kill();
   service?.kill();
+  federated?.kill();
 }

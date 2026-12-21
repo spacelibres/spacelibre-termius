@@ -1,5 +1,8 @@
 mod accounts;
+mod api;
 mod menu;
+mod store;
+mod team;
 mod terminal;
 use anyhow::{Result, bail, ensure};
 use axum::{
@@ -10,7 +13,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode, Uri, header},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use spacelibre_web::{Access, Frame};
 use std::{
@@ -31,11 +34,19 @@ const USAGE: &str = "spacelibre-gateway <command> <private-directory> ...
   disable DIR account
   grant DIR account id label hostname port ssh-username
   revoke DIR account id
+  team DIR account team-name read|write|remove
+  totp-enable DIR account
+  totp-disable DIR account
+  sso-link DIR account verified-email
+  sso-unlink DIR account
+  audit DIR [account]
+  inventory DIR account
   serve DIR [port] [https://external-origin]";
 #[derive(Clone)]
 struct Service {
     dir: PathBuf,
     origin: String,
+    hub: team::Hub,
     capacity: Arc<Semaphore>,
     limits: Arc<Mutex<HashMap<String, Arc<Semaphore>>>>,
 }
@@ -64,11 +75,12 @@ async fn upgrade(
     let Ok(permit) = service.capacity.clone().try_acquire_owned() else {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     };
+    let identity = api::sso(&service, &headers);
     ws.max_message_size(100_000)
         .max_frame_size(100_000)
         .on_upgrade(move |socket| async move {
             let _permit = permit;
-            let _ = session(socket, service).await;
+            let _ = session(socket, service, identity).await;
         })
 }
 
@@ -76,7 +88,10 @@ async fn upgrade(
 #[serde(deny_unknown_fields)]
 struct Login {
     account: String,
+    #[serde(default)]
     token: String,
+    #[serde(default)]
+    otp: String,
 }
 async fn send(ws: &mut WebSocket, data: impl serde::Serialize) -> Result<()> {
     timeout(
@@ -86,18 +101,15 @@ async fn send(ws: &mut WebSocket, data: impl serde::Serialize) -> Result<()> {
     .await??;
     Ok(())
 }
-async fn session(mut ws: WebSocket, service: Service) -> Result<()> {
-    let (account, hash) = {
-        let Some(Ok(Message::Text(text))) = timeout(Duration::from_secs(8), ws.recv()).await?
-        else {
-            bail!("Login required")
-        };
-        let Login { account, token } = serde_json::from_str(&text)?;
-        ensure!(token.len() == 43);
-        (account, accounts::hash(&token))
+async fn session(mut ws: WebSocket, service: Service, identity: Option<String>) -> Result<()> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let Some(Ok(Message::Text(text))) = timeout(Duration::from_secs(8), ws.recv()).await? else {
+        bail!("Login required")
     };
-    let account_data = accounts::read(&service.dir, &account)?;
-    ensure!(account_data.permits(&hash));
+    let credentials: Login = serde_json::from_str(&text)?;
+    let account_data = api::login(&service, &credentials, identity.as_deref())?;
+    let account = credentials.account;
+    let fingerprint = account_data.fingerprint()?;
     let limit = service
         .limits
         .lock()
@@ -106,34 +118,73 @@ async fn session(mut ws: WebSocket, service: Service) -> Result<()> {
         .or_insert_with(|| Arc::new(Semaphore::new(4)))
         .clone();
     let _slot = limit.try_acquire_owned()?;
-    let targets = serde_json::to_vec(&account_data.targets)?;
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    store::audit(&service.dir, &account, "login", &id.to_string())?;
     let access = Access {
         account: account.clone(),
-        targets: account_data.targets,
+        targets: account_data.targets.clone(),
     };
-    send(&mut ws, &access).await?;
+    send(
+        &mut ws,
+        serde_json::json!({"account":account,"targets":access.targets,"teams":account_data.teams}),
+    )
+    .await?;
     let (tx, mut output) = mpsc::channel(48);
+    let (events, mut incoming) = mpsc::channel(64);
+    let peer = team::Peer {
+        name: account.clone(),
+        account: account_data,
+        dir: service.dir.clone(),
+        id,
+        tx: events,
+        hub: service.hub,
+    };
     let mut pool = terminal::Pool::new(service.dir.clone(), access, tx);
+    let check_account = || -> Result<()> {
+        ensure!(accounts::read(&service.dir, &account)?.fingerprint()? == fingerprint);
+        Ok(())
+    };
     let mut check = tokio::time::interval(Duration::from_secs(3));
     let start = Instant::now();
     let mut last = start;
     loop {
         tokio::select! {
             _=check.tick()=>{
-                let fresh=accounts::read(&service.dir,&account)?;
-                ensure!(fresh.permits(&hash)&&serde_json::to_vec(&fresh.targets)?==targets);
+                check_account()?;
                 ensure!(start.elapsed().as_secs()<8*3600 && last.elapsed().as_secs()<1800);
             }
             message=ws.recv()=>match message{
                 Some(Ok(Message::Text(raw)))=>{
-                    let msg:Frame=serde_json::from_str(&raw)?;
-                    last=Instant::now();
-                    pool.command(msg)?;
+                    if let Ok(msg)=serde_json::from_str::<Frame>(&raw){
+                        last=Instant::now();
+                        if let spacelibre_web::Action::Start{target,..}=&msg.action{
+                           check_account()?;
+                           ensure!(spacelibre_web::identifier(target));
+                           store::audit(&service.dir,&account,"terminal.request",target)?;
+                        }
+                        let stop=matches!(msg.action,spacelibre_web::Action::Stop);
+                        pool.command(msg)?;
+                        if stop {peer.prune(&pool);}
+                    }else{
+                       let call:team::Call=serde_json::from_str(&raw)?;
+                       check_account()?;
+                       if !matches!(call.request,team::Request::List|team::Request::Sync{..}){last=Instant::now();}
+                       let result=match peer.call(&pool,call.request){
+                           Ok(data)=>serde_json::json!({"rpc":call.rpc,"data":data}),
+                           Err(_)=>serde_json::json!({"rpc":call.rpc,"error":true}),
+                       };
+                       send(&mut ws,result).await?;
+                    }
                 },
                 Some(Ok(Message::Ping(_)|Message::Pong(_)))=>{},
                 _=>break
             },
-            Some(event)=output.recv()=>if pool.current(&event){send(&mut ws,&event).await?;}
+            Some(event)=output.recv()=>if pool.current(&event){
+                peer.forward(&event);
+                if event.ended.is_some(){peer.prune(&pool);}
+                send(&mut ws,&event).await?;
+            },
+            Some(event)=incoming.recv()=>send(&mut ws,event).await?,
         }
     }
     Ok(())
@@ -163,6 +214,9 @@ async fn main() -> Result<()> {
         create.recursive(true).create(&dir)?;
     }
     let dir = dir.canonicalize()?;
+    if op == "audit" || op == "inventory" {
+        return api::export(&dir, op, rest);
+    }
     if op != "serve" {
         return accounts::change(&dir, op, rest);
     }
@@ -187,11 +241,15 @@ async fn main() -> Result<()> {
     let service = Service {
         dir,
         origin: origin.clone(),
+        hub: Default::default(),
         capacity: Arc::new(Semaphore::new(64)),
         limits: Default::default(),
     };
     let app = Router::new()
         .route("/session", get(upgrade))
+        .route("/api/v1/hosts", post(api::hosts))
+        .route("/api/v1/inventory", post(api::inventory))
+        .layer(axum::extract::DefaultBodyLimit::max(4096))
         .fallback(get(resource))
         .with_state(service);
     println!(

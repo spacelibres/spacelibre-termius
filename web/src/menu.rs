@@ -31,7 +31,7 @@ pub fn run() -> Result<Vec<String>> {
     );
     loop {
         println!(
-            "\n1  新增账号 / Add account\n2  授权主机 / Grant host\n3  启动服务 / Start http://127.0.0.1:8787\n4  撤销主机 / Revoke host\n5  更新令牌 / Rotate token\n6  停用账号 / Disable account\n7  列出账号和主机 / List accounts and hosts\n0  退出 / Quit"
+            "\n1  新增账号 / Add account\n2  授权主机 / Grant host\n3  启动服务 / Start http://127.0.0.1:8787\n4  撤销主机 / Revoke host\n5  更新令牌 / Rotate token\n6  停用账号 / Disable account\n7  列出账号和主机 / List accounts and hosts\n8  团队权限 / Team permissions\n9  启用动态口令 / Enable TOTP\n10 停用动态口令 / Disable TOTP\n11 审计记录 / Audit\n0  退出 / Quit"
         );
         let command = match ask("选择 / Select")?.as_str() {
             "1" => "add-user",
@@ -41,6 +41,15 @@ pub fn run() -> Result<Vec<String>> {
             "5" => "rotate",
             "6" => "disable",
             "0" => std::process::exit(0),
+            "8" => "team",
+            "9" => "totp-enable",
+            "10" => "totp-disable",
+            "11" => {
+                if let Err(e) = crate::api::export(&dir, "audit", &[]) {
+                    println!("{e}")
+                }
+                continue;
+            }
             "7" => {
                 for f in std::fs::read_dir(&dir)? {
                     let file = f?.file_name();
@@ -50,7 +59,7 @@ pub fn run() -> Result<Vec<String>> {
                         .and_then(|s| s.strip_suffix(".json"))
                         && let Ok(info) = crate::accounts::read(&dir, account)
                     {
-                        println!("{account}");
+                        println!("{account}  {:?}", info.teams);
                         for t in info.targets {
                             println!(
                                 "    {}  {}  {}@{}:{}",
@@ -64,6 +73,15 @@ pub fn run() -> Result<Vec<String>> {
             _ => continue,
         };
         let mut params = vec![ask("账号 / Account (a-z 0-9 _ -)")?];
+        if command == "team" {
+            params.push(ask("团队标识 / Team ID")?);
+            params.push(ask("权限 / read, write, remove")?);
+        }
+        if command == "totp-enable" {
+            println!(
+                "请在私密终端保存验证器配置。/ Import this private URI into your authenticator."
+            )
+        }
         if matches!(command, "grant" | "revoke") {
             params.push(ask("主机标识 / Host ID")?)
         }
@@ -81,7 +99,9 @@ pub fn run() -> Result<Vec<String>> {
                 params.push(value);
             }
         }
-        if matches!(command, "rotate" | "disable") && ask("确认 / Type YES")? != "YES" {
+        if matches!(command, "rotate" | "disable" | "totp-disable")
+            && ask("确认 / Type YES")? != "YES"
+        {
             continue;
         }
         if command == "rotate" || command == "add-user" {

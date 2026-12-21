@@ -1,19 +1,46 @@
+use crate::store;
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use spacelibre_web::{Target, identifier};
+use std::collections::BTreeMap;
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 use subtle::ConstantTimeEq;
+use totp_rs::{Algorithm, Secret, TOTP};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Read,
+    Write,
+}
+fn otp(name: &str, secret: Vec<u8>) -> Result<TOTP> {
+    Ok(TOTP::new(
+        Algorithm::SHA1,
+        6,
+        0,
+        30,
+        secret,
+        Some("spacelibre SSH".into()),
+        name.into(),
+    )?)
+}
+
+#[derive(Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Account {
     token_hash: String,
     pub targets: Vec<Target>,
+    #[serde(default)]
+    pub teams: BTreeMap<String, Role>,
+    #[serde(default)]
+    totp: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
 }
 pub fn account_file(dir: &Path, name: &str) -> Result<PathBuf> {
     ensure!(
@@ -54,18 +81,25 @@ pub fn hash(token: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(token))
 }
 impl Account {
+    pub fn fingerprint(&self) -> Result<String> {
+        Ok(hash(&serde_json::to_string(self)?))
+    }
+    pub fn enabled(&self) -> bool {
+        !self.token_hash.is_empty()
+    }
     pub fn permits(&self, hash: &str) -> bool {
         hash.len() == 43 && bool::from(self.token_hash.as_bytes().ct_eq(hash.as_bytes()))
     }
 }
 pub fn change(dir: &Path, op: &str, args: &[String]) -> Result<()> {
+    let _lock = store::lock(dir)?;
     let name = args.first().context("Missing account")?;
     let path = account_file(dir, name)?;
     let mut account = if op == "add-user" {
         ensure!(!path.try_exists()?, "Account exists");
         Account {
             token_hash: String::new(),
-            targets: vec![],
+            ..Default::default()
         }
     } else {
         read(dir, name)?
@@ -79,6 +113,46 @@ pub fn change(dir: &Path, op: &str, args: &[String]) -> Result<()> {
             account.token_hash = hash(&token);
             reveal = Some(token);
         }
+        "team" if args.len() == 3 => {
+            let team = &args[1];
+            ensure!(
+                identifier(team) && team == &team.to_ascii_lowercase(),
+                "Invalid team"
+            );
+            match args[2].as_str() {
+                "read" => {
+                    account.teams.insert(team.clone(), Role::Read);
+                }
+                "write" => {
+                    account.teams.insert(team.clone(), Role::Write);
+                }
+                "remove" => {
+                    ensure!(account.teams.remove(team).is_some(), "Unknown membership");
+                }
+                _ => bail!("Use read, write or remove"),
+            }
+        }
+        "totp-enable" if args.len() == 1 => {
+            ensure!(account.totp.is_none(), "Already enrolled");
+            let mut bytes = vec![0; 20];
+            getrandom::fill(&mut bytes).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let authenticator = otp(name, bytes)?;
+            account.totp = Some(authenticator.get_secret_base32());
+            reveal = Some(authenticator.get_url());
+        }
+        "totp-disable" if args.len() == 1 => account.totp = None,
+        "sso-link" if args.len() == 2 => {
+            let email = args[1].to_ascii_lowercase();
+            ensure!(
+                email.split('@').count() == 2
+                    && !email.starts_with('@')
+                    && !email.ends_with('@')
+                    && !email.chars().any(char::is_whitespace),
+                "Invalid email"
+            );
+            account.email = Some(email)
+        }
+        "sso-unlink" if args.len() == 1 => account.email = None,
         "disable" if args.len() == 1 => account.token_hash.clear(),
         "grant" if args.len() == 6 => {
             let t = Target {
@@ -112,11 +186,63 @@ pub fn change(dir: &Path, op: &str, args: &[String]) -> Result<()> {
     } else {
         out.persist(path)?;
     }
+    let resource = match op {
+        "team" => format!("{name}/{}/{}", args[1], args[2]),
+        "grant" | "revoke" => format!("{name}/{}", args[1]),
+        _ => name.to_string(),
+    };
+    store::audit(dir, "@admin", op, &resource)?;
     if let Some(token) = reveal {
         println!("{token}")
     }
     Ok(())
 }
+#[derive(Default, Serialize, Deserialize)]
+struct Attempts {
+    step: u64,
+    count: u8,
+    accepted: bool,
+}
+
+pub fn authenticate(
+    dir: &Path,
+    name: &str,
+    token: &str,
+    code: &str,
+    identity: Option<&str>,
+) -> Result<Account> {
+    let _lock = store::lock(dir)?;
+    let account = read(dir, name)?;
+    ensure!(account.enabled());
+    if let Some(email) = &account.email {
+        ensure!(identity.is_some_and(|v| email.eq_ignore_ascii_case(v)));
+    } else {
+        ensure!(token.len() == 43 && account.permits(&hash(token)));
+    }
+    if let Some(secret) = &account.totp {
+        let now = store::now();
+        let path = dir.join(format!("attempts-{name}.json"));
+        let mut state: Attempts = if path.try_exists()? {
+            serde_json::from_slice(&fs::read(&path)?)?
+        } else {
+            Attempts::default()
+        };
+        if now / 30 > state.step {
+            state = Attempts {
+                step: now / 30,
+                ..Default::default()
+            };
+        }
+        ensure!(now / 30 == state.step && !state.accepted && state.count < 5);
+        state.count += 1;
+        state.accepted = code.len() == 6
+            && otp(name, Secret::Encoded(secret.clone()).to_bytes()?)?.check(code, now);
+        store::save(&path, &state)?;
+        ensure!(state.accepted);
+    }
+    Ok(account)
+}
+
 #[test]
 fn scoped_credentials() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -124,7 +250,7 @@ fn scoped_credentials() -> Result<()> {
     assert!(account_file(dir.path(), "ALICE").is_err());
     let a = Account {
         token_hash: hash("private"),
-        targets: vec![],
+        ..Default::default()
     };
     assert!(a.permits(&hash("private")));
     assert!(!a.permits(&hash("not-the-same")));

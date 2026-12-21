@@ -17,6 +17,7 @@ use tokio::sync::mpsc::Sender;
 
 pub struct Terminal {
     pub epoch: u32,
+    target: Target,
     pub input: mpsc::SyncSender<Action>,
     cancelled: Arc<AtomicBool>,
 }
@@ -80,6 +81,7 @@ fn command(dir: &Path, account: &str, t: &Target) -> CommandBuilder {
 impl Terminal {
     pub fn start(
         command: CommandBuilder,
+        target: Target,
         session: String,
         epoch: u32,
         dims: PtySize,
@@ -105,6 +107,7 @@ impl Terminal {
             epoch,
             input,
             cancelled,
+            target,
         })
     }
 }
@@ -215,6 +218,7 @@ impl Pool {
             let cmd = command(&self.dir, &self.user, t);
             let worker = Terminal::start(
                 cmd,
+                t.clone(),
                 id.clone(),
                 epoch,
                 size(cols, rows),
@@ -234,6 +238,14 @@ impl Pool {
             }
         }
         Ok(())
+    }
+    pub fn live(&self, id: &str, epoch: u32) -> bool {
+        self.active.get(id).is_some_and(|t| t.epoch == epoch)
+    }
+    pub fn share(&self, id: &str) -> Option<(u32, Target, mpsc::SyncSender<Action>)> {
+        self.active
+            .get(id)
+            .map(|t| (t.epoch, t.target.clone(), t.input.clone()))
     }
     pub fn current(&mut self, msg: &Output) -> bool {
         if !self

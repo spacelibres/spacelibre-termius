@@ -19,6 +19,9 @@ import {
   X,
   LockKeyhole,
 } from "lucide";
+import { Workspace } from "./team";
+import { Channel, type Teams } from "./channel";
+import { send, focus } from "../ui/terminal";
 import { words } from "./words";
 import "../ui/style.css";
 import "./style.css";
@@ -31,6 +34,7 @@ interface Target {
   address: string;
 }
 interface Access {
+  teams: Teams;
   account: string;
   targets: Target[];
 }
@@ -47,7 +51,7 @@ function exportLog(text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-function bridge(socket: WebSocket, core: Client) {
+function bridge(socket: WebSocket, core: Client, channel: Channel) {
   window.ipc = {
     postMessage(raw) {
       const { rid, op, payload } = JSON.parse(raw);
@@ -64,11 +68,14 @@ function bridge(socket: WebSocket, core: Client) {
     },
   };
   socket.onmessage = (e) => {
+    if (channel.receive(e.data)) return;
     const routed = core.event(e.data);
     if (routed) window.receive(JSON.parse(routed));
   };
 }
 function App() {
+  const channel = useRef<Channel | undefined>(undefined);
+  const [archive, setArchive] = useState<{ title: string; body: string }>();
   const [access, setAccess] = useState<Access>();
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [active, activate] = useState("");
@@ -100,6 +107,9 @@ function App() {
     };
   }, []);
   function logout() {
+    channel.current?.dispose();
+    channel.current = undefined;
+    setArchive(undefined);
     socket.current?.close();
     socket.current = undefined;
     window.ipc = undefined;
@@ -121,6 +131,7 @@ function App() {
     const data = new FormData(form);
     let token = String(data.get("token")).trim();
     const account = String(data.get("account")).trim();
+    let otp = String(data.get("otp") || "").trim();
     form.reset();
     pending(true);
     fail(undefined);
@@ -129,12 +140,14 @@ function App() {
     let core: Client | undefined;
     const timer = setTimeout(() => connection.close(), 12000);
     connection.onopen = () => {
-      connection.send(JSON.stringify({ account, token }));
+      connection.send(JSON.stringify({ account, token, otp }));
       token = "";
+      otp = "";
     };
     connection.onclose = () => {
       clearTimeout(timer);
       token = "";
+      otp = "";
       core?.free();
       if (socket.current === connection) {
         logout();
@@ -145,9 +158,13 @@ function App() {
       clearTimeout(timer);
       if (socket.current !== connection) return;
       try {
-        core = new Client(event.data);
-        bridge(connection, core);
-        setAccess(JSON.parse(event.data));
+        const access = JSON.parse(event.data);
+        core = new Client(
+          JSON.stringify({ account: access.account, targets: access.targets }),
+        );
+        channel.current = new Channel(connection);
+        bridge(connection, core, channel.current);
+        setAccess(access);
         pending(false);
       } catch {
         connection.close();
@@ -233,6 +250,14 @@ function App() {
         <img alt="spacelibre" src={mark(v.palette, v.dark)} />
         <div class="grow" />
         {options}
+        <Workspace
+          channel={channel.current!}
+          account={access.account}
+          teams={access.teams}
+          active={active}
+          archive={archive}
+          clear={() => setArchive(undefined)}
+        />
         <code>{access.account}</code>
         <Btn title={w.logout} icon={LogOut} onClick={logout} />
       </div>
@@ -296,9 +321,38 @@ function App() {
                 close={() => close(pane)}
                 siblings={[]}
                 broadcast={false}
+                archive={(body) =>
+                  setArchive({
+                    title: pane.title + " · " + new Date().toISOString(),
+                    body,
+                  })
+                }
               />
             </div>
           ))}
+          {active && (
+            <div class="mobile-keys">
+              {[
+                ["Esc", "\x1b"],
+                ["Tab", "\t"],
+                ["Ctrl+C", "\x03"],
+                ["↑", "\x1b[A"],
+                ["↓", "\x1b[B"],
+                ["←", "\x1b[D"],
+                ["→", "\x1b[C"],
+              ].map(([label, key]) => (
+                <button
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    void send(active, key);
+                    focus(active);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </section>
       </div>
       {notice && <output>{notice}</output>}
@@ -341,7 +395,18 @@ function App() {
               name="token"
               type="password"
               autoComplete="current-password"
-              required
+            />
+          </label>
+          <label>
+            TOTP · 2FA
+            <input
+              name="otp"
+              dir="ltr"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              placeholder="000000"
             />
           </label>
           <button disabled={busy} class="primary">

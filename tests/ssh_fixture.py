@@ -70,7 +70,7 @@ class Server(ssh.ServerInterface):
 
         def reply():
             channel.sendall(b"loopback shell ready\r\n")
-            channel.settimeout(15)
+            channel.settimeout(60)
             incoming = b""
             while len(incoming) < 64:
                 data = channel.recv(64)
@@ -79,7 +79,7 @@ class Server(ssh.ServerInterface):
                 incoming += data
                 if b"check" in incoming:
                     channel.sendall(b"browser SSH OK\r\n")
-                    return
+                    incoming = b""
         threading.Thread(target=reply, daemon=True).start()
         return True
 

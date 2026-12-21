@@ -16,6 +16,10 @@
 
 功能对照基线是 Windows 商店版 Termius 10.4.1.0。当前可用于本地工作流，**未达到全功能等价**。这是独立实现，无 Termius 账户、云同步、团队服务和商业授权依赖。详见[功能对照与验证范围](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/features.md)和 [Changelog](CHANGELOG.md)。
 
+## 浏览器协作
+
+网页端支持 TOTP、团队读写权限、多人终端、加密文本和日志保险库、跨设备同步、集中审计及 Ansible 清单。详见[团队与网关指南](docs/web.md)。不自动上传桌面主机或凭据。
+
 ## 直接使用
 
 1. 在安装了 OpenSSH 客户端和 WebView2 Runtime 的 Windows 上，解压构建包，运行 `spacelibre-termius.exe`。应用无需启动本地 Web 服务。当前构建未签名。
