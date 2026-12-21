@@ -7,7 +7,7 @@ SetCompressor /SOLID lzma
 !define BIN "spacelibre-termius.exe"
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\spacelibreSSH"
 Name "${APP}"
-OutFile "..\output\spacelibre-ssh-${VERSION}-windows-x64-setup.exe"
+OutFile "${OUTPATH}"
 InstallDir "$LOCALAPPDATA\Programs\spacelibre SSH"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${APP}"
@@ -21,8 +21,10 @@ VIAddVersionKey "LegalCopyright" "spacelibre"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
+!ifdef EXPORT_UNINSTALLER
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+!endif
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "TradChinese"
@@ -47,16 +49,19 @@ VIAddVersionKey "LegalCopyright" "spacelibre"
 !insertmacro MUI_LANGUAGE "Hebrew"
 !insertmacro MUI_LANGUAGE "Swedish"
 Section
+!ifdef EXPORT_UNINSTALLER
+  WriteUninstaller "$EXEDIR\Uninstall.exe"
+!else
   SetShellVarContext current
   SetOutPath "$INSTDIR"
   File "${BINPATH}"
-  File "..\web\target\release\spacelibre-gateway.exe"
+  File "${GATEWAYPATH}"
   File "..\docs\web.md"
   File "..\README.md"
   File "..\CHANGELOG.md"
   File "..\docs\features.md"
   File "..\output\THIRD-PARTY-NOTICES.txt"
-  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  File "${UNINSTPATH}"
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/ISOLATED" $1
@@ -73,8 +78,10 @@ Section
     WriteRegDWORD HKCU "${KEY}" "NoModify" 1
     WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
   done:
+!endif
 SectionEnd
 
+!ifdef EXPORT_UNINSTALLER
 Section "Uninstall"
   SetShellVarContext current
   ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
@@ -93,3 +100,4 @@ Section "Uninstall"
     Delete "$INSTDIR\Uninstall.exe"
     RMDir "$INSTDIR"
 SectionEnd
+!endif

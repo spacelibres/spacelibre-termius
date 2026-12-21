@@ -6,7 +6,7 @@
 
 从 v0.0.29 起，桌面端和网关在后台检查并下载通过签名校验的正式版。正常退出后下次启动即生效，使用原入口即可。桌面端可在 **设置 → 软件更新** 手动检查或关闭自动下载。
 
-Windows 旧版用户请先关闭桌面端和网关，再运行一次[启用自动升级工具](https://github.com/spacelibres/spacelibre-termius/releases/download/v0.0.29/spacelibre-ssh-0.0.29-windows-x64-enable-updates.exe)，无需重新安装。其他平台的首次过渡、发布和回退见[更新指南](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/updates.md)。
+**已在使用 v0.0.29 或更高版本的用户无需运行启用工具。** Windows v0.0.29 历史附件没有发布者签名。如果系统提示“发布者未知”，请选择“不运行”，保留 SmartScreen 防护。详见[Windows 发布者签名](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/windows-signing.md)。旧版过渡、发布和回退见[更新指南](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/updates.md)。
 
 ## 安装
 
@@ -20,7 +20,7 @@ Windows 旧版用户请先关闭桌面端和网关，再运行一次[启用自�
 
 移动端通过网络使用已部署的网关，安装与限制见[移动端指南](docs/web.md#移动客户端)。每个桌面安装包包含独立的网关程序。Windows 开始菜单打开 **spacelibre SSH Web**，按 `1` 创建账号，`2` 分配主机，`3` 启动服务，然后打开 [本机登录页](http://127.0.0.1:8787)。macOS、Linux 启动方式、多用户授权与 HTTPS 部署见[网关指南](docs/web.md)。浏览器使用 Rust WebAssembly 和 xterm.js，网关通过系统 OpenSSH 连接获授权的目标。网关能够接触终端输入及 SSH 口令，只在可信环境使用。
 
-桌面端构建暂未使用发布者证书签名和公证，操作系统可能阻止安装。Unix 下使用系统 Shell，凭据加密密钥保存在系统钥匙串，保险库位于 Linux 的 `$XDG_DATA_HOME/spacelibre/terminal`（默认 `~/.local/share`）或 macOS 的 `~/Library/Application Support/spacelibre/terminal`。Windows Hello 仅适用于 Windows。
+Windows 的公开签名需要已经验证的发布身份。macOS 构建尚未公证。Unix 下使用系统 Shell，凭据加密密钥保存在系统钥匙串，保险库位于 Linux 的 `$XDG_DATA_HOME/spacelibre/terminal`（默认 `~/.local/share`）或 macOS 的 `~/Library/Application Support/spacelibre/terminal`。Windows Hello 仅适用于 Windows。
 
 功能对照基线是 Windows 商店版 Termius 10.4.1.0。当前可用于本地工作流，**未达到全功能等价**。这是独立实现，无 Termius 账户、云同步、团队服务和商业授权依赖。详见[功能对照与验证范围](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/features.md)和 [Changelog](CHANGELOG.md)。
 
@@ -30,7 +30,7 @@ Windows 旧版用户请先关闭桌面端和网关，再运行一次[启用自�
 
 ## 直接使用
 
-1. 在安装了 OpenSSH 客户端和 WebView2 Runtime 的 Windows 上，解压构建包，运行 `spacelibre-termius.exe`。应用无需启动本地 Web 服务。当前构建未签名。
+1. 在安装了 OpenSSH 客户端和 WebView2 Runtime 的 Windows 上，解压构建包，运行 `spacelibre-termius.exe`。应用无需启动本地 Web 服务。请先核对文件的数字签名和发布者。
 2. 在快速连接框输入 `user@host:22`、`ssh://user@[::1]:2222` 或 `sftp://user@host`。首次登录前，请通过可信渠道核对服务器指纹。也可以点击 PowerShell 或命令提示符打开本机终端。
 3. 在「主机」中新建分组和主机。将端口留空，才能继承上级分组端口。手动设置的身份字段优先于分组默认值。导入 OpenSSH 配置时会先预览具体主机，跳过通配符、Match 作用域和执行指令。系统 OpenSSH 在实际连接时仍会使用适用的本机配置。
 4. 在「密钥与身份」中生成密钥对或选择已有文件。生成完成后把私钥路径关联到身份或主机。使用硬件密钥、WSL、X11 或 Mosh 需相应设备、组件和服务器支持。
@@ -88,9 +88,9 @@ git fetch --tags
 ./scripts/verify.ps1 -Release
 ```
 
-脚本检查版本、提交和标签，执行 TypeScript 构建、浏览器界面测试、Rust 测试、Clippy、WebView2 隔离启动、WASM 构建与双用户浏览器测试、Release 测试和 EXE 元数据校验。生成 `output\spacelibre-ssh-版本-windows-x64.zip` 与第三方声明。回环测试只监听 127.0.0.1，使用临时账户数据、临时密钥与专用 known_hosts。测试覆盖 SFTP、两种代理登录，以及本地、远程和动态转发的双向数据收发。
+脚本检查版本、提交和标签，执行 TypeScript 构建、浏览器界面测试、Rust 测试、Clippy、WebView2 隔离启动、WASM 构建与双用户浏览器测试、Release 测试和 EXE 元数据校验。生成 `output\unsigned\spacelibre-ssh-版本-windows-x64.zip` 与第三方声明。回环测试只监听 127.0.0.1，使用临时账户数据、临时密钥与专用 known_hosts。测试覆盖 SFTP、两种代理登录，以及本地、远程和动态转发的双向数据收发。
 
-使用 NSIS 3 编译 Windows 安装器，运行 `./scripts/installer.ps1 -Smoke`。Windows x64 的 Cargo 配置对桌面程序和网关启用 `+crt-static`。打包时通过 Visual Studio Build Tools 的 `dumpbin` 检查导入表。安装测试使用独立配置目录启动已安装的程序。Linux 和 macOS 的构建步骤见 [桌面打包工作流](.github/workflows/desktop.yml)。构建产物由 GitHub Actions 保存，不会提交二进制到源码目录。
+使用 NSIS 3 编译 Windows 测试安装器，运行 `./scripts/installer.ps1 -Smoke`。正式发布使用[签名流程](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/windows-signing.md)。Windows x64 的 Cargo 配置对桌面程序和网关启用 `+crt-static`。打包时通过 Visual Studio Build Tools 的 `dumpbin` 检查导入表。安装测试使用独立配置目录启动已安装的程序。Linux 和 macOS 的构建步骤见 [桌面打包工作流](.github/workflows/desktop.yml)。构建产物由 GitHub Actions 保存，不会提交二进制到源码目录。
 
 ## Git 版本规则
 

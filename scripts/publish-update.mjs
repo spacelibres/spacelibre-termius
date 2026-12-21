@@ -27,16 +27,23 @@ assert(
 const data = JSON.parse(bytes);
 assert.equal(data.schema, "spacelibre-ssh/1");
 assert.equal(data.version, version);
+function checkAsset(suffix, signed) {
+  const asset = release.assets.find((a) => a.name === prefix + suffix);
+  assert(asset && asset.state === "uploaded", suffix);
+  assert.equal(asset.size, signed.bytes);
+  assert.equal(asset.digest, "sha256:" + signed.sha256);
+}
+checkAsset("windows-x64-setup.exe", data.windowsArtifacts.setup);
+checkAsset("windows-x64.zip", data.windowsArtifacts.portable);
+checkAsset(
+  "windows-x64-enable-updates.exe",
+  data.targets["windows-x64"].files[0],
+);
 for (const [platform, files] of Object.entries(
   JSON.parse(readFileSync("updates/files.json")),
 )) {
   const signed = data.targets[platform];
-  const asset = release.assets.find(
-    (a) => a.name === prefix + platform + ".update",
-  );
-  assert(asset && asset.state === "uploaded", platform);
-  assert.equal(asset.size, signed.bytes);
-  assert.equal(asset.digest, "sha256:" + signed.sha256);
+  checkAsset(platform + ".update", signed);
   assert.equal(signed.files.length, files.length);
 }
 writeFileSync("spacelibre-update-v1.json", sealed);

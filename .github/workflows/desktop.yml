@@ -116,6 +116,7 @@ jobs:
             $install=Start-Process -FilePath $bootstrapper -ArgumentList '/silent /install' -WindowStyle Hidden -Wait -PassThru
             if ($install.ExitCode -ne 0) {throw "WebView2 bootstrapper failed with $($install.ExitCode)"}
           }
+          ./tests/windows-signing.ps1 -Unsigned 'target/release/spacelibre-termius.exe'
           ./scripts/installer.ps1 -Compiler $compiler -Smoke
       - if: runner.os == 'Linux'
         run: bash packaging/linux.sh
@@ -128,4 +129,4 @@ jobs:
           path: |
             output/*.deb
             output/*.pkg
-            output/*-setup.exe
+            output/unsigned/*-setup.exe

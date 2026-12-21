@@ -38,8 +38,9 @@ if ($Release) {
     $version = (Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
     if ($exe.VersionInfo.ProductVersion -ne $version) { throw 'Windows binary version mismatch' }
     & "$PSScriptRoot/check-runtime.ps1" -Path @($exe.FullName,'web/target/release/spacelibre-gateway.exe')
+    & "$PSScriptRoot/../tests/windows-signing.ps1" -Unsigned $exe.FullName
     Invoke-CheckedStep node @('scripts/notices.mjs')
-    $out = New-Item -ItemType Directory -Path 'output' -Force
+    $out = New-Item -ItemType Directory -Path 'output/unsigned' -Force
     $zip = Join-Path $out.FullName "spacelibre-ssh-$version-windows-x64.zip"
     Compress-Archive -LiteralPath @($exe.FullName,'README.md','CHANGELOG.md','docs/features.md','docs/web.md','web/target/release/spacelibre-gateway.exe','output/THIRD-PARTY-NOTICES.txt') -DestinationPath $zip -Force
     Get-FileHash -Algorithm SHA256 -LiteralPath $zip

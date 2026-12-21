@@ -31,8 +31,29 @@ for (const [platform, names] of Object.entries(files)) {
     files: names.map(() => ({ bytes: 2, sha256 })),
   };
 }
+const windowsArtifacts = {
+  setup: { bytes: 3, sha256: "a".repeat(64) },
+  portable: { bytes: 4, sha256: "b".repeat(64) },
+};
+for (const [suffix, entry] of Object.entries({
+  "-setup.exe": windowsArtifacts.setup,
+  ".zip": windowsArtifacts.portable,
+  "-enable-updates.exe": targets["windows-x64"].files[0],
+})) {
+  assets.push({
+    name: "spacelibre-ssh-" + version + "-windows-x64" + suffix,
+    state: "uploaded",
+    size: entry.bytes,
+    digest: "sha256:" + entry.sha256,
+  });
+}
 const payload = Buffer.from(
-  JSON.stringify({ schema: "spacelibre-ssh/1", version, targets }),
+  JSON.stringify({
+    schema: "spacelibre-ssh/1",
+    version,
+    targets,
+    windowsArtifacts,
+  }),
 );
 const sealed = {
   payload: payload.toString("base64"),
@@ -72,6 +93,14 @@ try {
     { prerelease: true },
     { tag_name: "v0.0.0" },
     { assets: assets.slice(1) },
+    { assets: assets.slice(0, -1) },
+    ...assets
+      .slice(-3)
+      .map((entry) => ({
+        assets: assets.map((a) =>
+          a === entry ? { ...a, digest: "wrong" } : a,
+        ),
+      })),
     { assets: assets.map((a) => ({ ...a, digest: "wrong" })) },
   ]) {
     assert.notEqual(run({ ...release, ...change }).status, 0);

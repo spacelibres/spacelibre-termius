@@ -2,7 +2,8 @@
 import { execFileSync } from "node:child_process";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { seal } from "./update-key.mjs";
 import assert from "node:assert/strict";
 const version = JSON.parse(readFileSync("package.json")).version;
@@ -24,9 +25,46 @@ const tar = (path, member, input) =>
     windowsHide: true,
   });
 const targets = {};
+const windowsArtifacts = {};
+function verifyPublisher(file) {
+  execFileSync(
+    "pwsh.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-File",
+      "scripts/windows-sign.ps1",
+      "-Mode",
+      "Verify",
+      "-Path",
+      file,
+    ],
+    { windowsHide: true, stdio: "inherit" },
+  );
+}
+function verifyWindows(parts, zip) {
+  const setup = prefix + "windows-x64-setup.exe";
+  const enable = prefix + "windows-x64-enable-updates.exe";
+  verifyPublisher(setup);
+  verifyPublisher(enable);
+  assert(
+    readFileSync(enable).equals(parts[0]),
+    "The migration tool must match the signed desktop app",
+  );
+  const scratch = mkdtempSync("output/windows-check-");
+  const file = join(scratch, "spacelibre-gateway.exe");
+  try {
+    writeFileSync(file, parts[1], { flag: "wx" });
+    verifyPublisher(file);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+  windowsArtifacts.setup = entry(readFileSync(setup));
+  windowsArtifacts.portable = entry(zip);
+}
 for (const [platform, [ext, inner]] of Object.entries(sources)) {
   const path = prefix + platform + ext;
-  const archive = inner && tar(path, inner);
+  const archive = inner ? tar(path, inner) : readFileSync(path);
   const parts = paths[platform].map((file) =>
     inner ? tar("-", "./" + file, archive) : tar(path, file),
   );
@@ -38,8 +76,10 @@ for (const [platform, [ext, inner]] of Object.entries(sources)) {
   }[platform];
   for (const part of parts.slice(0, 2))
     assert(part.subarray(0, 4).toString("hex").startsWith(magic), platform);
-  if (platform === "windows-x64")
-    writeFileSync(prefix + platform + "-enable-updates.exe", parts[0]);
+  if (platform === "windows-x64") {
+    assert(archive.equals(readFileSync(path)), "ZIP changed during extraction");
+    verifyWindows(parts, archive);
+  }
   const data = gzipSync(Buffer.concat(parts), { level: 9 });
   writeFileSync(prefix + platform + ".update", data);
   targets[platform] = { ...entry(data), files: parts.map(entry) };
@@ -47,5 +87,7 @@ for (const [platform, [ext, inner]] of Object.entries(sources)) {
 }
 writeFileSync(
   prefix + "update.signed",
-  JSON.stringify(seal({ schema: "spacelibre-ssh/1", version, targets })) + "\n",
+  JSON.stringify(
+    seal({ schema: "spacelibre-ssh/1", version, targets, windowsArtifacts }),
+  ) + "\n",
 );
