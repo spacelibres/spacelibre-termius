@@ -43,6 +43,21 @@ try {
     mkdirSync(dirname(dest), { recursive: true });
     copyFileSync(file, dest);
   }
+  // Checking out a tag event by ref can write the peeled commit over the tag.
+  for (const workflow of ["docs", "desktop", "update"]) {
+    const source = read(".github/workflows/" + workflow + ".yml");
+    const job = source.split("node scripts/history.mjs --committed")[0];
+    assert(job.length < source.length, workflow + " must check annotated tags");
+    const checkout = job
+      .split("uses: actions/checkout@")
+      .at(-1)
+      .split(/\n      - /)[0];
+    assert.match(checkout, /^ +fetch-depth: 0$/m);
+    assert.match(
+      checkout,
+      /ref: \$\{\{ (?:github\.event\.pull_request\.head\.sha \|\| )?github\.sha \}\}/,
+    );
+  }
   git("init", "--quiet");
   git("config", "user.name", "Documentation test");
   git("config", "user.email", "test@example.invalid");
