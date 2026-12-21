@@ -1,64 +1,64 @@
-# 应用内更新
+# Automatic updates and recovery
 
-## 用户操作
+**English** · [简体中文](updates.zh-CN.md) · [Wiki](https://github.com/spacelibres/spacelibre-termius/wiki) · [Downloads](https://github.com/spacelibres/spacelibre-termius/releases/latest)
 
-自 v0.0.29 起，桌面端和网关服务默认在启动时检查 GitHub 正式版，并在运行期间每隔约 15 分钟检查一次。同一系统账户共用检查记录、下载目录和开关。刚完成过检查时会复用结果。桌面端打开 **设置 → 软件更新** 可以立即检查或停止自动下载。关闭开关后仍能手动检查，手动检查成功也会触发本次空闲重启。已经准备好的版本始终可在下次启动时生效。
+## Update a desktop client
 
-**运行 v0.0.34 或更高版本的桌面端** 在更新就绪后自动启动新版，无需运行安装器。程序每两秒检查一次，连续至少三秒没有输入、点击或滚动，且所有标签（含已经断开的标签）、SFTP 窗口和编辑对话框都已关闭时才切换。请先完成保存、清空搜索和快速连接输入并解除应用锁。保存错误、待处理请求、Windows Hello 验证或仍在运行的连接会推迟重启。关闭自动下载后，在其他进程准备的更新不会触发当前窗口自动重启。
+Since v0.0.29, release builds and the gateway service check GitHub at startup and about every 15 minutes. Programs running under one OS account share the cache, preference and recent check results. Use **Settings → Software updates** to check now or stop automatic downloads. A manual check can still download and trigger an idle restart. A prepared version can activate on the next launch.
 
-切换前重新校验签名、版本及全部文件，试启动桌面程序。启动请求只携带版本号。新版等待原窗口释放锁，最长 15 秒。若复验、试启动或创建新进程失败，原窗口继续运行。可在设置里重新检查，或手动退出后使用原入口打开。v0.0.29 至 v0.0.33 的桌面程序过渡时仍需退出再打开一次。
+From **v0.0.34**, the desktop checks every two seconds for a prepared update. Close all tabs (including disconnected ones), SFTP and editors, save changes, clear search and Quick Connect, unlock the application and leave it idle for at least three seconds. Clicking, typing and scrolling reset the timer. Save errors, outstanding requests, Windows Hello and active connections delay restart. When automatic downloads are off, an update prepared by another process will not restart this window automatically.
 
-**多用户网关** 不自动重启。管理员可在维护窗口重启服务，新打开的网页和移动客户端会使用更新后的 WASM。浏览器没有权限控制服务器更新。Android 和 iOS 原生外壳仍使用原平台的分发方式。
+The launcher rechecks the signature, version and files and probes the new desktop. The request contains only a version number. The new window waits up to 15 seconds for the old lock. If validation, probing or spawning fails, the old window stays open. Try a manual check or reopen from the original shortcut. A running v0.0.29–v0.0.33 client needs one exit and relaunch.
 
-### 首次安装和旧版过渡
+Administrators schedule gateway restarts to protect other users. Reopen the browser or mobile client to load the new WASM. The browser cannot update the server. Native mobile launchers follow their own distribution channels.
 
-- **Windows x64** 已运行 v0.0.29 或以上版本时，请直接进入 **设置 → 软件更新**，无需下载启用工具。v0.0.29 的历史附件缺少 Windows 发布者签名。看到“发布者未知”时请选择“不运行”。应用内更新另用内置公钥验证 Ed25519 签名。早期 `in-app-only` 版本与当前 `windows-unsigned` 版本的 Windows 程序没有 Authenticode 发布者签名。若设备要求已验证的发布者，请等待完整签名版本。旧版用户请等待带有可信发布者签名的启用工具。工具可识别官方 v0.0.17、v0.0.18、v0.0.19、v0.0.23 和 v0.0.28 的安装版与便携版。
-- **macOS、Linux** 旧程序没有自动更新入口。先使用一次带更新功能的正式版，然后继续从原应用或命令启动。系统包管理器和 Windows 卸载面板可能显示最初安装的版本，以运行时版本为准。
-- **Windows 新用户** 从 v0.0.36 起，可在[最新正式版](https://github.com/spacelibres/spacelibre-termius/releases/latest)选择 `*-windows-x64-setup.exe` 或 `*-windows-x64.zip`。请先阅读[发布者签名和摘要说明](windows-signing.md#windows-首次下载)。文件名以 `.update`、`.signed`、`.json` 结尾的附件供更新程序使用。
+## First install and older releases
 
-## 网关和恢复
+- **Windows x64** users can get `*-windows-x64-setup.exe` and `*-windows-x64.zip` from [Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) from v0.0.36 onward. Read the [Windows signature and checksum guide](windows-signing.md#first-download). Leave `.update`, `.signed` and `.json` to the updater.
+- The historical v0.0.29 downloads and Windows binaries in `in-app-only` and `windows-unsigned` releases have no Authenticode publisher signature. Keep SmartScreen enabled. If Windows reports an unknown publisher, choose **Don't run**. Wait for a trusted helper when required. The helper recognizes official installed and portable v0.0.17, v0.0.18, v0.0.19, v0.0.23 and v0.0.28. From v0.0.29 onward use in-app updates.
+- Older macOS and Linux versions without the updater need one installation of an update-capable release. Continue using the original app or command. Package managers and Windows uninstall records can retain the original version. Check the running version instead.
 
-在运行网关的系统账户下执行命令。自动检查只在启动桌面应用和 `serve` 服务时运行，普通账户管理命令不会发起更新请求。
+## Gateway commands and recovery
 
-| 命令 | 操作 |
+Run as the service account. Only the desktop and `serve` start automatic checks. Account administration commands do not initiate downloads.
+
+| Command | Effect |
 | --- | --- |
-| `spacelibre-gateway --version` | 查看生效版本 |
-| `spacelibre-gateway --update-status` | 查询上次检查状态 |
-| `spacelibre-gateway --check-update` | 立即检查和准备更新 |
-| `spacelibre-gateway --auto-update-off` | 禁止后台下载 |
-| `spacelibre-gateway --auto-update-on` | 恢复后台下载 |
+| `spacelibre-gateway --version` | Print the active version |
+| `spacelibre-gateway --update-status` | Inspect the last check |
+| `spacelibre-gateway --check-update` | Check now and stage an update |
+| `spacelibre-gateway --auto-update-off` | Stop background downloads |
+| `spacelibre-gateway --auto-update-on` | Resume background downloads |
 
-临时设置进程环境变量 `SPACELIBRE_DISABLE_UPDATES=1` 再从原安装目录启动，可以跳过缓存版本和联网检查。Unix 的 root 和有效用户与实际用户不同的进程不会执行用户目录中的更新。运行路径需允许执行程序。需要移除某个缓存版本时，先退出所有客户端、停止网关，再将对应的 `v版本号` 目录移出缓存。若需要长期停留在旧版，请先关闭后台下载。此操作不回退数据格式。
+To troubleshoot a cached release, set `SPACELIBRE_DISABLE_UPDATES=1` temporarily in the process environment and launch from the original installation. This skips cache activation and network checks. Unix root and processes with mismatched real and effective users skip user-directory updates. The filesystem must allow execution.
 
-| 系统 | 更新缓存 |
+| OS | Cache |
 | --- | --- |
 | Windows | `%LOCALAPPDATA%\spacelibre\updates-v1\windows-x64` |
-| Linux | `$XDG_DATA_HOME/spacelibre/updates-v1/linux-amd64`，默认位于 `~/.local/share` |
+| Linux | `$XDG_DATA_HOME/spacelibre/updates-v1/linux-amd64` or `~/.local/share/spacelibre/updates-v1/linux-amd64` |
 | macOS | `~/Library/Application Support/spacelibre/updates-v1/macos-universal` |
 
-原始安装目录和用户保险库独立于缓存。常规升级保留最近两个通过校验的缓存版本和原程序。卸载后如需清理缓存，确认其他同账户程序不再使用它。更新失败时检查网络是否允许 GitHub 及其发布附件的 HTTPS 下载、用户目录权限和磁盘空间，然后重试。无需关闭证书验证。
+To remove a cached version, stop the gateway and all clients first, then move the specific `vVERSION` directory elsewhere. Disable background downloads to stay on an earlier version. This does not roll back data formats. The updater normally keeps two verified cached versions and the original installation. Vaults live separately. Check for other users of the same account's cache before removing it after uninstalling. Check GitHub HTTPS access, disk space and permissions on failure. Keep certificate verification enabled.
 
-## GitHub 事件和签名
+## GitHub release events
 
-[更新工作流](../.github/workflows/update.yml) 使用 GitHub Actions 原生的 [release.published Webhook 事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release)。只有公开发布的正式版可进入更新通道。事件接收端在 GitHub 内，无需额外部署 HTTP 服务或公开客户端端口。客户端定期获取[最新正式版的签名清单](https://github.com/spacelibres/spacelibre-termius/releases/latest/download/spacelibre-update-v1.json)。直接下载请求失败时，使用 GitHub Releases API 按附件名称查找数字 ID 并重试，仍然验证同一签名和摘要。客户端发现新版本会有检查间隔。
+The [update workflow](../.github/workflows/update.yml) uses the [release.published event](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release) for public stable releases. No inbound client port or external webhook server is needed. Clients poll the [signed Latest manifest](https://github.com/spacelibres/spacelibre-termius/releases/latest/download/spacelibre-update-v1.json). If a direct request fails they retry through the GitHub Releases API by asset ID with the same signature and digest checks.
 
-### 同时发布安装包和应用内更新
+### Publish downloads and updates together
 
-推送提交和注释标签后，GitHub 会构建各平台产物。客户端只读取 Latest 中的签名清单。维护者在获得发布授权后，使用持有原更新密钥的 Windows 账户，在干净的完整克隆中运行下列命令。需要 Node.js 24、PowerShell 7、系统 tar 和已登录且能发布版本的 GitHub CLI。
+The release page lists direct downloads for every platform, both Windows SHA-256 digests and update instructions in English and Chinese. Release notes are drawn from the newest entry in each changelog. The two guides in the release notes refer to that tag.
 
-```powershell
-npm run publish:update
-```
+Push the commit and annotated tag first. An authorized maintainer with the original update key runs `npm run publish:update` in a clean full clone on Windows with Node.js 24, PowerShell 7, system tar and authenticated GitHub CLI.
 
-1. [发布脚本](../scripts/release-update.mjs)核对本地 HEAD、远端 main、注释标签、版本历史和文档，要求目标版本高于 Latest。构建和发布检查按事件中的提交 SHA 检出完整历史，验证注释标签仍指向同一提交。脚本最多等待对应标签的构建约 60 分钟，并行下载五份构建产物，逐个核对 GitHub Actions 构建来源和 SHA-256。ZIP 经校验后保存在 `output/channel-版本号`，使用 Windows 系统 tar 从磁盘按文件名读取，拒绝缺失或重复的目标。单份下载超时为 15 分钟。网络中断且还未创建草稿时，可重试同一命令。重试只复用摘要与本次构建一致的完整归档。仅需本地准备时使用 `node scripts/release-update.mjs`，不会上传或发布。
-2. 发布脚本从同一个 Windows 构建归档提取 NSIS 安装包和便携 ZIP，执行 `node scripts/build-updates.mjs --windows-unsigned`。检查安装包版本、文件描述及未签名状态，使用便携包和其他平台归档按[固定文件列表](../updates/files.json)生成三个桌面更新。Ed25519 签名清单内的 `windows-unsigned` 标记对应六个直接下载文件（Windows 安装包和便携版、DEB、PKG、Android 预览包与 iOS 模拟器包）和三个更新包。发布说明列出 Windows 下载链接、发布者签名状态和 SHA-256。旧版 `in-app-only` 仍只允许其中四个非 Windows 下载，不向历史版本追加附件。
-3. 在草稿中一起上传上述九个附件、`.signed` 和内容相同的 `spacelibre-update-v1.json`，共 11 个。切换 Latest 前核对签名、版本、附件名单、字节数和 [GitHub 提供的 SHA-256](https://docs.github.com/en/rest/releases/assets)。失败时检查草稿和构建来源，不手工发布不完整的草稿。脚本不会覆盖同名 Release。
-4. 发布后由 GitHub 的发布事件再次验证历史、签名、所有附件及线上清单。核对 [Latest](https://github.com/spacelibres/spacelibre-termius/releases/latest) 版本和 [Actions 结果](https://github.com/spacelibres/spacelibre-termius/actions/workflows/update.yml)。在目标平台设置 `SPACELIBRE_TEST_PUBLISHED_UPDATE=1` 后执行 `cargo test --release --locked --bin spacelibre-termius published_channel`，在临时缓存验证真实下载和试启动。用旧版网关执行 `spacelibre-gateway --check-update`，再从相同入口运行 `spacelibre-gateway --version` 确认升级生效。
+1. The [publisher](../scripts/release-update.mjs) checks HEAD, remote main, tag, history, documentation and a version above Latest. The workflow checks out the event commit with full history. The publisher waits up to 60 minutes for a successful tag build, downloads five archives in parallel and verifies provenance and SHA-256. Each download has 15 minutes. It reads verified ZIPs from `output/channel-VERSION` and rejects missing or duplicate members. Before a draft exists, rerun after a network failure to reuse matching archives. Use `node scripts/release-update.mjs` to prepare only.
+2. Both Windows files come from one build. `node scripts/build-updates.mjs --windows-unsigned` checks setup version, description and signature state. It creates three desktop updates using the [fixed file list](../updates/files.json). The signed manifest binds the setup EXE, portable ZIP, DEB, PKG, Android preview, iOS simulator and all three update payloads. Historical `in-app-only` releases exclude both Windows downloads. Leave their attachments intact.
+3. Upload these nine assets plus `.signed` and the identical `spacelibre-update-v1.json` to the draft. Check all 11 names, byte counts, [GitHub digests](https://docs.github.com/en/rest/releases/assets), version and signature before promoting to Latest. Investigate incomplete drafts. The script does not overwrite releases.
+4. Check [Latest](https://github.com/spacelibres/spacelibre-termius/releases/latest) and the [event workflow](https://github.com/spacelibres/spacelibre-termius/actions/workflows/update.yml). Set `SPACELIBRE_TEST_PUBLISHED_UPDATE=1` and run `cargo test --release --locked --bin spacelibre-termius published_channel` for a temporary-cache download and startup probe. From an older gateway run `spacelibre-gateway --check-update` and `spacelibre-gateway --version` through the same entry point.
 
-### 使用 Windows 发布者签名和旧版启用工具的发布
+### Publisher-signed Windows release
 
-按[签名说明](windows-signing.md)生成正式 Windows 附件，将同一标签且核对过来源和摘要的 DEB、PKG 放入 `output`。执行不带参数的 `node scripts/build-updates.mjs`，核验 Windows 发布者身份和时间戳，将独立安装包、便携包及启用工具纳入发布检查。使用维护者身份将这些文件、三个更新包和签名文件上传至草稿，核对后发布为 Latest。发布工作流验证通过后补齐缺少的清单，已有清单必须与签名文件逐字节一致。按上一节相同步骤验收。
+Build the [signed files](windows-signing.md). Place verified DEB and PKG files from the same tag in `output`. Run `node scripts/build-updates.mjs` without arguments to check publisher and timestamp and include setup, portable ZIP and migration helper. Upload these, the three updates and signature to a draft, check and publish as Latest. The event workflow adds a missing manifest or verifies an existing one byte for byte. Repeat the acceptance checks above.
 
-客户端始终使用内置公钥验签，限定仓库、平台、规范版本号、下载和解压大小，逐项核对 SHA-256。两个程序试启动通过后才将临时目录改名。下次启动复验缓存，遇到损坏的文件则跳过该版本。检查和安装不会读取或提交保险库内容。
+Clients pin the public key, repository, platform, version format, paths and size limits. Each file must match SHA-256. Both programs are probed before promoting the temporary directory. The next launch rechecks cached files and skips damaged versions. Updates neither read nor upload vault contents.
 
-签名公钥保存在 `updates/public-key.txt`。发布私钥由 Windows [DPAPI CurrentUser](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.dataprotectionscope) 保护，文件位于发布账户的 `%LOCALAPPDATA%\spacelibre\release-keys\spacelibre-ssh-v1.dpapi`。需要妥善备份发布账户及其恢复材料，单独复制密钥文件不能保证在另一台机器上解密。不要在已有通道重新初始化密钥。轮换公钥前须用旧密钥签署过渡版本，并确保旧客户端仍有可信的升级路径。
+The public key is `updates/public-key.txt`. The private key is protected with [DPAPI CurrentUser](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.dataprotectionscope) at `%LOCALAPPDATA%\spacelibre\release-keys\spacelibre-ssh-v1.dpapi`. Protect the publishing account and recovery material. Copying the file alone may not recover it. Never reinitialize an existing channel. Key rotation needs a transition signed by the previous key so older clients retain a trusted path.

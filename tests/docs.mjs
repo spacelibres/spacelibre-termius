@@ -8,6 +8,7 @@ import {
   readFileSync,
   writeFileSync,
   rmSync,
+  readdirSync,
   existsSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -77,12 +78,45 @@ try {
   assert(
     read("output/manual/features.md").includes("/blob/v" + v + "/src/main.rs"),
   );
+  for (const name of ["README", "CHANGELOG", "features", "web"]) {
+    const manual = read("output/manual/" + name + ".md");
+    assert(manual.includes("## 简体中文\n"));
+    assert(manual.includes("](" + name + ".md#简体中文)"));
+  }
+  node("scripts/docs.mjs", "--wiki");
+  const pages = readdirSync(join(dir, "output/wiki-pages"));
+  assert.equal(pages.length, 24);
+  for (const page of pages) {
+    const body = read("output/wiki-pages/" + page);
+    for (const [, slug] of body.matchAll(
+      /github\.com\/spacelibres\/spacelibre-termius\/wiki\/([^)\s#]+)/g,
+    )) {
+      assert(
+        pages.includes(slug + ".md"),
+        page + " links to missing page " + slug,
+      );
+    }
+    if (!page.startsWith("_")) {
+      const other = page.endsWith("-zh-CN.md")
+        ? page.slice(0, -9)
+        : page.slice(0, -3) + "-zh-CN";
+      assert(
+        body.includes("/wiki/" + other + ")"),
+        page + " must link to its translation",
+      );
+    }
+  }
   const next = "0.0." + (Number(v.split(".")[2]) + 1);
   const previous = read("CHANGELOG.md");
   const heading = "## [" + next + "] - 2026-12-21\n\n- 增加网关命令示例。\n\n";
   const log = (description) =>
     previous.replace(/^## /m, heading + description + "## ");
   write("CHANGELOG.md", log(""));
+  const zhLog = read("CHANGELOG.zh-CN.md").replace(
+    /^## /m,
+    heading + "### 验证\n\n- 核对了命令输出。\n\n## ",
+  );
+  write("CHANGELOG.zh-CN.md", zhLog);
   node("scripts/version.mjs", "--bump");
   for (const p of ["Cargo.lock", "web/Cargo.lock"]) {
     write(
@@ -94,9 +128,9 @@ try {
   git("add", "-A");
   rejected(/速查与源码不一致/);
   node("scripts/docs.mjs", "--write");
-  git("add", "docs/reference.md");
+  git("add", "docs/reference.md", "docs/reference.zh-CN.md");
   rejected(/验证结果/);
-  const valid = log("### 验证\n\n- 核对了命令输出。\n\n");
+  const valid = log("### Verification\n\n- Compared command output.\n\n");
   write("CHANGELOG.md", valid);
   git("add", "CHANGELOG.md");
   const web = read("docs/web.md");
@@ -119,6 +153,18 @@ try {
   rejected(/网关命令不存在/);
   write("docs/web.md", web + "\n补充使用方法与权限说明。\n");
   git("add", "docs/web.md");
+  rejected(/请同步中英文文档/);
+  const zhWeb = read("docs/web.zh-CN.md");
+  write("docs/web.zh-CN.md", zhWeb.replace("](web.md)", "](README.md)"));
+  git("add", "docs/web.zh-CN.md");
+  rejected(/缺少语言切换链接/);
+  write("docs/web.zh-CN.md", zhWeb + "\n补充使用方法与权限说明。\n");
+  git("add", "docs/web.zh-CN.md");
+  write("CHANGELOG.zh-CN.md", zhLog.replace("2026-12-21", "2026-12-20"));
+  git("add", "CHANGELOG.zh-CN.md");
+  rejected(/版本、日期/);
+  write("CHANGELOG.zh-CN.md", zhLog);
+  git("add", "CHANGELOG.zh-CN.md");
   write("CHANGELOG.md", valid.replace("## [" + v + "]", "## [0.0.0]"));
   git("add", "CHANGELOG.md");
   rejected(/原有记录/);
@@ -132,7 +178,9 @@ try {
     "Cargo.lock",
     "web/Cargo.lock",
     "CHANGELOG.md",
+    "CHANGELOG.zh-CN.md",
     "docs/reference.md",
+    "docs/reference.zh-CN.md",
   ];
   const saved = backup.map(read);
   const jump = "0.0." + (Number(v.split(".")[2]) + 2);

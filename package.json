@@ -1,10 +1,11 @@
 {
   "name": "spacelibre-termius",
-  "version": "0.0.36",
+  "version": "0.0.37",
   "private": true,
   "type": "module",
   "scripts": {
     "prepare": "node scripts/install-hooks.mjs",
+    "docs:wiki": "node scripts/docs.mjs --wiki",
     "docs:sync": "node scripts/docs.mjs --write",
     "docs:check": "node scripts/docs.mjs",
     "docs:staged": "node scripts/docs.mjs --staged",

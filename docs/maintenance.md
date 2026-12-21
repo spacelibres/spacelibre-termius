@@ -1,30 +1,32 @@
-# 维护与提交检查
+# Contributor and release guide
 
-## 文档对应关系
+**English** · [简体中文](maintenance.zh-CN.md) · [Wiki](https://github.com/spacelibres/spacelibre-termius/wiki) · [Downloads](https://github.com/spacelibres/spacelibre-termius/releases/latest)
 
-每次提交同时更新本表涉及的说明。跨模块改动按每一行分别核对。新增文件、删除和改名均计入变更。只修内部实现时，记录实际修复的边界、回归场景或验证方法。仅改文档时，仍要维护版本、锁文件、速查页和变更日志。
+Check `git status -sb` and `node scripts/version.mjs` before work. Each small, verified milestone gets a single commit, patch increment and annotated tag. Follow the [repository rules](../AGENTS.md).
 
-| 修改范围 | 同步文档 |
+## Documentation by module
+
+| Changed area | Update both languages of at least one listed guide |
 | --- | --- |
-| 桌面 Rust、界面、VI、语言、桌面测试 | [功能表](features.md)或[使用说明](../README.md) |
-| Web 网关、WASM、浏览器、网关测试 | [网关指南](web.md) |
-| Android、iOS、移动入口及移动测试 | [网关指南](web.md)或[功能表](features.md) |
-| 更新内核、旧版启用工具、更新界面、更新发布、构建归档提取和校验 | [更新指南](updates.md) |
-| Windows 签名、运行库、安装器与签名测试 | [签名说明](windows-signing.md)或[使用说明](../README.md) |
-| 版本、文档检查、Git 钩子、验证脚本和文档工作流 | 本指南或[工程规则](../AGENTS.md) |
-| 构建、依赖、其他打包和新增未分类文件 | [使用说明](../README.md)或本指南 |
+| Desktop Rust, UI, branding, locales and desktop tests | [Features](features.md) or [README](../README.md) |
+| Gateway, browser, WASM and gateway tests | [Web](web.md) |
+| Android, iOS, launchers and mobile tests | [Web](web.md) or [features](features.md) |
+| Update engine, migration, update UI, release archives or publishing | [Updates](updates.md) |
+| Windows packaging, runtime or signing | [Signing](windows-signing.md) or [README](../README.md) |
+| Hooks, documentation checks, versioning or verification scripts | This guide or [rules](../AGENTS.md) |
+| Dependencies, other packaging, builds or unmapped files | [README](../README.md) or this guide |
 
-版本文件的纯补丁号变动不额外触发依赖文档规则。测试与说明应具体到修改的功能。说明中写清入口、默认行为、操作示例、故障处理、适用系统和验证范围。新增命令时同步 Rust 的 `USAGE`、分发逻辑、[网关指南](web.md)和测试。新增目录时同步 [检查脚本](../scripts/docs.mjs)的文件映射。
+Pure patch substitutions in version files do not require dependency notes. Document entry points, defaults, examples, failure handling, platform limits and evidence. For a new command update Rust `USAGE`, dispatch, web documentation and tests. Extend the [mapping](../scripts/docs.mjs) for new directories. Keep the default English file and its `.zh-CN.md` counterpart together. The wiki uses the same sources.
 
-## 初始化
+## Setup
 
-在完整 Git 克隆中运行 `npm ci`。项目的 `prepare` 只对本仓库设置 `core.hooksPath=.githooks`。已有依赖时可直接运行 `npm run prepare`。使用 `git config --local --get core.hooksPath` 核对。发现自定义钩子时初始化会停止，先将原有逻辑与本仓库检查合并，避免覆盖。禁用 npm 生命周期脚本的环境需显式运行初始化。
+In a full clone, run `npm ci`. The prepare lifecycle sets local `core.hooksPath=.githooks`. With dependencies installed or scripts disabled, run `npm run prepare` explicitly. Check with `git config --local --get core.hooksPath`. If custom hooks exist, merge their behavior before initialization instead of replacing them.
 
-## 提交顺序
+## Commit sequence
 
-1. 运行 `git status -sb` 和 `node scripts/version.mjs`，确认基线。完成实现与针对性测试，按上表核对所有涉及的文档。
-2. 在 [CHANGELOG](../CHANGELOG.md) 第一条历史记录之前新增一个版本，标题格式为 `## [0.0.N] - YYYY-MM-DD`。使用北京时间，末位比上一版大 1。用列表说明行为变化，另加 `### 验证` 小节和结果列表。标注失败、跳过或仍需真实环境的部分。
-3. 在仓库根目录运行以下命令。第二条命令先构建桌面资源供 Rust 嵌入。生成的[速查页](reference.md)必须与代码一致。
+1. Review the baseline, implement and run focused tests. Update the documents above in English and Chinese.
+2. Prepend one `## [0.0.N] - YYYY-MM-DD` entry to each [changelog](../CHANGELOG.md), dated in Beijing. Increment the last component once. Include changes and a list of results and limits under `### Verification` in English and `### 验证` in Chinese. Preserve earlier entries.
+3. From the root, build frontend resources before checking Rust and regenerate both [references](reference.md).
 
 ```sh
 node scripts/version.mjs --bump
@@ -36,17 +38,20 @@ npm run docs:check
 npm run test:docs
 ```
 
-4. 按[完整验证步骤](../README.md#构建与验证)准备依赖，提交前在 Windows 执行 `./scripts/verify.ps1 -Release -Pending`。涉及打包时执行 `./scripts/installer.ps1 -Smoke`。确认测试结果后更新验证记录。普通测试输出位于 `output/unsigned`，签名验证和正式发布分开进行。
-5. 用 `git add --` 指定本次文件，检查 `git diff --cached` 和 `npm run docs:staged`。提交时自动执行空白检查和暂存快照检查。漏暂存的工作区说明不能补齐暂存区的缺口。修改后重新暂存并复查。
-6. 以 `v0.0.N 具体变化` 为提交信息，使用 `git tag -a v0.0.N -m "版本说明"` 创建同一提交的带注释标签。将 N 和说明替换为本次实际内容。执行 `node scripts/history.mjs` 和 `npm run docs:history`。主分支按项目流程使用 `git push --atomic origin main --follow-tags` 推送。
+4. Install the [test dependencies](../README.md#build-and-verify). Run `./scripts/verify.ps1 -Release -Pending` on Windows and `./scripts/installer.ps1 -Smoke` for packaging changes. Record actual outcomes. Ordinary test outputs go to `output/unsigned`.
+5. Use `git add --` with explicit paths, `git diff --cached` and `npm run docs:staged`. Hooks check whitespace and the staged snapshot. Restage fixes before committing.
+6. Use `v0.0.N description` as the subject and `git tag -a v0.0.N -m "release description"` on the same commit. Run `node scripts/history.mjs` and `npm run docs:history`. With authorization, push via `git push --atomic origin main --follow-tags`.
 
-## 发布验收
+## Wiki publication
 
-推送后核对文档检查和跨平台构建。在授权发布时使用持有本地更新密钥的 Windows 账户运行 `npm run publish:update`。核对 Windows 安装包、便携版、签名状态和对应的 SHA-256。带发布者签名的安装包及启用工具另走[发布者签名流程](windows-signing.md)。在 Windows 使用 `node tests/update-channel.mjs` 验证发布归档、签名和附件限制。按[更新指南](updates.md)核对 GitHub Latest 与源码版本、事件工作流、清单签名、实际下载、试启动和重启后的版本。发布失败时记录卡住的步骤和仍可用的版本，不把成功构建当作用户已收到更新。
+Run `npm run docs:wiki` to validate the working copy and render English and Chinese pages, sidebar and footer in `output/wiki-pages`. The command makes no network changes. For an authorized update, clone [the wiki](https://github.com/spacelibres/spacelibre-termius/wiki) from `https://github.com/spacelibres/spacelibre-termius.wiki.git` or fast-forward your existing wiki checkout. Compare generated pages with the current files, preserve independent edits, and commit the reviewed pages to the wiki repository. Use a normal push. Verify both home pages and their links after publication. The wiki is versioned separately from application code.
 
-## 检查范围和限制
+## Release verification
 
-- 工作区检查验证两套 Cargo 与 npm 的版本、变更日志首条、速查页、Markdown 行内相对链接和标题、网关配置变量、更新间隔和迁移版本等。速查页从源码提取网关帮助、HTTP 路由、更新平台、语言和 npm 命令。
-- 提交检查还会对照父版本，要求原有变更日志保持不变，并核对每个修改模块对应的手写文档。只改排版、注释或替换版本号不算有效说明。
-- 推送前及 GitHub 的分支、标签和拉取请求检查以 v0.0.30 为历史基线，按第一父链逐次验证版本、变更记录和模块说明，防止后续补写掩盖漏项。检查脚本有变动时，旧版本保留速查页版本核对，使用当前脚本生成的版本做完整内容核对。标签打包和正式更新发布前复查版本历史。使用完整克隆和全部标签，按单线历史维护本仓库。GitHub Actions 中执行版本历史检查的任务应以事件提交 SHA 和 `fetch-depth: 0` 检出。按标签引用检出时，当前标签在运行器上可能只保留提交对象，导致 `commit` 与 `tag` 校验失败。保留注释标签检查，通过 `git ls-remote` 核对远端的标签对象和对应提交。
-- 自动检查能识别结构、字段与对应文件变化。文字是否准确、命令是否可复现、权限与限制是否完整仍须人工审阅。GitHub 检查报告失败不会撤销已经到达远端的提交。
+Check documentation and platform jobs. Run `node tests/update-channel.mjs` on Windows. With authorization and the original key use `npm run publish:update`. Confirm setup, portable ZIP, publisher status and SHA-256. See [signing](windows-signing.md) for the trusted publisher path and [updates](updates.md) for Latest, workflow, signed manifest, download, probe and restart checks. Record blockers and the last available version when publication fails.
+
+## What checks cover
+
+Checks compare versions, both changelogs, language links, generated references, commands, local links and headings, configuration variables, update interval and legacy version list. The staged comparison requires meaningful module documentation. Review behavior, wording and platform claims manually.
+
+History checks follow first parents after v0.0.30 and use the full Git history and annotated tags. Check out the event SHA with `fetch-depth: 0` in CI to preserve the tag object. Older reference formats retain their version check. Do not run old scripts on a signing host. Compare tag object and commit with `git ls-remote`.

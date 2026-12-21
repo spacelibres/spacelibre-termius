@@ -1,22 +1,24 @@
-# spacelibre SSH Web
+# Web gateway and mobile clients
 
-浏览器使用 Rust WebAssembly 管理会话和消息，原生网关提供网页、WebSocket 和系统 OpenSSH。网关运行在能访问目标主机的电脑上。客户端只需支持 WebAssembly 与 WebSocket 的现代浏览器。桌面端可独立运行。
+**English** · [简体中文](web.zh-CN.md) · [Wiki](https://github.com/spacelibres/spacelibre-termius/wiki) · [Downloads](https://github.com/spacelibres/spacelibre-termius/releases/latest)
 
-运行 `spacelibre-gateway --help` 查看命令和参数，用 `spacelibre-gateway --version` 查看实际生效版本。[命令和接口速查](reference.md)列出命令、网关路由和配置变量。[更新指南](updates.md)说明如何检查更新与安排重启。管理菜单和一次性管理命令不会启动后台下载。
+The Rust WebAssembly client manages sessions and messages in your browser. A native gateway serves the site, runs WebSockets and connects to targets using system OpenSSH. Place it on a machine that can reach your hosts. Modern browsers need WebAssembly and WebSocket support. The desktop app also works independently.
 
-## 本机快速开始
+Run `spacelibre-gateway --help` for syntax or `spacelibre-gateway --version` for the active version. See the [command and API reference](reference.md) and [update guide](updates.md). One-shot commands and the management menu do not start automatic downloads.
 
-1. 确认网关电脑已安装系统 OpenSSH 客户端。Windows 在开始菜单打开 **spacelibre SSH Web**，或双击便携包中的 `spacelibre-gateway.exe`。Ubuntu 在终端运行 `spacelibre-gateway`。macOS 在终端运行 `"/Applications/spacelibre SSH.app/Contents/Helpers/spacelibre-gateway"`。
-2. 输入 `1` 新建网关账号，使用小写字母、数字、下划线或短横线，最多 64 个字符。保存只显示一次的访问令牌。每人建立独立账号，不共享令牌。
-3. 输入 `2`，依次填写账号、主机标识、显示名称、服务器地址、SSH 端口和远程用户名。主机标识在账号内唯一，例如 `dev`。端口直接回车使用 22。输入 `7` 核对授权。
-4. 输入 `3` 并保留窗口。用浏览器打开 [本机登录页](http://127.0.0.1:8787)，输入网关账号和令牌。首次连接前，向管理员独立核对服务器给出的 SHA256 指纹，仅在一致时输入 `yes`，再按提示输入远端密码。若指纹变化，停止连接并联系管理员核查。
-5. 用退出按钮关闭自己的终端。管理员可另开管理窗口，输入 `4` 撤销主机、`5` 重发令牌或 `6` 停用账号。重发令牌会恢复已停用的账号。账号授权列表变动会结束该账号的现有连接，需要重新登录。按 Ctrl+C 停止服务。
+## Local quick start
 
-网关不随安装器自动启动。默认私有目录为 Windows 的 `%LOCALAPPDATA%\spacelibre\gateway` 和 Linux、macOS 的 `~/.local/share/spacelibre/gateway`。目录中保留令牌摘要、明文目标列表及每个用户的已知主机记录。卸载会保留数据。请限制目录权限，只允许网关管理员读写。终端历史可能保留令牌显示内容，使用私有终端，结束后清除其滚动记录。
+1. Install OpenSSH Client on the gateway machine. On Windows, open **spacelibre SSH Web** in Start or run `spacelibre-gateway.exe` from the portable folder. On Ubuntu run `spacelibre-gateway`. On macOS run `"/Applications/spacelibre SSH.app/Contents/Helpers/spacelibre-gateway"`.
+2. Choose `1` to create an account. Use up to 64 lowercase letters, digits, underscores or hyphens. Save the access token immediately. It appears once. Give each person their own account.
+3. Choose `2` and enter the account, host ID, display name, address, SSH port and remote username. Each account needs unique host IDs such as `dev`. Press Enter for port 22. Check grants with `7`.
+4. Choose `3` and keep the window open. Visit the [local login page](http://127.0.0.1:8787) with your gateway account and token. Verify the SHA256 fingerprint separately with the server administrator before entering `yes` and the remote password. Stop and investigate unexpected changes.
+5. Sign out to close your terminals. In a separate management window, choose `4` to revoke a host, `5` to rotate the token or `6` to disable an account. Rotation reactivates a disabled account. Changes to grants end that account's current connections. Press Ctrl+C to stop the server.
 
-## 多人远程访问
+The installer leaves the gateway stopped. Protect its private directory so only administrators can access token digests, plaintext target lists and per-user known hosts. Windows defaults to `%LOCALAPPDATA%\spacelibre\gateway`. Linux and macOS use `~/.local/share/spacelibre/gateway`. Uninstalling preserves data. Use a private terminal and clear the scrollback after viewing tokens.
 
-在独立低权限系统账号下运行网关。以下是 Linux 命令示例，主机名、用户名和公开域名需换成实际值。通过受保护的独立渠道向每位用户分发对应的令牌。不要将令牌放进 URL 或脚本。
+## Remote access for multiple users
+
+Run under a dedicated low-privilege account. Replace the Linux examples with real domains, hostnames and users. Send individual tokens over a separate protected channel. Keep them out of URLs and scripts.
 
 ```sh
 dir="$HOME/.local/share/spacelibre/gateway"
@@ -27,7 +29,7 @@ spacelibre-gateway grant "$dir" bob test "Testing" test.example.org 22 qa
 spacelibre-gateway serve "$dir" 8787 https://ssh.example.org
 ```
 
-网关只绑定 `127.0.0.1`。在同一台机器上配置有有效证书的 HTTPS 反向代理，将整个独立站点转给网关，保留浏览器的 Origin，允许 `/session` 的 WebSocket 升级。外部来源必须精确匹配协议、域名和非默认端口，不带路径或结尾斜杠。Caddy 配置示例如下。
+The gateway binds only to `127.0.0.1`. On the same machine, proxy a dedicated HTTPS site with a valid certificate. Preserve the browser Origin and allow the WebSocket upgrade on `/session`. Match the external scheme, hostname and non-default port exactly, without a path or trailing slash. A minimal Caddy configuration follows.
 
 ```caddyfile
 ssh.example.org {
@@ -35,7 +37,7 @@ ssh.example.org {
 }
 ```
 
-管理员在另一个终端按需执行以下命令。访问令牌遗失时使用 rotate。已知主机记录由管理员在核实密钥变更后维护。
+Use a second terminal to revoke grants, rotate lost tokens or disable accounts. Administrators should independently confirm key changes before maintaining known hosts.
 
 ```sh
 dir="$HOME/.local/share/spacelibre/gateway"
@@ -44,16 +46,17 @@ spacelibre-gateway rotate "$dir" bob
 spacelibre-gateway disable "$dir" alice
 ```
 
-## 使用边界
+## Access limits and trust
 
-- 网关和 HTTPS 代理可接触终端输入和远程口令，必须由可信管理员维护。SSH 连接从网关发起。使用独立远端账号及主机侧权限控制。授权列表只限制首个 SSH 目标，不限制远端 Shell 内的操作。
-- 每个账号最多同时登录 4 个浏览器连接，每个连接最多 8 个终端，整个服务最多 64 个 WebSocket 连接。连续 30 分钟没有终端操作或有效交互请求，或连接满 8 小时会退出。终端输出、心跳、团队列表和保险库同步不会重置空闲计时。每条 WebSocket 消息或帧上限为 100000 字节。约每 3 秒重新检查授权。断线关闭终端，长任务请在远端使用终端复用器。
-- 浏览器支持密码与键盘交互认证、终端查找、复制粘贴和 ANSI 导出。查找可区分大小写、全字匹配，Enter 和 Shift + Enter 切换结果。终端获取焦点后，Ctrl + Shift + M 标记当前行，Ctrl + Shift + ↑ / ↓ 定位 OSC 133 A 提示符或手动标记。浏览器或系统可能占用快捷键，也可在查找栏使用按钮。多行粘贴需要确认。导出的明文可能含有敏感信息。浏览器不开放网关本机 Shell、桌面保险库、私钥、代理转发、端口转发、串口或 SFTP。网关账号与操作系统账号相互独立。协作权限和加密保险库仅适用于同一网关的用户。
-- 桌面和浏览器界面提供 22 种语言、23 个选项。管理菜单为中英双语。浏览器中显示的系统 SSH 提示使用网关的语言。远程部署前请验证 HTTPS、来源限制、网络访问控制、日志脱敏和撤权行为。
+- The gateway and HTTPS proxy can see terminal input and remote passwords. Use trusted administrators. SSH originates at the gateway. Grants limit the initial destination only. Use separate remote accounts and server-side controls to restrict shell activity.
+- Each account allows four browser connections with eight terminals each. The service allows 64 WebSockets in total. Sessions expire after 30 minutes without terminal input or qualifying interaction, or after eight hours. Output, heartbeat, team lists and vault refreshes do not reset the idle timer. Messages and frames are limited to 100,000 bytes. Authorization is rechecked about every three seconds. A disconnect closes terminals. Use a remote terminal multiplexer for long jobs.
+- Browsers support password and keyboard-interactive login, clipboard actions, case-sensitive and whole-word search, and ANSI export. Enter and Shift + Enter navigate results. Ctrl + Shift + M adds a mark. Ctrl + Shift + ↑ or ↓ navigates manual marks and OSC 133 A prompts. Use the search toolbar if the OS reserves a shortcut. Multiline paste needs confirmation. Plaintext exports may contain secrets.
+- Browser users cannot access the gateway's local shell, desktop vault, private keys, agent forwarding, tunnels, serial ports or SFTP. Gateway accounts are independent of OS accounts. Sharing and vaults are scoped to one gateway.
+- Desktop and web support 22 languages and 23 locales. The administrator menu is bilingual. System SSH prompts use the gateway language. Check HTTPS, origin validation, network restrictions, log redaction and revocation before deployment.
 
-## 团队权限和共享终端
+## Teams and shared terminals
 
-本机菜单 `8` 设置指定账号在团队中的角色，`7` 列出成员关系。也可以用以下命令操作。每次权限变化后重新登录。
+Use menu `8` to change membership and `7` to list it. Sign in again after changes.
 
 ```sh
 spacelibre-gateway team "$dir" alice ops write
@@ -62,42 +65,42 @@ spacelibre-gateway team "$dir" charlie ops write
 spacelibre-gateway team "$dir" charlie ops remove
 ```
 
-写入成员在自己的 SSH 标签中完成登录后，打开「协作」，选择团队，默认只旁观。勾选「共同操作」将允许该团队的写入成员用发起者的 SSH 身份输入。加入者还必须单独获得相同地址、端口、远程用户名的授权，主机标识可以不同。只读成员不能输入或发起共享。加入者只看到加入后的输出，当前不回放历史屏幕。发起者决定终端尺寸，参与者窗口尺寸不同可能导致全屏程序显示错位。
+A writer can sign into SSH, open **Collaboration** and select a team. Sharing starts view-only. Enabling shared input allows other writers to type **as the owner's SSH identity**. Each participant also needs an individual grant for the same address, port and remote username. Host IDs may differ. Readers can watch and cannot initiate sharing or type. Participants see new output only. The owner controls dimensions, which can affect full-screen programs on other screens.
 
-共享期间，获准成员能看到终端新输出。输入口令、查看敏感文件或交接 SSH 身份前，选择「结束共享」。关闭原标签、发起者离线或撤销其授权会结束共享。连接断开后不保留协作房间。共享只在同一网关进程内生效。
+End sharing before entering passwords, viewing sensitive files or handing off an identity. Closing the original tab, losing the owner connection or revoking the owner's grant ends sharing. Rooms exist only in one running gateway process.
 
-## 个人和团队加密保险库
+## Personal and team vaults
 
-1. 登录后点盾牌图标，选择「个人」或一个团队。管理员可以在菜单中配置只读或写入权限。主机权限和保险库权限分别管理，团队成员可读该团队的全部保险库条目。
-2. 首次写入前复制浏览器生成的 32 字节随机密钥，另存到密码管理器。确认保存密钥后，添加标题和文本，点击「保存」。要共享日志，在终端工具栏点「归档到保险库」，选择团队，解锁、检查并删去敏感内容后保存。不会自动录制终端。每个库的明文 JSON 上限为 60 KiB。
-3. 在另一台设备登录同一网关，选中同一保险库并输入密钥。通过其他安全渠道分发团队密钥。网关不会接收密钥或为丢失的密钥提供恢复。关闭面板后需要重新输入密钥。
-4. 未编辑时每 5 秒同步一次。并发写入时检查版本号，旧版本会被拒绝。将本地修改另存，再刷新解锁、合并并保存。关闭窗口、切换保险库或退出登录时未保存的修改会丢失。
+1. Open the shield after login and select a personal or team vault. Administrators set read or write access via the menu. Host and vault permissions are separate. Team membership grants access to all entries in the team vault.
+2. Save the browser-generated 32-byte random key in a password manager before the first write. Confirm that you saved it, enter a title and text, then save. To share a log, use **Archive to vault**, select the team, unlock, review and redact before saving. Recording is manual. Plaintext JSON is limited to 60 KiB per vault.
+3. On another device, use the same gateway and vault and supply the key. Distribute team keys separately. The gateway receives no key and cannot recover it. Closing the panel requires another unlock.
+4. The browser refreshes every five seconds when idle. A stale version is rejected. Keep your edits elsewhere, refresh, unlock, merge and save. Closing, switching vaults or signing out discards unsaved edits.
 
-使用浏览器 Web Crypto 的 AES-256-GCM，加密时绑定库标识和版本号，每次写入生成独立 12 字节随机 IV。管理员可以看到成员、访问时间、数据大小和版本号。该设计要求用户信任交付客户端代码的服务及终端设备。服务器回滚、恶意修改网页代码和已经下载的数据不在保护范围内。移除成员无法收回已有密钥和副本。换密钥时建立新团队、仅授权保留的成员，并在新库中重新保存必要内容。桌面 DPAPI 或钥匙串保险库、已保存 SSH 凭据不会上传。
+Web Crypto uses AES-256-GCM with the vault ID and version bound to each write and a fresh 12-byte random IV. Administrators see membership, access times, size and version. Users must trust their devices and the service delivering client code. This design does not protect against rollback, malicious frontend changes or copies already downloaded. Removing a member cannot revoke a copied key. For rotation, create a new team with the remaining users and save selected data in a new vault. Local desktop vaults and SSH credentials stay on the desktop.
 
-## 动态口令、登录代理和审计
+## TOTP, proxy sign-in and audit
 
-- 在本机受保护的终端选择菜单 `9` 或运行 `spacelibre-gateway totp-enable "$dir" alice`。将输出的私密 otpauth URI 导入验证器。登录时输入 6 位 TOTP。每 30 秒仅接受当前时间步的验证码，每步最多 5 次，成功后不能重用。需要校准系统时间。丢失设备由本机管理员用菜单 `10` 停用并重新绑定。账号文件含可恢复的验证器种子，需限制文件访问权限。
-- 菜单 `11`、`spacelibre-gateway audit "$dir"` 或 `spacelibre-gateway audit "$dir" alice` 可查看全局或单一账号作为操作人的记录。管理员操作显示为 `@admin`。私有目录中的 `audit.jsonl` 记录 Unix 秒、操作人、操作和资源，涵盖登录、授权、打开终端请求、共享、API 和保险库读写。记录请求不代表远端认证成功。不会记录终端内容、访问令牌或密钥。存储管理员可改写文件，生产环境需独立转存和轮转。
-- 已部署 SAML 服务提供方的环境可采用受信反向代理。使用独立 HTTPS 域名，在网关私有目录中新建 `sso.json`，包含字符串 `proxy_secret`（至少 32 个字符，使用随机生成的独立秘密）和 `domains`（例如 `["example.org"]`，精确匹配）。用 `spacelibre-gateway sso-link "$dir" alice alice@example.org` 绑定已有账号。绑定后拒绝该账号的令牌登录。通过代理后在登录页填账号、留空令牌，若启用了 TOTP 则照常填写。用 `sso-unlink` 恢复令牌登录并轮换令牌。
-- **代理负责验证身份**。由可信服务提供方验证 SAML 签名、接收方、时效、重放及已验证邮箱。代理必须删除用户传入的 `X-Spacelibre-Proxy`、`X-Spacelibre-Email`，并且只在通过验证后向 WebSocket 升级及 API 请求注入网关共享秘密和真实邮箱。禁止将秘密返回浏览器或写入日志。普通的转发配置不会启用此功能。此代理模式下由代理处理 SAML XML。启用下节的直接登录模式时，网关会自行处理 SAML 响应。身份提供方注销后，已有连接需要在网关撤权或断开。
+- In a protected local terminal use `9` or `spacelibre-gateway totp-enable "$dir" alice`. Import the private otpauth URI into an authenticator. Login uses six digits, the current 30-second interval and at most five attempts per interval. A successful code cannot be reused. Synchronize clocks. If a device is lost, the administrator can disable via `10` and enroll again. Protect the account file containing the recoverable seed.
+- Use `11`, `spacelibre-gateway audit "$dir"` or `spacelibre-gateway audit "$dir" alice` for global or actor-specific history. Administrative actions use `@admin`. The private `audit.jsonl` contains Unix seconds, actor, operation and resource for sign-in, grants, terminal requests, sharing, API and vault access. A request does not prove successful remote authentication. Terminal text, tokens and keys are excluded. Storage administrators can change the file. Arrange separate rotation and archival.
+- For a trusted external SAML service provider, use a dedicated HTTPS origin. In `sso.json` set `proxy_secret` to an independent random secret of at least 32 characters and `domains` to an exact allowlist such as `["example.org"]`. Run `spacelibre-gateway sso-link "$dir" alice alice@example.org`. This disables token sign-in for the linked account. After proxy authentication enter the account and any TOTP, leaving the token blank. Use `sso-unlink` and rotate the token to revert.
+- The proxy must verify SAML signatures, recipient, time, replay protection and email ownership. Strip client-supplied `X-Spacelibre-Proxy` and `X-Spacelibre-Email`. Inject the secret and verified address only into authenticated WebSocket upgrades and API requests. Never expose the secret to browsers or logs. A basic reverse proxy alone is insufficient. Revoke or disconnect existing sessions after IdP logout.
 
-## 网关直接登录 SAML 2.0
+## Direct SAML 2.0 login
 
-可直接把网关配置为服务提供方。浏览器使用 SP 发起的 HTTP-Redirect 和 HTTP-POST 响应。此模式与上面的代理身份映射互斥。先在测试站点部署，保留本机管理权限。
+The gateway can act as a service provider using SP-initiated HTTP-Redirect and HTTP-POST responses. This mode excludes proxy identity mapping. Start on a test site and retain local administrative access.
 
-1. 配置独立的外部 HTTPS 来源。在网关私有目录放入 `saml.json`，例如 `{"issuer":"https://idp.example.org/metadata","domains":["example.org"]}`。将身份提供方的元数据保存为 `idp.xml`，只允许管理员修改。必须通过独立受信渠道核对实体标识、登录 URL 和签名证书。文件本身作为本地信任依据，网关不从网络自动信任元数据、不校验元数据文件自身的签名。证书轮换时重新核对并更新文件、重启网关。
-2. 需要 SP 凭据时，在该目录配置配套的 PEM 文件 `sp.crt` 和 `sp.key`。禁止分发私钥。启动网关后在身份平台导入 `https://你的域名/saml/metadata` 的元数据。用该地址作为 SP 实体标识，回复地址为 `https://你的域名/saml/acs`。配置签名响应或断言，NameID 使用已验证、唯一的员工邮箱。响应表单上限 512 KiB。禁止记录响应正文或 Cookie。
-3. 用 `spacelibre-gateway sso-link "$dir" alice alice@example.org` 绑定已建立的账号。打开网关登录页，点击 SAML SSO，完成 IdP 验证后在两分钟内输入本地账号和已启用的 TOTP，提交登录。跳转请求五分钟有效。票据只能尝试登录一次。手机跨站登录请用系统浏览器。
-4. 登录使用 [saml-rs](https://docs.rs/saml-rs/0.10.0/saml_rs/) 的响应验证和重放缓存。请求、票据和重放记录保存在单个网关进程内。反向代理应保持同一进程。已有终端按本地授权、IdP 提供的会话期限和网关最长时限检查。退出终端不会注销身份提供方，未实现 IdP 主动推送的单点登出或 SCIM 自动开户。禁用离职账号时要同步在网关撤权。
+1. Set a dedicated HTTPS origin. Place `saml.json` such as `{"issuer":"https://idp.example.org/metadata","domains":["example.org"]}` and administrator-controlled IdP metadata `idp.xml` in the private directory. Independently check the entity ID, login URL and signing certificate. The local metadata file is the trust anchor. The gateway neither downloads trusted metadata automatically nor verifies the signature of this file. Recheck and replace it on certificate rotation and restart.
+2. For SP credentials place matching PEM files `sp.crt` and `sp.key` there. Keep the key private. Import `https://ssh.example.org/saml/metadata` into the IdP and use that URL as the SP entity ID. Set `https://ssh.example.org/saml/acs` as the reply URL. Sign the response or assertion. Use a unique verified employee email as NameID. The form limit is 512 KiB. Exclude response bodies and cookies from logs.
+3. Link an existing account with `spacelibre-gateway sso-link "$dir" alice alice@example.org`. Choose SAML SSO, authenticate and submit the local account and any TOTP within two minutes. Redirect requests last five minutes. Each ticket permits one attempt. Use a system browser on mobile.
+4. [saml-rs](https://docs.rs/saml-rs/0.10.0/saml_rs/) verifies responses. Requests, tickets and replay state stay in one process. Route all steps to that process. Active sessions follow local grants, IdP expiration and gateway limits. Signing out of the terminal leaves the IdP session active. There is no IdP-initiated single logout or SCIM provisioning. Revoke departing users at the gateway too.
 
-## API Bridge 和 Ansible
+## API Bridge and Ansible
 
-在网关站点对 `/api/v1/hosts` 或 `/api/v1/inventory` 发送 JSON POST，字段为 `account`、`token`、可选的 `otp`。仅返回当前账号可访问的目标及其 SSH 用户名、端口。这两个接口的 SSO 仅支持受信代理，不能使用浏览器直连 SAML 的一次性票据。JSON 请求体上限为 4096 字节。避免将凭据写入 URL、脚本、日志。接口不执行远程命令。
+POST JSON to `/api/v1/hosts` or `/api/v1/inventory` with `account`, `token` and optionally `otp`. Responses contain accessible targets with SSH username and port. These read-only APIs accept trusted proxy SSO but cannot consume browser SAML tickets. Limit requests to 4096 bytes. Keep credentials out of URLs, scripts and logs.
 
-管理员可运行 `spacelibre-gateway inventory "$dir" alice > inventory.json` 生成 Ansible 动态清单脚本的 JSON 输出。Ansible 通过控制节点自身的 SSH 凭据连接。不要将此 JSON 当成带密钥的配置文件分发给他人。
+Administrators can use `spacelibre-gateway inventory "$dir" alice > inventory.json` to produce dynamic inventory output. Ansible uses SSH credentials from its control node. Protect the exported host list.
 
-要让 Ansible 在控制节点直接调用网关程序，请配置 `SPACELIBRE_API_URL`（只含协议和主机的 HTTPS 来源，本机测试允许 `http://127.0.0.1:8787`）、`SPACELIBRE_ACCOUNT`、`SPACELIBRE_TOKEN` 及需要时的 `SPACELIBRE_OTP`。由秘密管理工具临时注入令牌，不要提交到版本库。该模式使用令牌认证，启用 TOTP 时一次验证码只允许一次请求，不适合无人值守任务。
+For direct inventory calls set `SPACELIBRE_API_URL` to a bare HTTPS origin (local tests allow `http://127.0.0.1:8787`), `SPACELIBRE_ACCOUNT`, `SPACELIBRE_TOKEN` and, when required, `SPACELIBRE_OTP`. Inject secrets at runtime. Each TOTP permits one request, making this mode unsuitable for unattended jobs with TOTP.
 
 ```sh
 spacelibre-gateway --list
@@ -105,31 +108,31 @@ spacelibre-gateway --host ssh_dev
 ansible-inventory -i /usr/bin/spacelibre-gateway --list
 ```
 
-## 移动客户端
+## Mobile clients
 
-手机端使用同一个自托管网关和 Rust WASM 客户端，终端提供触控方向键、Tab、Esc 和 Ctrl+C。先在电脑或服务器上部署网关并配置 HTTPS，确保手机能访问。**只连接信任的网关**，它可以看到终端输入和输出。手机应用本身不运行 SSH 进程。需要保持联网，锁屏、切换应用或系统回收进程可能导致断线。
+Deploy a reachable HTTPS gateway first. Mobile clients run the same Rust WASM app with touch arrows, Tab, Esc and Ctrl+C. Only use a trusted gateway. It can see input and output and runs the SSH process. Screen locking, switching apps or OS eviction can break connections.
 
-- Android 10 及以上使用 GitHub Release 中的 `*-android-preview.apk`。需要更新的系统 WebView。每次构建使用临时预览证书签名，不保证可覆盖安装。请先将保险库密钥单独备份。遇到签名不一致时，确认备份后卸载旧预览再安装新版。
-- iPhone、iPad 和 Android 均可从浏览器访问站点，添加到主屏幕。外部登录代理需要跳转到身份提供方时，使用浏览器。
-- Apple Silicon Mac 上安装 Xcode 并启动 iOS 16 或更新版本的模拟器。解压 `*-ios-simulator-arm64.zip`，在解压目录执行 `xcrun simctl install booted Spacelibre.app` 和 `xcrun simctl launch booted cn.spacelibre.ssh.preview`。这个包只供模拟器使用，不能装到 iPhone 真机。尚未提供商店版或 TestFlight。
+- Android 10+ needs a current system WebView and the `*-android-preview.apk` from Releases. Each preview uses a temporary signing identity. Back up vault keys before removing a previous preview if signatures differ.
+- Android, iPhone and iPad can use a browser or Home Screen shortcut. Use the browser for external identity redirects.
+- On Apple Silicon with Xcode and an iOS 16+ simulator, extract `*-ios-simulator-arm64.zip` and run `xcrun simctl install booted Spacelibre.app` then `xcrun simctl launch booted cn.spacelibre.ssh.preview`. This build cannot run on a physical iPhone. Store and TestFlight distribution are unavailable.
 
-Android 和 iOS 客户端启动时输入完整地址，例如 `https://ssh.example.org`。使用 ASCII 域名或标准 IPv4，可指定 HTTPS 端口。部署在根路径，证书须受设备信任。不能在地址中携带账号、授权参数、路径或片段。进入后在顶部核对主机名，点击顶部的 × 断开当前网关并返回。断开之前请先保存改动。主页面限制在选择的网关，跨站跳转和文件下载受限。通过终端工具栏把日志归档到加密保险库，可在电脑上查看。
+Enter an origin such as `https://ssh.example.org`. Use an ASCII hostname or IPv4 address, optional HTTPS port and a device-trusted certificate. Serve from the root. Omit credentials, paths, query strings and fragments. Check the hostname at the top. Save edits before pressing × to disconnect. Cross-site redirects and downloads are restricted. Archive a redacted log to an encrypted vault for desktop access.
 
-在仓库根目录执行 `npm ci` 和 `node tests/mobile.mjs` 可用 Chrome 检查多语言地址输入页。构建网关并生成移动入口后，可用 `node tests/mobile-https.mjs` 在回环地址验证 HTTPS、WSS 和保险库入口，此测试需 OpenSSL。Android 构建使用 JDK 17、Android SDK 35 和 Build Tools 35.0.0，运行 `bash mobile/android/build.sh`。iOS 模拟器版本在 Apple Silicon Mac 上使用 Xcode，运行 `bash mobile/ios/build.sh`。
+Use `npm ci` and `node tests/mobile.mjs` in the repository root for Chrome locale tests. After building the gateway and launcher, run `node tests/mobile-https.mjs` with OpenSSL for HTTPS, WSS and vault tests. Android uses JDK 17, SDK 35 and Build Tools 35.0.0 with `bash mobile/android/build.sh`. On an Apple Silicon Mac with Xcode use `bash mobile/ios/build.sh`.
 
-## 可选外部服务
+## Optional services
 
-下列管理命令在网关电脑的本机终端执行。网页用户使用另行授权的 AI 助手及工单界面。在对应命令的环境中单独提供所需设置，勿在长期运行的 `serve` 进程内设置云端 API 密钥。下文的 `"$dir"` 是网关私有目录。先在测试环境核对目标，再对生产主机授权。示例中的账号、主机、域名和计划均需替换。
+Run management commands locally on the gateway machine. Supply credentials only to the processes that need them. Keep cloud management keys out of the long-running `serve` environment. In the examples, `"$dir"` is the private directory. Replace accounts, hosts, domains and plans. Check changes in a test environment before granting production access.
 
-### 云主机
+### Cloud hosts
 
-- DigitalOcean 使用只读 `DIGITALOCEAN_TOKEN`。运行 `spacelibre-gateway do-list "$dir"` 查看具有公网 IPv4 的 Droplet，再用 `spacelibre-gateway do-grant "$dir" alice do-12345 operator` 重新查询指定实例并授权。列表命令最多读取 100 页。不会自动添加整批主机或修改云端资源。接口见 [DigitalOcean Droplets](https://docs.digitalocean.com/reference/api/reference/droplets/)。
-- AWS 使用由可信管理员生成的 [EC2 describe-instances](https://docs.aws.amazon.com/cli/latest/reference/ec2/describe-instances.html) JSON。运行 `spacelibre-gateway aws-list "$dir" ec2.json`，然后用 `spacelibre-gateway aws-grant "$dir" ec2.json alice i-0123456789abcdef0 operator` 授权单台运行中的实例。优先使用公网 IPv4，没有时选用私网 IPv4，需确保网关可达。文件大小上限为 16 MiB。
-- 两者都只导入地址和标签，默认端口 22。重复标识会拒绝写入。云端地址变化后需核对新地址，撤销旧记录再重新授权。首次登录须独立核对 SSH 指纹。
+- With a read-only `DIGITALOCEAN_TOKEN` run `spacelibre-gateway do-list "$dir"` to list [Droplets](https://docs.digitalocean.com/reference/api/reference/droplets/) with public IPv4 addresses. Up to 100 pages are read. Use `spacelibre-gateway do-grant "$dir" alice do-12345 operator` to recheck and grant one instance. No bulk import or cloud-side changes occur.
+- For AWS use [EC2 describe-instances](https://docs.aws.amazon.com/cli/latest/reference/ec2/describe-instances.html) JSON from a trusted administrator, up to 16 MiB. Run `spacelibre-gateway aws-list "$dir" ec2.json` then `spacelibre-gateway aws-grant "$dir" ec2.json alice i-0123456789abcdef0 operator` for a running instance. Public IPv4 takes priority over private IPv4. Check reachability.
+- These single-host imports use addresses and labels with port 22. Duplicate IDs are rejected. Verify changed addresses, revoke old grants and regrant. Verify the SSH fingerprint independently on first connection.
 
-### 多云同步
+### Multi-cloud synchronization
 
-网关本机登录官方 [AWS CLI](https://docs.aws.amazon.com/cli/latest/reference/ec2/describe-instances.html)、[Azure CLI](https://learn.microsoft.com/en-us/cli/azure/vm) 或 [Google Cloud CLI](https://docs.cloud.google.com/sdk/gcloud/reference/compute/instances/list)，选择固定的账号、区域和项目。DigitalOcean 直接使用只读令牌。不要在同步过程中更改账号和区域。使用 `aws`、`azure`、`gcp` 或 `do` 作为提供方。
+On the gateway machine sign in to the official [AWS](https://docs.aws.amazon.com/cli/latest/reference/ec2/describe-instances.html), [Azure](https://learn.microsoft.com/en-us/cli/azure/vm) or [Google Cloud](https://docs.cloud.google.com/sdk/gcloud/reference/compute/instances/list) CLI. Keep the account, region and project fixed. DigitalOcean uses a read-only token. Provider names are `aws`, `azure`, `gcp` and `do`.
 
 ```sh
 spacelibre-gateway cloud-list "$dir" aws
@@ -138,42 +141,42 @@ spacelibre-gateway cloud-sync "$dir" aws alice operator i-abcdef,i-123456
 spacelibre-gateway cloud-watch "$dir" aws alice operator i-abcdef,i-123456
 ```
 
-列表输出实例标识、名称和地址。计划预览不写入。同步时以指定账号、提供方和标识清单为准，更新地址并撤销该提供方不再入选或停机的托管主机，保留手动授权。传入 `-` 清空此提供方的托管主机。监视命令立即运行一次，此后每五分钟重查。退出进程即停止。查询失败保留上次成功的授权，需检查告警。成功的空清单会撤销对应托管授权。撤销指定实例前请同时调整监视命令，避免重新授权。授权变化会断开该账号的在线会话。地址变化后仍需核对主机指纹。
+List shows IDs, names and addresses. Plan previews changes without writing. Sync updates managed addresses for an account and provider, revokes stopped or unselected managed hosts, and preserves manual grants. Passing `-` clears managed hosts for that provider. Watch runs immediately and every five minutes until stopped. Failed queries preserve previous grants. A successful empty result revokes the corresponding managed access. Adjust the watcher before revoking individual hosts to prevent re-granting them. Grant changes disconnect active users. Verify changed fingerprints.
 
-命令末尾可加受信的本地 JSON 快照，替代在线查询。格式依次为 `aws ec2 describe-instances --output json`、`az vm list --show-details --output json`、`gcloud compute instances list --format=json` 和含 droplets 数组的 API 响应。快照不会自行从云端更新。
+An optional final argument reads a trusted local snapshot in the format of `aws ec2 describe-instances --output json`, `az vm list --show-details --output json`, `gcloud compute instances list --format=json` or a response with a `droplets` array. Snapshots are static.
 
-### Vanta 与 AI
+### Vanta and local AI
 
-配置 `VANTA_ACCESS_TOKEN` 或配置 `VANTA_CLIENT_ID` 和 `VANTA_CLIENT_SECRET`，后者按命令申请 [OAuth 访问令牌](https://developer.vanta.com/docs/quickstart/manage-vanta)。读取请求使用 `vanta-api.all:read`。发布证据另外需要 `vanta-api.all:write` 和 `vanta-api.documents:upload`。命令均由本机管理员启动。
+Set `VANTA_ACCESS_TOKEN` or supply `VANTA_CLIENT_ID` and `VANTA_CLIENT_SECRET` for per-command [OAuth access](https://developer.vanta.com/docs/quickstart/manage-vanta). Reads need `vanta-api.all:read`. Evidence submission also needs `vanta-api.all:write` and `vanta-api.documents:upload`.
 
-- `vanta-tests "$dir"`、`vanta-report "$dir"` 分页读取[待处理检查和失败资源](https://developer.vanta.com/docs/guides/query-test-results-and-filter-for-failing-resources)。各列表最多 100 页，超限会报错。
-- `vanta-documents "$dir"` 列出文档。先用 `vanta-summary "$dir"` 在本机审阅最近 24 小时的事件计数。汇总不含账号、主机或命令。
-- 按 [Vanta 证据流程](https://developer.vanta.com/docs/guides/upload-a-document)，用 `spacelibre-gateway vanta-upload "$dir" 文档ID --summary` 上传新生成的汇总草稿，也可将最后一个参数替换为审阅过的 PDF、JSON、CSV 或 PNG 文件路径，最大 16 MiB。请确认内容允许外传。用 `spacelibre-gateway vanta-submit "$dir" 文档ID` 单独提交该文档。操作会对实际租户生效，不会自动整改资源。
+- Use `vanta-tests "$dir"` and `vanta-report "$dir"` to page through [pending tests and failures](https://developer.vanta.com/docs/guides/query-test-results-and-filter-for-failing-resources). Lists exceeding 100 pages fail.
+- List documents with `vanta-documents "$dir"`. Review the last 24 hours with `vanta-summary "$dir"`. Counts exclude accounts, hosts and commands.
+- Following the [evidence workflow](https://developer.vanta.com/docs/guides/upload-a-document), use `spacelibre-gateway vanta-upload "$dir" DOCUMENT_ID --summary` to upload a fresh summary draft. Alternatively supply a reviewed PDF, JSON, CSV or PNG up to 16 MiB. Confirm permission to share. Submit separately with `spacelibre-gateway vanta-submit "$dir" DOCUMENT_ID`. This changes the actual tenant and performs no remediation.
 
-`spacelibre-gateway ai "$dir" MODEL < question.txt` 从标准输入读取最多 16 KiB，由本机 [Ollama](https://docs.ollama.com/api/generate) 的回环端口 11434 处理，仅打印回答。PowerShell 可用 `Get-Content -Raw question.txt | spacelibre-gateway ai $dir MODEL`。请选择已经安装的本地模型。不会自动读取终端、保险库或工单，也不会执行返回的命令。请先删除问题中的凭据与机密信息。
+`spacelibre-gateway ai "$dir" MODEL < question.txt` sends up to 16 KiB from standard input to an installed local [Ollama](https://docs.ollama.com/api/generate) model on loopback port 11434. In PowerShell use `Get-Content -Raw question.txt | spacelibre-gateway ai $dir MODEL`. The command prints the answer without reading terminals, vaults or tickets or executing generated commands. Remove secrets first.
 
-### 终端 AI 助手
+### Terminal AI assistant
 
-在网关私有目录创建 `ai.json`，例如 `{"provider":"ollama","model":"你的本地模型","accounts":["alice"],"daily_limit":20}`。登录后在主机侧栏打开 AI，可以输入问题，或在当前终端先选取一段文本，点击「复制所选内容」将它放入草稿。核对并删除机密数据，确认模型后再点击发送。不会自动抓取屏幕、读取保险库或执行模型回答。回答按纯文本显示，可手动复制。关闭面板会清空本地草稿和结果，已发送的请求无法撤回。
+Create `ai.json` in the private directory, for example `{"provider":"ollama","model":"local-model","accounts":["alice"],"daily_limit":20}`. After sign-in, open AI from the host sidebar. Type a question or explicitly copy selected terminal text to a draft. Review, redact and confirm the model before sending. No automatic screen capture, vault access or command execution occurs. Responses are plain text. Closing the panel clears the local draft and answer. Sent requests cannot be recalled.
 
-- 本机模式使用 [Ollama](https://docs.ollama.com/api/generate) 的回环地址，默认端口 11434，可配置数字字段 `port`。请选择已安装且可信的本地模型。
-- 云端模式设置 `provider` 为 `openai`，指定账号可使用的文本模型，在网关进程的密钥管理环境中配置 `OPENAI_API_KEY`。请求会把草稿传给 [OpenAI Responses API](https://developers.openai.com/api/docs/guides/text)，使用 `store=false`，可能产生费用。仍需核对服务提供商的数据保留和合规条款。未授权账号默认关闭。
-- 每日限额 `daily_limit` 允许 1 至 10000 次。每个账号按 UTC 日期记录次数，扣除配额后模型请求失败仍计入。问题最多 16 KiB，回答最多 32 KiB，网关最多同时处理四个请求。审计记录账号和服务名，不记录问题和回答。更换模型或名单后用户需重新登录。请求在等待时不会阻塞终端数据收发。
+- Local [Ollama](https://docs.ollama.com/api/generate) uses loopback, default port 11434. Use numeric `port` to change it and select an installed trusted model.
+- For cloud processing choose `openai`, an authorized text model and `OPENAI_API_KEY` in the gateway process's secret environment. The draft goes to the [Responses API](https://developers.openai.com/api/docs/guides/text) with `store=false`. Check provider retention, compliance and costs. Unlisted accounts have no access.
+- Set `daily_limit` from 1 to 10,000 per account and UTC day. A failed model request still counts after charging quota. Questions are limited to 16 KiB and answers to 32 KiB. Up to four requests run concurrently without blocking terminal traffic. Audit entries contain account and provider only. Sign in again after model or access changes.
 
-### 订阅与企业工单
+### Subscriptions
 
-Stripe 是可选的管理员操作，默认账号不要求订阅。在测试模式使用测试密钥和测试价格 ID。设置 `STRIPE_SECRET_KEY`、`STRIPE_PRICE_ID` 及 `SPACELIBRE_RETURN_URL`（自己的 HTTPS 返回页面）。**正式环境中的结账会创建真实订阅并产生费用**。上线前核对价格、税务、退款、续费与取消流程。
+Subscriptions are optional. Use test keys and test price IDs in test mode. Set `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` and `SPACELIBRE_RETURN_URL` (your HTTPS return page) for administration. **Live checkout can create a real subscription and incur charges.** Check pricing, taxes, refunds, renewals and cancellation before launch.
 
-1. 本地管理员运行 `spacelibre-gateway billing-require "$dir" alice`。该账号会暂停访问并分配新的订阅关联码。不要对管理员、无关账号执行。此前版本已绑定的订阅请先使用下述手动同步做一次迁移。
-2. 通过 HTTPS 向 `/api/v1/stripe/webhook` 配置 [Stripe 快照事件](https://docs.stripe.com/billing/subscriptions/webhooks)，选择 `customer.subscription.created`、`updated`、`deleted`、`paused`、`resumed`。代理必须保留原始正文和 Stripe-Signature。仅在启动网关的进程配置独立的 `STRIPE_WEBHOOK_SECRET`、`STRIPE_WEBHOOK_MODE=test` 或 `live` 和同一 `STRIPE_PRICE_ID`。不要向监听进程提供支付 API 密钥。开启 HTTPS 外部来源并重启服务。网关核对 [Stripe 签名](https://docs.stripe.com/webhooks)、五分钟时间窗口、环境、账号、关联码、订阅及客户。事件乱序时忽略旧事件，同秒冲突优先停用。已取消订阅不能被后续事件恢复。
-3. 从管理进程运行 `spacelibre-gateway checkout "$dir" alice` 创建 [Stripe 托管结账页面](https://docs.stripe.com/api/checkout/sessions/create)，只向本人提供链接。每次调用可能生成新会话，请勿重复下单。有效或试用状态且价格匹配时，回调会自动更新账号截止时间。暂停、欠费或取消时停止访问。已连接的会话在下次授权检查时断开。
-4. `spacelibre-gateway billing-sync "$dir" alice sub_XXXXXXXX` 从 Stripe 拉取并核对已有订阅，首次可由管理员绑定。已绑定后可单独运行 `billing-watch "$dir" alice` 每小时核对，网络失败不延长授权，退出该进程停止轮询。收到同秒冲突、漏接事件或初次迁移时应主动核对。
-5. 在 Stripe 配置 [客户门户](https://docs.stripe.com/api/customer_portal/sessions/create)，管理员运行 `billing-portal "$dir" alice` 获取短期链接，只向核实过的本人提供，用于管理支付方式、发票或取消订阅。允许的操作由 Stripe 后台配置决定。付款、退款、税务及客服仍由商户负责。
-6. `billing-reset "$dir" alice` 重置本地关联并保持停用，用于更换订阅。 `billing-off "$dir" alice` 解除本地订阅限制。两者均不会取消 Stripe 扣款，需先通过 Stripe 处理原订阅。
+1. `spacelibre-gateway billing-require "$dir" alice` suspends access and issues a new binding code. Apply only to intended accounts. For existing subscriptions migrate by manual sync first.
+2. Configure [Stripe snapshot events](https://docs.stripe.com/billing/subscriptions/webhooks) at the HTTPS endpoint `/api/v1/stripe/webhook` for `customer.subscription.created`, `updated`, `deleted`, `paused` and `resumed`. Preserve the raw body and Stripe-Signature. Give the listener a separate `STRIPE_WEBHOOK_SECRET`, `STRIPE_WEBHOOK_MODE` set to `test` or `live`, and the same `STRIPE_PRICE_ID`. Keep the payment API secret out of that process. Restart with an external HTTPS origin. The gateway checks [signatures](https://docs.stripe.com/webhooks), a five-minute window, mode, account, binding code, subscription and customer. Older events are ignored. Same-second conflicts favor suspension. Later events cannot restore a canceled subscription.
+3. Run `spacelibre-gateway checkout "$dir" alice` to create a [hosted checkout](https://docs.stripe.com/api/checkout/sessions/create). Give the URL only to the intended user. Repeated calls may create multiple sessions. Matching active or trialing subscriptions update expiration through callbacks. Paused, overdue or canceled access ends at the next authorization check.
+4. Run `spacelibre-gateway billing-sync "$dir" alice sub_XXXXXXXX` to bind or reconcile an existing subscription. After binding, `billing-watch "$dir" alice` checks hourly until stopped. Network failures do not extend access. Reconcile missing events and conflicting timestamps manually.
+5. Configure the [customer portal](https://docs.stripe.com/api/customer_portal/sessions/create). Use `billing-portal "$dir" alice` for a short-lived link for the verified customer only. Stripe settings control available actions, including payment methods, invoices and cancellation. Merchants remain responsible for payments, taxes, refunds and support.
+6. `billing-reset "$dir" alice` clears the local binding while keeping the account suspended. `billing-off "$dir" alice` removes the local requirement. Neither cancels Stripe charges. Handle the original subscription at Stripe first.
 
-### 企业支持工作台
+### Support queue
 
-网页侧栏「支持工单」支持选择 P1、P2、P3 优先级、追问、关闭和重开。网关管理员和授权客服能看到工单，普通账号只能查看自己的工单。正文是私有目录中的可读文本，请勿提交密码、密钥或支付信息。每账号最多 8 条未结工单，保留最近 100 条记录，优先淘汰最早已结工单。每条工单可保留 64 次追问及答复，合计上限 32 KiB。升级后旧工单最近一次答复会保留，早期版本未保存的历史无法恢复。
+Users can create P1, P2 and P3 tickets, follow up, close or reopen them. Users see their own tickets. Administrators and authorized agents see the entire queue. Text is readable in the private directory. Exclude passwords, keys and payment details. Each account may have eight open tickets and 100 retained records, pruning oldest closed tickets first. Each ticket holds 64 follow-ups and replies totaling at most 32 KiB. Upgrades preserve the last known legacy reply. Missing history cannot be recovered.
 
 ```sh
 spacelibre-gateway support-agent "$dir" bob on
@@ -186,15 +189,15 @@ spacelibre-gateway ticket-reopen "$dir" alice 1
 spacelibre-gateway support-alerts "$dir"
 ```
 
-客服角色是全网关权限，按最小权限分配。客服重新登录后打开「待处理队列」，可认领、答复、退回队列、关闭。管理员可用 `ticket-assign` 改派，将客服名替换为 `-` 可解除分派。撤销角色用 `support-agent "$dir" bob off`，并重新分派未结工单。队列每页 6 条，按待回复的截止时间排序。点击刷新查看新进展。
+Agent privileges cover the gateway. Grant sparingly. Sign in again to claim, reply, requeue or close. Administrators use `ticket-assign` with an agent name or `-` to unassign. Revoke with `support-agent "$dir" bob off` and reassign pending work. Each page has six tickets sorted by reply deadline. Refresh to see changes.
 
-默认回复目标依优先级为 60、480、1440 分钟，按自然时间计算。可将网关私有目录的 `support.json` 写成 `[30,240,720]`，每项 1 至 43200 分钟，适用于新计时。收到答复后暂停计时，再次追问或重开后重新开始。连续追问不会延迟截止时间。目标只是内部运营设置，项目不提供外部坐席或合同 SLA。
+Default response targets are 60, 480 and 1440 elapsed minutes. Override with `support.json` such as `[30,240,720]` in the private directory, each value from 1 to 43,200 minutes. Changes affect new timers. Replies pause a timer. Follow-up or reopening restarts it. Further messages do not postpone an existing deadline. Targets are internal. The project supplies neither support staff nor a contractual SLA.
 
-默认不向外部推送。先用 `support-alerts` 本地预览逾期工单。确需接入内部值班系统时，单独为通知进程配置 `SPACELIBRE_SUPPORT_URL` 和至少 24 字符的 `SPACELIBRE_SUPPORT_TOKEN`。管理员运行 `support-notify "$dir"` 发送一轮 HTTPS POST 或 `support-watch "$dir"` 每分钟检查。请求使用 Bearer 认证，包含事件、工单账号和编号、优先级、负责人、截止时间，不含正文。成功后标记已通知，失败后轮询进程会重试。只运行一个通知进程，接收方按 owner、id、due 去重。停止进程即可停止自动通知。
+Outbound alerts are off by default. Preview overdue tickets with `support-alerts`. Give a separate notification process `SPACELIBRE_SUPPORT_URL` and a `SPACELIBRE_SUPPORT_TOKEN` of at least 24 characters. Use `support-notify "$dir"` for one HTTPS POST round or `support-watch "$dir"` for checks every minute. Bearer-authenticated requests include the event, owner, ID, priority, assignee and due time. Ticket bodies are excluded. Successful alerts are marked sent. The watcher retries failures. Use one process, deduplicate by owner, ID and due time, and stop the process to stop alerts.
 
-## 开发和测试
+## Development and testing
 
-在仓库根目录使用 Node.js 24、Rust 稳定版及与锁文件匹配的 wasm-bindgen CLI。
+Use Node.js 24, stable Rust and the locked wasm-bindgen CLI version in the repository root.
 
 ```sh
 npm ci
@@ -204,4 +207,4 @@ npm run gateway
 npm run test:web
 ```
 
-构建将 `web/dist` 嵌入 `web/target/release/spacelibre-gateway`（Windows 带 .exe）。仅部署静态文件无法建立 SSH。自动验证需要 Chrome、Python 和 Paramiko。网关测试还会核对实际二进制的帮助和版本输出与仓库文档。SSH 测试使用临时目录和回环 SSH 服务。
+The build embeds `web/dist` into `web/target/release/spacelibre-gateway` (with `.exe` on Windows). Static hosting alone cannot provide SSH. Tests use Chrome, Python, Paramiko, temporary directories and a loopback SSH fixture. They compare the binary's help and version with the documentation.

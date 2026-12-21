@@ -114,16 +114,20 @@ const files = [
   index,
 ];
 const notes = join(dir, "notes.md");
-const changes = readFileSync("CHANGELOG.md", "utf8")
-  .split(/^## /m)[1]
-  .split("### 验证")[0]
-  .trim();
+const changes = (cn) => {
+  const entry = readFileSync(cn ? "CHANGELOG.zh-CN.md" : "CHANGELOG.md", "utf8")
+    .split(/^## /m)[1]
+    .split(/^### (?:Verification|验证)\s*$/m)[0]
+    .trim();
+  assert(entry.startsWith("[" + version + "] - "));
+  return "## " + entry.replace(/\]\((?!https?:)([^)]+)\)/g, "](" + url + "$1)");
+};
 const url = "https://github.com/" + repo + "/blob/" + tag + "/";
 const windowsLinks = packages["desktop-Windows"].map((suffix) => {
   const file = prefix + suffix;
   const label = suffix.endsWith(".exe")
-    ? "Windows x64 安装包 (.exe)"
-    : "Windows x64 便携版 (.zip)";
+    ? "Windows x64 installer / 安装包 (.exe)"
+    : "Windows x64 portable / 便携版 (.zip)";
   const hash = createHash("sha256")
     .update(readFileSync(join(dir, file)))
     .digest("hex");
@@ -141,22 +145,60 @@ const windowsLinks = packages["desktop-Windows"].map((suffix) => {
     "`"
   );
 });
+const project = "https://github.com/" + repo;
+const downloadsByPlatform = [
+  ["desktop-Linux", "Linux amd64 DEB"],
+  ["desktop-macOS", "macOS universal PKG / 通用安装包"],
+  ["mobile-android", "Android preview / 预览版 APK"],
+  ["mobile-ios", "iOS simulator only / 仅模拟器 ZIP"],
+].map(([platform, label]) => {
+  const name = prefix + packages[platform][0];
+  return (
+    "- [" +
+    label +
+    "](" +
+    project +
+    "/releases/download/" +
+    tag +
+    "/" +
+    name +
+    ")"
+  );
+});
 writeFileSync(
   notes,
   [
-    "## Windows 下载",
+    "## Windows downloads / Windows 下载",
+    "For a first installation, choose the setup EXE. Extract the entire ZIP for portable use. Both lack an Authenticode publisher signature. Keep SmartScreen enabled. If a verified publisher is required, wait for a signed release.",
     "首次安装请选择安装包。便携版请完整解压。两者均未取得 Windows Authenticode 发布者签名，系统可能提示“发布者未知”。请保留 SmartScreen 防护，设备要求受信任签名时请等待签名版。",
     windowsLinks.join("\n"),
-    "## 应用内更新",
-    "已运行 v0.0.29 或更高版本的用户可在 **设置 → 软件更新** 检查更新。运行 v0.0.34 及以上版本时，关闭会话及编辑窗口后会自动重启。更早版本需退出再打开一次。网关可运行 `spacelibre-gateway --check-update` 后在维护窗口重启。",
-    "应用内更新使用 Ed25519 签名清单，清单也覆盖上述两个下载文件的大小和摘要。`.update`、`.signed`、`.json` 供更新程序使用，无需手动打开。",
-    "Linux 使用 DEB，macOS 通用 PKG 尚未公证。Android 为预览版，iOS 仅供 Apple Silicon 模拟器使用。详见[更新指南](" +
+    "## Other platforms / 其他平台",
+    downloadsByPlatform.join("\n"),
+    "The macOS package is not notarized. The iOS archive requires an Apple Silicon simulator. / macOS 安装包尚未公证。iOS 压缩包仅供 Apple Silicon 模拟器使用。",
+    "## In-app updates",
+    "From v0.0.29, use **Settings → Software updates**. Desktop versions from v0.0.34 restart when idle after all tabs and dialogs close. Earlier versions need a manual restart. For the gateway, run `spacelibre-gateway --check-update` and restart during a maintenance window.",
+    "The updater verifies an Ed25519-signed manifest including both Windows download digests and sizes. Leave `.update`, `.signed` and `.json` files to the updater. [Update guide](" +
       url +
-      "docs/updates.md)。",
-    "## " + changes.replace(/\]\((?!https?:)([^)]+)\)/g, "](" + url + "$1)"),
+      "docs/updates.md) · [Wiki](" +
+      project +
+      "/wiki)",
+    changes(false),
+    "[Full changelog](" +
+      url +
+      "CHANGELOG.md) · [Build](" +
+      build.html_url +
+      ")",
+    "## 应用内更新",
+    "已运行 v0.0.29 或更高版本的用户可在 **设置 → 软件更新** 检查更新。运行 v0.0.34 及以上版本时，关闭所有标签和对话框后会在空闲时自动重启。更早版本需退出再打开一次。网关可运行 `spacelibre-gateway --check-update` 后在维护窗口重启。",
+    "应用内更新使用 Ed25519 签名清单，清单也覆盖上述两个 Windows 下载文件的大小和摘要。`.update`、`.signed`、`.json` 供更新程序使用，无需手动打开。[更新指南](" +
+      url +
+      "docs/updates.zh-CN.md) · [中文 Wiki](" +
+      project +
+      "/wiki/Home-zh-CN)",
+    changes(true),
     "[完整变更记录](" +
       url +
-      "CHANGELOG.md) · [构建记录](" +
+      "CHANGELOG.zh-CN.md) · [构建记录](" +
       build.html_url +
       ")",
   ].join("\n\n") + "\n",
@@ -171,7 +213,7 @@ if (!publish) {
     "--draft",
     "--verify-tag",
     "--title",
-    "spacelibre SSH " + tag + " · 安装包与应用内更新",
+    "spacelibre SSH " + tag + " · Downloads and updates / 安装包与更新",
     "--notes-file",
     notes,
     ...files,
