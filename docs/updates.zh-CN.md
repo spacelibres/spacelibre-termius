@@ -2,6 +2,17 @@
 
 [English](updates.md) · **简体中文** · [中文 Wiki](https://github.com/spacelibres/spacelibre-termius/wiki/Home-zh-CN) · [下载](https://github.com/spacelibres/spacelibre-termius/releases/latest)
 
+## 排查更新失败
+
+查看设置或运行 `spacelibre-gateway --update-status`。更新检查失败时保留已知候选版本。可选的 `failure` 对象记录阶段、类别、可取得的系统错误码、Unix 时间，以及备用 API 也失败时的直连错误类别。不会写入原始路径、网址、凭据和原始错误文本。缓存锁冲突直接返回调用方，不覆盖正在写入的状态。中止的下载标为中断。备用 API 遇到暂时连接故障、DNS、超时或服务器错误时只重试一次。Windows 更新器优先使用显式代理环境变量，否则读取当前用户已启用的手动 HTTP 代理中适用于 HTTPS 目标的设置，并应用简单主机和域名排除项。不执行 PAC 脚本，不从 Windows 导入代理凭据。此项与主机 SSH 代理设置独立。每次请求升级包最多 30 分钟，单次网络读取最多 60 秒。数据流超时或连接被重置时，可在全新暂存目录通过 API 从头重试一次。此设置在升级到 0.0.39 之后生效，旧程序首次升级前仍有原超时限制。签名、摘要或试启动异常不会触发网络重试。
+
+发布后使用匹配的标签，显式运行两个默认忽略的联网用例，测试使用临时存储。
+
+```sh
+cargo test --release --locked --bin spacelibre-termius published_channel -- --ignored
+cargo test --release --locked --bin spacelibre-termius release_asset_api_fallback -- --ignored
+```
+
 ## 用户操作
 
 自 v0.0.29 起，桌面端和网关服务默认在启动时检查 GitHub 正式版，并在运行期间每隔约 15 分钟检查一次。同一系统账户共用检查记录、下载目录和开关。刚完成过检查时会复用结果。桌面端打开 **设置 → 软件更新** 可以立即检查或停止自动下载。关闭开关后仍能手动检查，手动检查成功也会触发本次空闲重启。已经准备好的版本始终可在下次启动时生效。
@@ -57,7 +68,7 @@ npm run publish:update
 1. [发布脚本](../scripts/release-update.mjs)核对本地 HEAD、远端 main、注释标签、版本历史和文档，要求目标版本高于 Latest。构建和发布检查按事件中的提交 SHA 检出完整历史，验证注释标签仍指向同一提交。脚本最多等待对应标签的构建约 60 分钟，并行下载五份构建产物，逐个核对 GitHub Actions 构建来源和 SHA-256。ZIP 经校验后保存在 `output/channel-版本号`，使用 Windows 系统 tar 从磁盘按文件名读取，拒绝缺失或重复的目标。单份下载超时为 15 分钟。网络中断且还未创建草稿时，可重试同一命令。重试只复用摘要与本次构建一致的完整归档。仅需本地准备时使用 `node scripts/release-update.mjs`，不会上传或发布。
 2. 发布脚本从同一个 Windows 构建归档提取 NSIS 安装包和便携 ZIP，执行 `node scripts/build-updates.mjs --windows-unsigned`。检查安装包版本、文件描述及未签名状态，使用便携包和其他平台归档按[固定文件列表](../updates/files.json)生成三个桌面更新。Ed25519 签名清单内的 `windows-unsigned` 标记对应六个直接下载文件（Windows 安装包和便携版、DEB、PKG、Android 预览包与 iOS 模拟器包）和三个更新包。发布说明列出 Windows 下载链接、发布者签名状态和 SHA-256。旧版 `in-app-only` 仍只允许其中四个非 Windows 下载，不向历史版本追加附件。
 3. 在草稿中一起上传上述九个附件、`.signed` 和内容相同的 `spacelibre-update-v1.json`，共 11 个。切换 Latest 前核对签名、版本、附件名单、字节数和 [GitHub 提供的 SHA-256](https://docs.github.com/en/rest/releases/assets)。失败时检查草稿和构建来源，不手工发布不完整的草稿。脚本不会覆盖同名 Release。
-4. 发布后由 GitHub 的发布事件再次验证历史、签名、所有附件及线上清单。核对 [Latest](https://github.com/spacelibres/spacelibre-termius/releases/latest) 版本和 [Actions 结果](https://github.com/spacelibres/spacelibre-termius/actions/workflows/update.yml)。在目标平台设置 `SPACELIBRE_TEST_PUBLISHED_UPDATE=1` 后执行 `cargo test --release --locked --bin spacelibre-termius published_channel`，在临时缓存验证真实下载和试启动。用旧版网关执行 `spacelibre-gateway --check-update`，再从相同入口运行 `spacelibre-gateway --version` 确认升级生效。
+4. 发布后由 GitHub 的发布事件再次验证历史、签名、所有附件及线上清单。核对 [Latest](https://github.com/spacelibres/spacelibre-termius/releases/latest) 版本和 [Actions 结果](https://github.com/spacelibres/spacelibre-termius/actions/workflows/update.yml)。在目标平台执行 `cargo test --release --locked --bin spacelibre-termius published_channel -- --ignored`，在临时缓存验证真实下载和试启动。用旧版网关执行 `spacelibre-gateway --check-update`，再从相同入口运行 `spacelibre-gateway --version` 确认升级生效。
 
 ### 使用 Windows 发布者签名和旧版启用工具的发布
 

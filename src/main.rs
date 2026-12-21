@@ -39,6 +39,8 @@ struct Request {
 enum Message {
     Request(Request),
     Reply(Value),
+    Saved(u64, String, bool, bool, Result<()>),
+    Chunk(String, u64, Vec<u8>),
     Exit(String, u64, String),
     #[cfg(windows)]
     Verified(u64, bool, Result<()>),
@@ -56,6 +58,10 @@ struct App {
     #[cfg(windows)]
     hwnd: isize,
     sessions: HashMap<String, (u64, Sender<Action>)>,
+    credits: HashMap<String, std::sync::mpsc::SyncSender<()>>,
+    saving: bool,
+    unsaved: bool,
+    queued: std::collections::VecDeque<Request>,
     files: HashMap<String, FileWorker>,
     path: PathBuf,
     proxy: Proxy,
@@ -126,7 +132,43 @@ fn dialog(op: &str, p: &Value) -> Result<Value> {
 }
 
 impl App {
+    fn save_next(&mut self) {
+        while !self.saving {
+            let Some(r) = self.queued.pop_front() else {
+                return;
+            };
+            let enabled = r.payload["hello"] == true;
+            let changed = match self.gate.check_change(enabled) {
+                Ok(value) => value,
+                Err(e) => {
+                    self.unsaved = true;
+                    reply(&self.proxy, r.rid, Err(e));
+                    continue;
+                }
+            };
+            self.saving = true;
+            let path = self.path.clone();
+            let proxy = self.proxy.clone();
+            thread::spawn(move || {
+                let result = vault::save(&path, &r.payload);
+                let language = r.payload["language"].as_str().unwrap_or("auto").to_owned();
+                let _ = proxy.send_event(Message::Saved(r.rid, language, enabled, changed, result));
+            });
+        }
+    }
     fn handle(&mut self, r: Request) {
+        if r.op == "rendered" {
+            let id = r.payload["session"].as_str().unwrap_or("");
+            if self
+                .sessions
+                .get(id)
+                .is_some_and(|s| Some(s.0) == r.payload["desktopEpoch"].as_u64())
+                && let Some(tx) = self.credits.get(id)
+            {
+                let _ = tx.try_send(());
+            }
+            return;
+        }
         if r.op == "language" {
             if let Some(code) = r.payload.as_str() {
                 spacelibre_termius::i18n::set(code)
@@ -168,6 +210,14 @@ impl App {
             return reply(&self.proxy, r.rid, Err(anyhow::anyhow!(tr("App locked"))));
         }
         match r.op.as_str() {
+            "save" => {
+                self.queued.push_back(r);
+                self.save_next();
+            }
+            "engine" => {
+                let proxy = self.proxy.clone();
+                thread::spawn(move || reply(&proxy, r.rid, spacelibre_termius::engine::report()));
+            }
             "updates" => {
                 let proxy = self.proxy.clone();
                 thread::spawn(move || {
@@ -276,15 +326,10 @@ impl App {
         let id = p["session"].as_str().unwrap_or("");
         match r.op.as_str() {
             "load" => return vault::load(&self.path),
-            "save" => {
-                let changed = self.gate.check_change(p["hello"] == true)?;
-                vault::save(&self.path, p)?;
-                self.language = p["language"].as_str().unwrap_or("auto").to_owned();
-                if changed {
-                    self.gate = hello::Gate::open(p["hello"] == true);
-                }
+            "lock" => {
+                ensure!(!self.saving && !self.unsaved, tr("Save failed"));
+                self.gate.lock()?
             }
-            "lock" => self.gate.lock()?,
             "start" => {
                 ensure!(
                     !id.is_empty() && !self.sessions.contains_key(id),
@@ -292,18 +337,23 @@ impl App {
                 );
                 let (output, exit) = (self.proxy.clone(), self.proxy.clone());
                 let (a, b, seq) = (id.to_string(), id.to_string(), r.rid);
+                let (tx, rx) = std::sync::mpsc::sync_channel(16);
+                for _ in 0..16 {
+                    tx.try_send(())?;
+                }
                 let input = session::spawn(
                     serde_json::from_value(p.clone())?,
                     Box::new(move |bytes| {
-                        let _ = output.send_event(Message::Reply(
-                            json!({"session":a,"chunk":STANDARD.encode(bytes)}),
-                        ));
+                        if rx.recv().is_ok() {
+                            let _ = output.send_event(Message::Chunk(a.clone(), seq, bytes));
+                        }
                     }),
                     move |s| {
                         let _ = exit.send_event(Message::Exit(b, seq, s));
                     },
                 );
                 self.sessions.insert(id.into(), (seq, input));
+                self.credits.insert(id.into(), tx);
             }
             "input" | "resize" => {
                 if let Some((_, tx)) = self.sessions.get(id) {
@@ -325,6 +375,7 @@ impl App {
                 }
             }
             "stop" => {
+                self.credits.remove(id);
                 if let Some((_, tx)) = self.sessions.remove(id) {
                     let _ = tx.send(Action::Stop);
                 }
@@ -458,6 +509,10 @@ fn desktop() -> Result<()> {
         proxy: events.create_proxy(),
         path: root.join("vault.bin"),
         sessions: HashMap::new(),
+        credits: HashMap::new(),
+        saving: false,
+        unsaved: false,
+        queued: Default::default(),
         files: HashMap::new(),
     };
     let proxy = events.create_proxy();
@@ -516,6 +571,8 @@ fn desktop() -> Result<()> {
             }
             Event::UserEvent(Message::Request(r)) if r.op == "restart" => {
                 if cfg!(debug_assertions)
+                    || app.saving
+                    || app.unsaved
                     || app.gate.locked
                     || app.gate.busy
                     || !app.sessions.is_empty()
@@ -533,21 +590,54 @@ fn desktop() -> Result<()> {
                 }
             }
             Event::UserEvent(Message::Request(r)) => app.handle(r),
+            Event::UserEvent(Message::Saved(rid, language, enabled, changed, result)) => {
+                app.saving = false;
+                app.unsaved = result.is_err();
+                if result.is_ok() {
+                    app.language = language;
+                    if changed {
+                        app.gate = hello::Gate::open(enabled);
+                    }
+                }
+                reply(&app.proxy, rid, result.map(|_| Value::Null));
+                app.save_next();
+            }
+            Event::UserEvent(Message::Chunk(id, seq, bytes)) => {
+                if app.sessions.get(&id).is_some_and(|s| s.0 == seq) {
+                    let value =
+                        json!({"session":id,"desktopEpoch":seq,"chunk":STANDARD.encode(bytes)});
+                    let _ = web.evaluate_script(&format!("window.receive({value})"));
+                }
+            }
             Event::UserEvent(Message::Reply(value)) => {
                 let _ = web.evaluate_script(&format!("window.receive({value})"));
             }
             Event::UserEvent(Message::Exit(id, seq, status)) => {
                 if app.sessions.get(&id).is_some_and(|(n, _)| *n == seq) {
                     app.sessions.remove(&id);
-                    let _ = app
-                        .proxy
-                        .send_event(Message::Reply(json!({"session":id,"ended":status})));
+                    app.credits.remove(&id);
+                    let _ = app.proxy.send_event(Message::Reply(
+                        json!({"session":id,"desktopEpoch":seq,"ended":status}),
+                    ));
                 }
             }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
+                if app.saving {
+                    return;
+                }
+                if app.unsaved
+                    && rfd::MessageDialog::new()
+                        .set_title(tr("Save failed"))
+                        .set_description(tr("Discard unsaved changes?"))
+                        .set_buttons(rfd::MessageButtons::YesNo)
+                        .show()
+                        != rfd::MessageDialogResult::Yes
+                {
+                    return;
+                }
                 if (!app.sessions.is_empty() || !app.files.is_empty())
                     && rfd::MessageDialog::new()
                         .set_title(tr("Quit spacelibre SSH"))

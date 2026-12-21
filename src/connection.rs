@@ -23,6 +23,7 @@ pub struct Host {
     pub env: String,
     pub keep_alive: u16,
     pub startup: String,
+    pub command_only: bool,
     pub baud: u32,
     pub proxy_type: String,
     pub proxy_host: String,
@@ -353,7 +354,11 @@ impl Host {
         }
         if kind == "ssh" && !self.startup.is_empty() {
             // OpenSSH runs this explicitly selected command only after authentication.
-            args.push(format!("{}\nexec \"$SHELL\" -l", self.startup));
+            args.push(if self.command_only {
+                self.startup.clone()
+            } else {
+                format!("{}\nexec \"$SHELL\" -l", self.startup)
+            });
         }
         Ok(args)
     }
@@ -457,6 +462,12 @@ mod tests {
             agent: true,
             ..test_host()
         };
+        let mut once = h.clone();
+        once.command_only = true;
+        assert_eq!(
+            once.args("ssh", None).unwrap().last().unwrap(),
+            "echo ready"
+        );
         let args = h.args("sftp", None).unwrap();
         assert!(args.ends_with(&["-s".into(), "::1".into(), "sftp".into()]));
         assert!(!args.contains(&"-A".into()));

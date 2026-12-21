@@ -142,6 +142,10 @@ class Files(ssh.SFTPServerInterface):
     lstat = stat
 
     def open(self, name, flags, attr):
+        marker = root / ".simulate-edit"
+        if name.endswith(".tmp") and marker.exists():
+            marker.unlink()
+            (root / "sample.txt").write_bytes(b"other editor")
         try:
             fd = os.open(path(name), flags | os.O_BINARY, 0o600)
         except OSError:

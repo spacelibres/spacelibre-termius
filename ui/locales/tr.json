@@ -391,5 +391,8 @@
   "Mark line": "Satırı işaretle",
   "Skipped": "Atlandı",
   "The file size changed or could not be verified.": "Dosya boyutu değişti veya doğrulanamadı.",
-  "Require a known host key": "Bilinen bir sunucu anahtarı gerektir"
+  "Require a known host key": "Bilinen bir sunucu anahtarı gerektir",
+  "Run command only and exit": "Yalnızca komutu çalıştır ve çık",
+  "SSH engine diagnostics": "SSH motoru tanılaması",
+  "Verify each byte before publishing": "Yayımlamadan önce her baytı doğrula"
 }

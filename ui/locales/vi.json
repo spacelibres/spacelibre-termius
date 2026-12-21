@@ -391,5 +391,8 @@
   "Mark line": "Đánh dấu dòng",
   "Skipped": "Đã bỏ qua",
   "The file size changed or could not be verified.": "Kích thước tệp đã thay đổi hoặc không thể xác minh.",
-  "Require a known host key": "Yêu cầu khóa máy chủ đã biết"
+  "Require a known host key": "Yêu cầu khóa máy chủ đã biết",
+  "Run command only and exit": "Chỉ chạy lệnh rồi thoát",
+  "SSH engine diagnostics": "Chẩn đoán công cụ SSH",
+  "Verify each byte before publishing": "Kiểm tra từng byte trước khi công bố"
 }

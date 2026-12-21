@@ -391,5 +391,8 @@
   "Mark line": "줄 표시",
   "Skipped": "건너뜀",
   "The file size changed or could not be verified.": "파일 크기가 변경되었거나 확인할 수 없습니다.",
-  "Require a known host key": "등록된 호스트 키 필요"
+  "Require a known host key": "등록된 호스트 키 필요",
+  "Run command only and exit": "명령만 실행하고 종료",
+  "SSH engine diagnostics": "SSH 엔진 진단",
+  "Verify each byte before publishing": "저장 전 바이트 단위로 확인"
 }

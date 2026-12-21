@@ -37,12 +37,7 @@ fn size(cols: u16, rows: u16) -> PtySize {
 }
 
 fn command(dir: &Path, account: &str, t: &Target) -> CommandBuilder {
-    #[cfg(windows)]
-    let ssh = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()))
-        .join("System32/OpenSSH/ssh.exe");
-    #[cfg(unix)]
-    let ssh = PathBuf::from("/usr/bin/ssh");
-    let mut c = CommandBuilder::new(ssh);
+    let mut c = CommandBuilder::new(crate::engine::program());
     c.cwd(dir);
     // Use only the target held by the server. No local shell escapes, proxy
     // commands, inherited keys, agent, X11, shared SSH masters, or tunnels.

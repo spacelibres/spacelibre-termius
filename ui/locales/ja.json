@@ -391,5 +391,8 @@
   "Mark line": "行に印を付ける",
   "Skipped": "スキップ済み",
   "The file size changed or could not be verified.": "ファイルサイズが変わったか、確認できません。",
-  "Require a known host key": "登録済みのホスト鍵を必須にする"
+  "Require a known host key": "登録済みのホスト鍵を必須にする",
+  "Run command only and exit": "コマンドのみ実行して終了",
+  "SSH engine diagnostics": "SSH エンジンの診断",
+  "Verify each byte before publishing": "確定前にバイト単位で検証"
 }

@@ -5,6 +5,7 @@ export interface Room {
   owner: string;
   control: boolean;
   mine: boolean;
+  joined: boolean;
   session: string;
   target: string;
   viewers: string[];

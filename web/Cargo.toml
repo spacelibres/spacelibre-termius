@@ -1,6 +1,6 @@
 [package]
 name = "spacelibre-web"
-version = "0.0.38"
+version = "0.0.39"
 edition = "2024"
 publish = false
 
@@ -32,9 +32,12 @@ sha2_compat = { package = "sha2", version = "0.10" }
 hmac = "0.12"
 saml-rs = { version="=0.10.0", default-features=false, features=["crypto-rustcrypto"] }
 subtle = "2"
-tokio = { version="1", features=["rt-multi-thread","sync","net","macros","time","signal"] }
+tokio = { version="1", features=["rt-multi-thread","sync","net","macros","time","signal","io-util","process"] }
 totp-rs = { version = "5", features = ["otpauth"] }
 ureq = { version = "3", features = ["json"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.10.1"
 
 [target.'cfg(all(unix, not(target_arch="wasm32")))'.dependencies]
 libc = "0.2"

@@ -2,6 +2,12 @@
 
 [English](maintenance.md) · **简体中文** · [中文 Wiki](https://github.com/spacelibres/spacelibre-termius/wiki/Home-zh-CN) · [下载](https://github.com/spacelibres/spacelibre-termius/releases/latest)
 
+## 集成检查
+
+主分支推送和拉取请求通过只读仓库权限运行[集成工作流](../.github/workflows/integration.yml)。Windows 覆盖界面、类型、桌面 Rust、回环 SSH/SFTP、WASM、网关、MCP 和浏览器流程。RustSec 与 npm 依赖检查另有每周定时任务。停止维护的包和已知漏洞应分别评估。在隔离的 Linux 目标依赖解析中，使用本项目锁定的 keyring 3.6.3 功能组合实际选中 dbus-secret-service 4.2.1。可选的异步后端和 zbus 相关包仍可能出现在锁文件。迁移系统密钥环后端前，请保持原密钥标识并验证已有保险库可读。
+
+构建网关后运行 `npm run test:web`，其中 MCP 测试核对协议发现、旧版初始化、分页、环境过滤和账户停用。本机发布验证包含离线和回环用例。两个联网用例默认标为忽略，正式发布后按[升级指南](updates.zh-CN.md)单独验收。
+
 ## 文档对应关系
 
 每次提交同时更新本表涉及的说明。跨模块改动按每一行分别核对。新增文件、删除和改名均计入变更。只修内部实现时，记录实际修复的边界、回归场景或验证方法。仅改文档时，仍要维护版本、锁文件、速查页和变更日志。

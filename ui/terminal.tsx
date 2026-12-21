@@ -1,3 +1,4 @@
+import { rendered } from "./bridge";
 import { tr } from "./i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Terminal, type IMarker } from "@xterm/xterm";
@@ -190,7 +191,10 @@ export function Console({
     let live = true;
     streams.set(id, (event) => {
       if (event.chunk)
-        term.write(Uint8Array.from(atob(event.chunk), (x) => x.charCodeAt(0)));
+        term.write(
+          Uint8Array.from(atob(event.chunk), (x) => x.charCodeAt(0)),
+          () => rendered(event),
+        );
       if (event.ended !== undefined) {
         end(event.ended);
         live = false;

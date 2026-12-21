@@ -178,6 +178,7 @@ function App({ vault }: { vault: Vault }) {
     workspaces: tr("No workspaces"),
     snippets: tr("No snippets"),
   };
+  const [engine, setEngine] = useState<string>();
   const [error, setError] = useState("");
   const [notice, tell] = useState("");
   const [page, setPage] = useState<Page>("hosts");
@@ -1208,6 +1209,33 @@ function App({ vault }: { vault: Vault }) {
           <section class="settings">
             {languagePicker()}
             <Updates version={__VERSION__} />
+            <div>
+              <button
+                onClick={() =>
+                  engine
+                    ? setEngine(undefined)
+                    : void call<object>("engine")
+                        .then((r) => setEngine(JSON.stringify(r, null, 2)))
+                        .catch(report)
+                }
+              >
+                {tr("SSH engine diagnostics")}
+              </button>
+              {engine && (
+                <pre
+                  dir="ltr"
+                  style={{
+                    maxHeight: "35vh",
+                    overflow: "auto",
+                    whiteSpace: "pre-wrap",
+                    overflowWrap: "anywhere",
+                    userSelect: "text",
+                  }}
+                >
+                  {engine}
+                </pre>
+              )}
+            </div>
             <h3>{tr("Appearance")}</h3>
             <div class="palette">
               {presets.map(({ colors: c }, i) => (

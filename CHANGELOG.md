@@ -4,6 +4,19 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.39] - 2026-12-21
+
+### Two-way MCP, SSH diagnostics and transfer verification
+
+- Add native MCP server and client commands for stdio, account-scoped inventory and local engine reports. Inspect OpenSSH capabilities in Settings, try alternate proxy addresses and support command-only sessions.
+- Add optional SFTP byte comparison, paged panels, failed-item retry and late edit-conflict recovery. Separate Windows filenames from remote names.
+- Bound terminal output, report lost room membership and move vault saves and WebSocket storage work off event loops. Confirm discarding unsaved changes on quit.
+- Preserve sanitized update diagnostics, honor Windows manual update proxies, allow slow package transfers, retry interrupted reads and transient API failures once and separate live acceptance from local tests. Add read-only integration and dependency CI.
+
+### Verification
+
+- Reproduced and fixed missing ProgramData in the Windows MCP subprocess. Local stdio round trips, legacy fixture, loopback edit conflicts, proxy fallback and failed vault replacement passed. Two simultaneous 0.0.38 acceptance downloads hit the old 300-second deadline. The old gateway also reported OS error 5 once. Retrying with the system proxy activated 0.0.38 from the original 0.0.29 entry point. Added a stalled-stream fixture and a longer package budget. Initial web login timed out because the desktop epoch filter also intercepted WASM output. Scoped acknowledgments to desktop sessions and verified web login, sharing and revocation. Windows release checks and isolated setup, launch and uninstall passed. Physical Unix keyrings, sustained load and third-party MCP hosts remain unverified.
+
 ## [0.0.38] - 2026-12-21
 
 ### Desktop SSH policy and reliable SFTP completion

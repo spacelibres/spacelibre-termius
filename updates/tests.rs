@@ -76,6 +76,15 @@ fn protects_existing_installation_on_partial_download_tampering_and_probe_failur
     assert!(get("0.0.30").is_none());
     let (raw, data) = fixture(&k, "0.0.30");
     let next = decode(&raw, key, target)?;
+    struct Stalled;
+    impl Read for Stalled {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::TimedOut.into())
+        }
+    }
+    let stalled = stage(dir, &next, &raw, Stalled, |_, _| panic!("invalid stream")).unwrap_err();
+    assert!(lost_stream(&stalled));
+    assert_eq!(failure(&stalled)["phase"], "package-read");
     let mut changed = data.clone();
     changed[2] ^= 1;
     for bad in [
@@ -83,7 +92,8 @@ fn protects_existing_installation_on_partial_download_tampering_and_probe_failur
         &changed[..],
         &[data.clone(), vec![1]].concat()[..],
     ] {
-        assert!(stage(dir, &next, &raw, bad, |_, _| panic!("must not execute")).is_err());
+        let broken = stage(dir, &next, &raw, bad, |_, _| panic!("must not execute")).unwrap_err();
+        assert!(!lost_stream(&broken));
     }
     assert!(stage(dir, &next, &raw, &data[..], |_, _| bail!("won't boot")).is_err());
     assert!(!dir.join("v0.0.30").exists());
@@ -112,13 +122,38 @@ fn persistent_opt_out_and_single_writer() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn failure_summary_excludes_raw_errors() {
+    #[cfg(windows)]
+    {
+        let proxy = manual_proxy(
+            "http=localhost:8080;https=127.0.0.1:8090",
+            "*.example.org;github.com",
+        )
+        .unwrap();
+        assert_eq!(proxy.port(), 8090);
+        assert!(proxy.is_no_proxy(&"https://github.com".parse().unwrap()));
+        assert!(!proxy.is_no_proxy(&"https://api.github.com".parse().unwrap()));
+        assert!(manual_proxy("http=only:8080", "").is_none());
+        assert!(manual_proxy("user@example.org:80", "").is_none());
+    }
+    let e = anyhow::anyhow!("private path and query")
+        .context(Direct("dns"))
+        .context(Phase("signed-index"));
+    let summary = failure(&e);
+    assert_eq!(summary["phase"], "signed-index");
+    assert_eq!(summary["direct"], "dns");
+    assert!(!summary.to_string().contains("private"));
+    let e = anyhow::Error::from(io::Error::from_raw_os_error(5)).context(Phase("startup-probe"));
+    assert_eq!(failure(&e)["os"], 5);
+    assert_eq!(failure(&e)["kind"], "io");
+}
+
 // Explicit release smoke run only. Uses production trust, URLs and probes but a
 // disposable cache, never the user's installed programs or vault.
 #[test]
+#[ignore = "Requires a published release matching this build"]
 fn published_channel() -> Result<()> {
-    if env::var_os("SPACELIBRE_TEST_PUBLISHED_UPDATE").is_none() {
-        return Ok(());
-    }
     let cache = tempfile::tempdir()?;
     run_check(cache.path(), true, "0.0.0")?;
     let (_, r) =
@@ -129,10 +164,8 @@ fn published_channel() -> Result<()> {
 }
 
 #[test]
+#[ignore = "Requires access to the GitHub release API"]
 fn release_asset_api_fallback() -> Result<()> {
-    if env::var_os("SPACELIBRE_TEST_ASSET_API").is_none() {
-        return Ok(());
-    }
     let name = "spacelibre-ssh-0.0.28-SHA256SUMS.txt";
     let data = bounded(api_asset(Some("0.0.28"), name, 30)?, 4096)?;
     assert_eq!(

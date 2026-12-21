@@ -558,6 +558,10 @@ try {
         if (list.length) {
           const room = list[0].id;
           results.canType = (await ask({ op: "join", room })).data;
+          if (
+            !(await ask({ op: "list" })).data.find((r) => r.id === room)?.joined
+          )
+            throw Error("Missing shared terminal subscription");
           results.denied = (
             await ask({ op: "type", room, text: "restricted" })
           ).error;

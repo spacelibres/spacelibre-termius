@@ -264,7 +264,7 @@ impl Peer {
                     let session = if mine { r.session.as_str() } else { "" };
                     list.push(
                         json!({"id":id,"team":r.team,"owner":r.owner,"control":control,
-                         "mine":mine,"session":session,"target":r.target.name,"viewers":viewers}),
+                         "mine":mine,"joined":r.listeners.contains_key(&self.id),"session":session,"target":r.target.name,"viewers":viewers}),
                     );
                 }
                 return Ok(json!(list));

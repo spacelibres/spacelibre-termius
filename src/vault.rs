@@ -78,27 +78,14 @@ pub fn save(path: &Path, value: &Value) -> Result<()> {
     #[cfg(windows)]
     use std::os::windows::ffi::OsStrExt;
     ensure!(value["schema"] == 1, tr("Unsupported vault version"));
-    #[cfg(windows)]
-    let temp = path.with_extension("new");
-    #[cfg(unix)]
-    let temp = path.with_extension(format!("{}.new", std::process::id()));
     let bytes = protect(&serde_json::to_vec(value)?, true)?;
-    #[cfg(windows)]
-    let mut file = fs::File::create(&temp)?;
-    #[cfg(unix)]
-    let mut file = {
-        use std::os::unix::fs::OpenOptionsExt;
-        fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .mode(0o600)
-            .open(&temp)?
-    };
+    let mut file =
+        tempfile::NamedTempFile::new_in(path.parent().context("Missing vault directory")?)?;
     file.write_all(&bytes)?;
-    file.sync_all()?;
-    drop(file);
+    file.as_file().sync_all()?;
+    let temp = file.into_temp_path();
     #[cfg(unix)]
-    fs::rename(&temp, path)?;
+    temp.persist(path)?;
     #[cfg(windows)]
     let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
     #[cfg(windows)]
@@ -131,6 +118,15 @@ mod tests {
             assert_eq!(load(&path)?, value);
             assert!(!String::from_utf8_lossy(&fs::read(&path)?).contains("private-test"));
         }
+        let blocked = dir.path().join("blocked");
+        fs::create_dir(&blocked)?;
+        let value = json!({"schema":1,"revision":3});
+        assert!(save(&blocked, &value).is_err());
+        assert_eq!(fs::read_dir(dir.path())?.count(), 2);
+        assert_eq!(load(&path)?["revision"], 2);
+        fs::remove_dir(&blocked)?;
+        save(&blocked, &value)?;
+        assert_eq!(load(&blocked)?, value);
         fs::write(&path, b"bad file")?;
         assert!(load(&path).is_err());
         assert!(save(&path, &json!({"schema":2})).is_err());

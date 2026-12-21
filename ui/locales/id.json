@@ -391,5 +391,8 @@
   "Mark line": "Tandai baris",
   "Skipped": "Dilewati",
   "The file size changed or could not be verified.": "Ukuran berkas berubah atau tidak dapat diverifikasi.",
-  "Require a known host key": "Wajibkan kunci host yang dikenal"
+  "Require a known host key": "Wajibkan kunci host yang dikenal",
+  "Run command only and exit": "Jalankan perintah saja lalu keluar",
+  "SSH engine diagnostics": "Diagnostik mesin SSH",
+  "Verify each byte before publishing": "Verifikasi setiap bita sebelum publikasi"
 }

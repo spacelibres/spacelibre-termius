@@ -5,7 +5,12 @@ interface Response {
   error?: string;
   progress?: number;
 }
-export type StreamEvent = { session: string; chunk?: string; ended?: string };
+export type StreamEvent = {
+  session: string;
+  desktopEpoch?: number;
+  chunk?: string;
+  ended?: string;
+};
 declare global {
   interface Window {
     desktopUpdates?: boolean;
@@ -17,6 +22,17 @@ declare global {
 export const platform = window.desktopOS || "windows";
 export const windows = platform === "windows";
 let seq = 0;
+const desktopEpochs = new Map<string, number>();
+export function rendered(m: StreamEvent) {
+  if (m.desktopEpoch !== undefined)
+    window.ipc?.postMessage(
+      JSON.stringify({
+        rid: 0,
+        op: "rendered",
+        payload: { session: m.session, desktopEpoch: m.desktopEpoch },
+      }),
+    );
+}
 const pending = new Map<
   number,
   {
@@ -29,7 +45,14 @@ export const hasPending = () => pending.size > 0;
 export const streams = new Map<string, (event: StreamEvent) => void>();
 window.receive = (m) => {
   if ("session" in m) {
-    streams.get(m.session)?.(m);
+    if (
+      m.desktopEpoch !== undefined &&
+      m.desktopEpoch !== desktopEpochs.get(m.session)
+    )
+      return;
+    const fn = streams.get(m.session);
+    if (fn) fn(m);
+    else if (m.chunk) rendered(m);
     return;
   }
   const req = pending.get(m.rid);
@@ -52,9 +75,18 @@ export function call<T = void>(
       return;
     }
     const rid = ++seq;
+    if (op === "start" || op === "stop") {
+      const session = (payload as { session: string }).session;
+      if (op === "start") desktopEpochs.set(session, rid);
+      else desktopEpochs.delete(session);
+    }
     pending.set(rid, { resolve, reject, progress });
-    try{ window.ipc.postMessage(JSON.stringify({rid,op,payload})); }
-    catch(e){pending.delete(rid);reject(e)}
+    try {
+      window.ipc.postMessage(JSON.stringify({ rid, op, payload }));
+    } catch (e) {
+      pending.delete(rid);
+      reject(e);
+    }
   });
 }
 export const errorText = (e: unknown) =>

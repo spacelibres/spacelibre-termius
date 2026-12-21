@@ -3,7 +3,10 @@ mod api;
 mod assistant;
 mod billing;
 mod cloud;
+#[path = "../../src/engine.rs"]
+mod engine;
 mod federation;
+mod mcp;
 mod menu;
 mod services;
 mod store;
@@ -38,7 +41,10 @@ use tokio::{
 };
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 const USAGE: &str = "spacelibre-gateway [command] [arguments...]
-  --help | --version
+  --help | --version | --ssh-info
+  mcp-server [DIR account]
+  mcp-list ABSOLUTE_PROGRAM [args...]
+  mcp-call TOOL ABSOLUTE_PROGRAM [args...]
   --check-update | --update-status | --auto-update-on | --auto-update-off
   add-user DIR account    (prints a new access token once)
   rotate DIR account      (invalidates previous token)
@@ -141,6 +147,17 @@ async fn send(ws: &mut WebSocket, data: impl serde::Serialize) -> Result<()> {
     .await??;
     Ok(())
 }
+// Keep disk IO and file locks off the async runtime. Backpressure applies to
+// each connection, and a slow disk cannot spawn unbounded blocking workers.
+async fn storage<T: Send + 'static>(op: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
+    static SLOTS: Semaphore = Semaphore::const_new(16);
+    let permit = timeout(Duration::from_secs(10), SLOTS.acquire()).await??;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        op()
+    })
+    .await?
+}
 async fn session(
     mut ws: WebSocket,
     service: Service,
@@ -153,12 +170,16 @@ async fn session(
     let credentials: Login = serde_json::from_str(&text)?;
     let deadline = identity.as_ref().map_or(u64::MAX, |(_, t)| *t);
     ensure!(deadline > store::now());
-    let account_data = api::login(
-        &service,
-        &credentials,
-        identity.as_ref().map(|(mail, _)| mail.as_str()),
-    )?;
-    let account = credentials.account;
+    let account = credentials.account.clone();
+    let auth_service = service.clone();
+    let account_data = storage(move || {
+        api::login(
+            &auth_service,
+            &credentials,
+            identity.as_ref().map(|(m, _)| m.as_str()),
+        )
+    })
+    .await?;
     let fingerprint = account_data.fingerprint()?;
     let limit = service
         .limits
@@ -169,8 +190,13 @@ async fn session(
         .clone();
     let _slot = limit.try_acquire_owned()?;
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    store::audit(&service.dir, &account, "login", &id.to_string())?;
-    let assistant = assistant::load(&service.dir, &account);
+    let dir = service.dir.clone();
+    let user = account.clone();
+    let assistant = storage(move || {
+        store::audit(&dir, &user, "login", &id.to_string())?;
+        Ok(assistant::load(&dir, &user))
+    })
+    .await?;
     let access = Access {
         account: account.clone(),
         targets: account_data.targets.clone(),
@@ -182,7 +208,7 @@ async fn session(
     .await?;
     let (tx, mut output) = mpsc::channel(48);
     let (events, mut incoming) = mpsc::channel(64);
-    let peer = team::Peer {
+    let mut peer = team::Peer {
         name: account.clone(),
         account: account_data,
         dir: service.dir.clone(),
@@ -191,11 +217,19 @@ async fn session(
         hub: service.hub,
     };
     let mut pool = terminal::Pool::new(service.dir.clone(), access, tx);
-    let check_account = || -> Result<()> {
-        ensure!(deadline > store::now());
-        let fresh = accounts::read(&service.dir, &account)?;
-        ensure!(fresh.enabled() && fresh.fingerprint()? == fingerprint);
-        Ok(())
+    let check_account = |start: Option<String>| {
+        let dir = service.dir.clone();
+        let user = account.clone();
+        let fingerprint = fingerprint.clone();
+        storage(move || {
+            ensure!(deadline > store::now());
+            let fresh = accounts::read(&dir, &user)?;
+            ensure!(fresh.enabled() && fresh.fingerprint()? == fingerprint);
+            if let Some(target) = start {
+                store::audit(&dir, &user, "terminal.request", &target)?;
+            }
+            Ok(())
+        })
     };
     let mut check = tokio::time::interval(Duration::from_secs(3));
     let start = Instant::now();
@@ -203,7 +237,7 @@ async fn session(
     loop {
         tokio::select! {
             _=check.tick()=>{
-                check_account()?;
+                check_account(None).await?;
                 ensure!(start.elapsed().as_secs()<8*3600 && last.elapsed().as_secs()<1800);
             }
             message=ws.recv()=>match message{
@@ -211,16 +245,15 @@ async fn session(
                     if let Ok(msg)=serde_json::from_str::<Frame>(&raw){
                         last=Instant::now();
                         if let spacelibre_web::Action::Start{target,..}=&msg.action{
-                           check_account()?;
                            ensure!(spacelibre_web::identifier(target));
-                           store::audit(&service.dir,&account,"terminal.request",target)?;
+                           check_account(Some(target.clone())).await?;
                         }
                         let stop=matches!(msg.action,spacelibre_web::Action::Stop);
                         pool.command(msg)?;
                         if stop {peer.prune(&pool);}
                     }else{
                        let call:team::Call=serde_json::from_str(&raw)?;
-                       check_account()?;
+                       check_account(None).await?;
                        if !matches!(call.request,team::Request::List|team::Request::Sync{..}){last=Instant::now();}
                        if let team::Request::Ai{prompt}=call.request{
                          if !assistant::submit(&peer,assistant.as_ref(),&service.ai_slots,call.rpc,prompt){
@@ -228,7 +261,13 @@ async fn session(
                          }
                          continue
                        }
-                       let result=match peer.call(&pool,call.request){
+                       let (p,w,response)=storage(move||{
+                            let response=peer.call(&pool,call.request);
+                            Ok((peer,pool,response))
+                       }).await?;
+                       peer=p;
+                       pool=w;
+                       let result=match response{
                            Ok(data)=>serde_json::json!({"rpc":call.rpc,"data":data}),
                            Err(_)=>serde_json::json!({"rpc":call.rpc,"error":true}),
                        };
@@ -275,6 +314,13 @@ async fn run() -> Result<()> {
     }
     if matches!(args.first().map(String::as_str), Some("--list" | "--host")) {
         return services::ansible(&args);
+    }
+    if args == ["--ssh-info"] {
+        println!("{}", engine::report()?);
+        return Ok(());
+    }
+    if args[0].starts_with("mcp-") {
+        return mcp::run(&args).await;
     }
     if args == ["--help"] {
         println!("{USAGE}");

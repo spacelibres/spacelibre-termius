@@ -34,6 +34,7 @@ export interface Host extends Identity {
   jump: string;
   env: string;
   startup: string;
+  commandOnly?: boolean;
   baud: number;
   credential?: string;
   configAlias?: string;

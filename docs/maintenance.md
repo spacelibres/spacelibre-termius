@@ -4,6 +4,12 @@
 
 Check `git status -sb` and `node scripts/version.mjs` before work. Each small, verified milestone gets a single commit, patch increment and annotated tag. Follow the [repository rules](../AGENTS.md).
 
+## Integration checks
+
+Main pushes and pull requests run the [integration workflow](../.github/workflows/integration.yml) with read-only repository permissions. Windows checks the UI, types, desktop Rust, loopback SSH/SFTP, WASM, gateway, MCP and browser workflows. RustSec and npm dependency checks also run weekly. Investigate unmaintained packages separately from known vulnerabilities. An isolated Linux dependency resolution using the locked keyring 3.6.3 features selected dbus-secret-service 4.2.1. The optional async backend and its zbus family can still appear in the lockfile. Keep the existing keyring identifier and confirm access to an existing vault before a backend migration.
+
+Run `npm run test:web` after building the gateway. Its MCP fixture checks discovery, legacy initialization, pagination, environment filtering and disabled accounts. Local release checks include the offline and loopback tests. The two network-only tests report as ignored by default and are run explicitly against a published version as described in [Updates](updates.md).
+
 ## Documentation by module
 
 | Changed area | Update both languages of at least one listed guide |

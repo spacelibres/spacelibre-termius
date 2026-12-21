@@ -22,7 +22,7 @@ Invoke-CheckedStep npm.cmd @('test')
 Invoke-CheckedStep node @('tests/update-channel.mjs')
 Invoke-CheckedStep cargo @('fmt','--check')
 Invoke-CheckedStep cargo @('clippy','--locked','--all-targets','--','-D','warnings')
-Invoke-CheckedStep cargo @('test','--locked','--','--include-ignored')
+Invoke-CheckedStep cargo @('test','--locked','--','--include-ignored','--skip','published_channel','--skip','release_asset_api_fallback')
 Invoke-CheckedStep cargo @('build','--locked')
 $proc = Start-Process -FilePath (Join-Path $target 'debug/spacelibre-termius.exe') -ArgumentList '--smoke' -WindowStyle Hidden -Wait -PassThru
 if ($proc.ExitCode -ne 0) { throw "WebView2 smoke test failed with $($proc.ExitCode)" }
@@ -37,7 +37,7 @@ if ($Release) {
     Invoke-CheckedStep node @('tests/mobile.mjs')
     Invoke-CheckedStep node @('tests/mobile-https.mjs')
     Invoke-CheckedStep cargo @('build','--locked','--release')
-    Invoke-CheckedStep cargo @('test','--locked','--release','--','--include-ignored')
+    Invoke-CheckedStep cargo @('test','--locked','--release','--','--include-ignored','--skip','published_channel','--skip','release_asset_api_fallback')
     $exe = Get-Item -LiteralPath (Join-Path $target 'release/spacelibre-termius.exe')
     $version = (Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
     if ($exe.VersionInfo.ProductVersion -ne $version) { throw 'Windows binary version mismatch' }

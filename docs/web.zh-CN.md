@@ -6,6 +6,42 @@
 
 运行 `spacelibre-gateway --help` 查看命令和参数，用 `spacelibre-gateway --version` 查看实际生效版本。[命令和接口速查](reference.zh-CN.md)列出命令、网关路由和配置变量。[更新指南](updates.zh-CN.md)说明如何检查更新与安排重启。管理菜单和一次性管理命令不会启动后台下载。
 
+## 本机 MCP 标准输入输出
+
+在私密终端使用原生网关。浏览器、移动壳和 WASM 不启动子进程。这些命令不开启网络监听。服务端仅提供工具，支持 [MCP stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) 的 2026-07-28 逐请求元数据，以及 2025-11-25、2025-06-18 和 2025-03-26 初始化握手。
+
+使用支持 JSON 服务端配置的 MCP 宿主时，将示例中的路径改为网关绝对路径。
+
+```json
+{"mcpServers":{"spacelibre":{"command":"/usr/bin/spacelibre-gateway","args":["mcp-server"]}}}
+```
+
+- `spacelibre-gateway mcp-server` 提供 `app_info` 和 `ssh_engine`，参数均为空对象。后者执行固定的本机诊断，也可使用 `spacelibre-gateway --ssh-info`。两者均不连接主机、不执行远端命令、不访问远端文件、不读取桌面保险库。
+- 只有打算披露主机授权清单的管理员才应使用 `spacelibre-gateway mcp-server DIR account`。该模式增加单一固定本地账户的 `host_inventory`。每次调用都重新核对账户，返回主机 ID、名称、地址、端口和用户名。所连接的 MCP 宿主无需交互登录即可读取这些元数据。配置中不要放令牌、口令或密钥。请勿共享网关目录。
+- `mcp-list` 和 `mcp-call` 启动操作者指定的本地程序。必须使用可信可执行文件的绝对路径，Windows 需使用 EXE，路径后可传入参数。每次调用前先检查工具。即使客户端只传递选定的系统环境变量，子进程仍有当前系统账户的权限。工具返回内容不可信，客户端不会自动执行返回的指令。不提供 HTTP 传输和远端 Shell 工具。
+
+在 Windows PowerShell 本机联调两端。
+
+```powershell
+$g = (Get-Command spacelibre-gateway.exe).Source
+& $g mcp-list $g mcp-server
+'{}' | & $g mcp-call ssh_engine $g mcp-server
+```
+
+在 Linux 或 macOS 请将路径改为已安装的二进制文件。
+
+```sh
+g=/usr/bin/spacelibre-gateway
+"$g" mcp-list "$g" mcp-server
+printf '%s\n' '{}' | "$g" mcp-call app_info "$g" mcp-server
+```
+
+调用时从标准输入传入一行 JSON 对象，标准输出仅有 JSON。客户端限制为 30 秒、64 页工具、累计接收 8 MiB、每行 1 MiB。工具报错时返回非零退出码。需要凭据时请使用可信服务端自己的本地受保护存储。
+
+## 共享会话交付
+
+房间列表通过 `joined` 表示当前连接是否仍在订阅。慢监听者被移除后失去控制权，下一次成功轮询时退出旧画面，正常间隔为 2.5 秒。轮询失败也会关闭观看界面。重新加入后只能看到新输出，不会自动重放。网关 WebSocket 登录、定期撤权核对、审计和团队操作最多并发执行 16 个阻塞任务，等待容量超过 10 秒即终止请求。这些限制不代表实测性能。
+
 ## 本机快速开始
 
 1. 确认网关电脑已安装系统 OpenSSH 客户端。Windows 在开始菜单打开 **spacelibre SSH Web**，或双击便携包中的 `spacelibre-gateway.exe`。Ubuntu 在终端运行 `spacelibre-gateway`。macOS 在终端运行 `"/Applications/spacelibre SSH.app/Contents/Helpers/spacelibre-gateway"`。

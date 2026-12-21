@@ -391,5 +391,8 @@
   "Mark line": "Zeile markieren",
   "Skipped": "Übersprungen",
   "The file size changed or could not be verified.": "Die Dateigröße hat sich geändert oder konnte nicht geprüft werden.",
-  "Require a known host key": "Bekannten Hostschlüssel verlangen"
+  "Require a known host key": "Bekannten Hostschlüssel verlangen",
+  "Run command only and exit": "Nur Befehl ausführen und beenden",
+  "SSH engine diagnostics": "SSH-Engine-Diagnose",
+  "Verify each byte before publishing": "Vor Abschluss jedes Byte prüfen"
 }

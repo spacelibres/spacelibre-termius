@@ -2,7 +2,7 @@
 
 [English](reference.md) · **简体中文**
 
-源码版本 `0.0.38`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
+源码版本 `0.0.39`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
 
 ## 桌面端与更新
 
@@ -17,7 +17,10 @@
 
 ```text
 spacelibre-gateway [command] [arguments...]
-  --help | --version
+  --help | --version | --ssh-info
+  mcp-server [DIR account]
+  mcp-list ABSOLUTE_PROGRAM [args...]
+  mcp-call TOOL ABSOLUTE_PROGRAM [args...]
   --check-update | --update-status | --auto-update-on | --auto-update-off
   add-user DIR account    (prints a new access token once)
   rotate DIR account      (invalidates previous token)
@@ -117,4 +120,4 @@ spacelibre-gateway [command] [arguments...]
 | `npm run test` | `node tests/profiles.mjs && node tests/ui.mjs` |
 | `npm run build:web` | `cargo build --locked --release --lib --target wasm32-unknown-unknown --manifest-path web/Cargo.toml --target-dir web/target && wasm-bindgen --target web --out-dir web/pkg web/target/wasm32-unknown-unknown/release/spacelibre_web.wasm && tsc --noEmit -p web && vite build --config web/vite.config.ts && node web/icons.mjs` |
 | `npm run gateway` | `npm run build:web && cargo build --manifest-path web/Cargo.toml --target-dir web/target --release --locked --bin spacelibre-gateway` |
-| `npm run test:web` | `node tests/web.mjs` |
+| `npm run test:web` | `node tests/mcp.mjs && node tests/web.mjs` |

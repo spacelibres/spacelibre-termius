@@ -391,5 +391,8 @@
   "Mark line": "Contrassegna riga",
   "Skipped": "Ignorato",
   "The file size changed or could not be verified.": "La dimensione del file è cambiata o non è verificabile.",
-  "Require a known host key": "Richiedi una chiave host nota"
+  "Require a known host key": "Richiedi una chiave host nota",
+  "Run command only and exit": "Esegui solo il comando ed esci",
+  "SSH engine diagnostics": "Diagnostica del motore SSH",
+  "Verify each byte before publishing": "Verifica ogni byte prima di pubblicare"
 }

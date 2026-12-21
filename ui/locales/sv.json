@@ -391,5 +391,8 @@
   "Mark line": "Markera rad",
   "Skipped": "Överhoppat",
   "The file size changed or could not be verified.": "Filstorleken har ändrats eller kunde inte verifieras.",
-  "Require a known host key": "Kräv en känd värdnyckel"
+  "Require a known host key": "Kräv en känd värdnyckel",
+  "Run command only and exit": "Kör bara kommandot och avsluta",
+  "SSH engine diagnostics": "Diagnostik för SSH-motorn",
+  "Verify each byte before publishing": "Verifiera varje byte före publicering"
 }

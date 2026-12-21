@@ -391,5 +391,8 @@
   "Mark line": "סימון שורה",
   "Skipped": "דולג",
   "The file size changed or could not be verified.": "גודל הקובץ השתנה או שלא ניתן לאמת אותו.",
-  "Require a known host key": "נדרש מפתח מארח מוכר"
+  "Require a known host key": "נדרש מפתח מארח מוכר",
+  "Run command only and exit": "הפעלת הפקודה בלבד ויציאה",
+  "SSH engine diagnostics": "אבחון מנוע SSH",
+  "Verify each byte before publishing": "בדיקת כל בית לפני פרסום"
 }

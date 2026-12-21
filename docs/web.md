@@ -6,6 +6,42 @@ The Rust WebAssembly client manages sessions and messages in your browser. A nat
 
 Run `spacelibre-gateway --help` for syntax or `spacelibre-gateway --version` for the active version. See the [command and API reference](reference.md) and [update guide](updates.md). One-shot commands and the management menu do not start automatic downloads.
 
+## Local MCP over stdio
+
+Use the installed native gateway from a private terminal. The browser, mobile shells and WASM do not launch child processes. These commands never start a network listener. The server provides tools only. It supports [MCP stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) with per-request metadata for 2026-07-28 and initialization for 2025-11-25, 2025-06-18 and 2025-03-26.
+
+For a desktop MCP host that accepts a JSON server configuration, replace the example path with the absolute path to your gateway.
+
+```json
+{"mcpServers":{"spacelibre":{"command":"/usr/bin/spacelibre-gateway","args":["mcp-server"]}}}
+```
+
+- `spacelibre-gateway mcp-server` exposes `app_info` and `ssh_engine`. Both take an empty object. The latter runs fixed local queries, also available through `spacelibre-gateway --ssh-info`. Neither connects to hosts, runs remote commands, opens files on a host or reads the desktop vault.
+- Only an administrator who intends to disclose host grants should use `spacelibre-gateway mcp-server DIR account`. This adds `host_inventory` for one fixed local account. It rechecks the account at each call and returns host IDs, labels, addresses, ports and usernames. It grants the attached MCP host access to that metadata without interactive login. Keep tokens, passwords and key material out of configuration. Never share the gateway directory.
+- `mcp-list` and `mcp-call` start a local program chosen by the operator. Supply a trusted absolute executable path, an EXE on Windows, followed by its arguments. Inspect the tools before each explicit call. The child runs with your OS permissions, even though the client passes only selected system environment variables. Tool results are untrusted. The client never executes returned instructions. There is no HTTP transport or remote shell tool.
+
+Try both roles locally on Windows PowerShell.
+
+```powershell
+$g = (Get-Command spacelibre-gateway.exe).Source
+& $g mcp-list $g mcp-server
+'{}' | & $g mcp-call ssh_engine $g mcp-server
+```
+
+On Linux or macOS, set the path to the installed binary.
+
+```sh
+g=/usr/bin/spacelibre-gateway
+"$g" mcp-list "$g" mcp-server
+printf '%s\n' '{}' | "$g" mcp-call app_info "$g" mcp-server
+```
+
+Pass one JSON object on stdin for a call. Stdout carries JSON only. The client allows 30 seconds, 64 list pages and 8 MiB of incoming data, with 1 MiB per line. Tool errors exit nonzero. For credentials, use a trusted server's own protected local store.
+
+## Shared session delivery
+
+The room list includes a per-connection `joined` flag. A dropped listener loses control and leaves the stale view at the next successful room poll, normally every 2.5 seconds. A failed poll also closes the guest view. Rejoin to see new output. There is no automatic replay. Gateway WebSocket authentication, recurring access checks, audit and team operations run through at most 16 concurrent blocking workers. A 10-second wait for capacity ends the request. These bounds are not performance guarantees.
+
 ## Local quick start
 
 1. Install OpenSSH Client on the gateway machine. On Windows, open **spacelibre SSH Web** in Start or run `spacelibre-gateway.exe` from the portable folder. On Ubuntu run `spacelibre-gateway`. On macOS run `"/Applications/spacelibre SSH.app/Contents/Helpers/spacelibre-gateway"`.

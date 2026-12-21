@@ -391,5 +391,8 @@
   "Mark line": "نشانه‌گذاری خط",
   "Skipped": "رد شد",
   "The file size changed or could not be verified.": "اندازه فایل تغییر کرده یا قابل تأیید نیست.",
-  "Require a known host key": "نیاز به کلید شناخته‌شده میزبان"
+  "Require a known host key": "نیاز به کلید شناخته‌شده میزبان",
+  "Run command only and exit": "فقط فرمان را اجرا کن و خارج شو",
+  "SSH engine diagnostics": "عیب‌یابی موتور SSH",
+  "Verify each byte before publishing": "بررسی هر بایت قبل از انتشار"
 }

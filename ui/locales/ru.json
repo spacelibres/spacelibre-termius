@@ -391,5 +391,8 @@
   "Mark line": "Отметить строку",
   "Skipped": "Пропущено",
   "The file size changed or could not be verified.": "Размер файла изменился или его не удалось проверить.",
-  "Require a known host key": "Требовать известный ключ хоста"
+  "Require a known host key": "Требовать известный ключ хоста",
+  "Run command only and exit": "Выполнить только команду и выйти",
+  "SSH engine diagnostics": "Диагностика SSH",
+  "Verify each byte before publishing": "Проверить каждый байт перед публикацией"
 }

@@ -5,7 +5,7 @@ use crate::i18n::tr;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     io::{self, Read, Write},
-    net::{Shutdown, TcpStream, ToSocketAddrs},
+    net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs},
     thread,
     time::Duration,
 };
@@ -110,17 +110,42 @@ fn negotiate(stream: &mut (impl Read + Write), scheme: &str, host: &str, port: u
     Ok(())
 }
 
+fn connect(addresses: impl Iterator<Item = SocketAddr>, timeout: Duration) -> Result<TcpStream> {
+    let addresses: Vec<_> = addresses.collect();
+    let deadline = std::time::Instant::now() + timeout;
+    let mut last = None;
+    for (i, address) in addresses.iter().enumerate() {
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        let slice = remaining / (addresses.len() - i) as u32;
+        if slice.is_zero() {
+            break;
+        }
+        match TcpStream::connect_timeout(address, slice) {
+            Ok(stream) => return Ok(stream),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(last.context(tr("Invalid proxy address"))?.into())
+}
+
+#[test]
+fn proxy_tries_remaining_addresses() {
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = server.local_addr().unwrap();
+    let mut first = addr;
+    first.set_port(0);
+    let stream = connect([first, addr].into_iter(), Duration::from_secs(3)).unwrap();
+    assert_eq!(stream.peer_addr().unwrap(), addr);
+}
+
 pub fn run(args: &[String]) -> Result<()> {
     let [scheme, proxy, port, host, target] = args else {
         bail!(tr("Missing proxy parameters"))
     };
     check_address(proxy)?;
-    let addr = (proxy.as_str(), port.parse::<u16>()?)
-        .to_socket_addrs()?
-        .next()
-        .context(tr("Invalid proxy address"))?;
+    let addr = (proxy.as_str(), port.parse::<u16>()?).to_socket_addrs()?;
     let timeout = Duration::from_secs(15);
-    let mut tcp = TcpStream::connect_timeout(&addr, timeout)?;
+    let mut tcp = connect(addr, timeout)?;
     tcp.set_read_timeout(Some(timeout))?;
     tcp.set_write_timeout(Some(timeout))?;
     negotiate(&mut tcp, scheme, host, target.parse()?)?;

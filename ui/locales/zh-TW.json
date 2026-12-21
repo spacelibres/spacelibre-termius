@@ -391,5 +391,8 @@
   "Mark line": "標記目前行",
   "Skipped": "已略過",
   "The file size changed or could not be verified.": "檔案大小已變更或無法驗證。",
-  "Require a known host key": "只連線至已驗證的主機"
+  "Require a known host key": "只連線至已驗證的主機",
+  "Run command only and exit": "僅執行命令，完成後結束",
+  "SSH engine diagnostics": "SSH 引擎診斷",
+  "Verify each byte before publishing": "提交前逐位元組驗證"
 }

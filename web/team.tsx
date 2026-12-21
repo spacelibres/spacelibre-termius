@@ -12,10 +12,12 @@ function Guest({
   room,
   channel,
   leave,
+  connected,
 }: {
   room: Room;
   channel: Channel;
   leave: () => void;
+  connected: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const w = labelsForTeam();
@@ -45,6 +47,7 @@ function Guest({
       .call<boolean>("join", { room: room.id })
       .then((write) => {
         if (disposed) return;
+        connected();
         if (write && room.control)
           term.onData((text) => {
             channel.call("type", { room: room.id, text }).catch(leave);
@@ -88,6 +91,7 @@ export function Workspace({
   const [panel, show] = useState<"vault" | "rooms">();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [guest, join] = useState<Room>();
+  const joined = useRef("");
   const [control, allow] = useState(false);
   const [error, fail] = useState("");
   const [busy, pending] = useState(false);
@@ -98,14 +102,25 @@ export function Workspace({
   const mine = rooms.filter((r) => r.mine);
   const shared = mine.find((r) => r.session === active);
   async function refresh() {
+    const polling = joined.current;
     const list = await channel.call<Room[]>("list");
+    if (polling !== joined.current) return;
     setRooms(list);
-    join((g) => (g && !list.some((r) => r.id === g.id) ? undefined : g));
+    const current = joined.current;
+    if (current && !list.some((r) => r.id === current && r.joined)) {
+      joined.current = "";
+      join(undefined);
+      fail(tr("Closed"));
+    }
   }
   useEffect(() => {
     if (!Object.keys(teams).length) return;
     const tick = () => {
-      void refresh().catch(() => fail(tr("Failed")));
+      void refresh().catch(() => {
+        joined.current = "";
+        join(undefined);
+        fail(tr("Failed"));
+      });
     };
     tick();
     const timer = setInterval(tick, 2500);
@@ -122,6 +137,7 @@ export function Workspace({
   }, [panel]);
   function close() {
     show(undefined);
+    joined.current = "";
     join(undefined);
     allow(false);
     clear();
@@ -178,7 +194,13 @@ export function Workspace({
             <Guest
               room={guest}
               channel={channel}
-              leave={() => join(undefined)}
+              connected={() => {
+                joined.current = guest.id;
+              }}
+              leave={() => {
+                joined.current = "";
+                join(undefined);
+              }}
             />
           ) : (
             <>

@@ -391,5 +391,8 @@
   "Mark line": "Marcar línea",
   "Skipped": "Omitido",
   "The file size changed or could not be verified.": "El tamaño del archivo cambió o no se pudo verificar.",
-  "Require a known host key": "Exigir una clave de host conocida"
+  "Require a known host key": "Exigir una clave de host conocida",
+  "Run command only and exit": "Ejecutar solo el comando y salir",
+  "SSH engine diagnostics": "Diagnóstico del motor SSH",
+  "Verify each byte before publishing": "Verificar cada byte antes de publicar"
 }

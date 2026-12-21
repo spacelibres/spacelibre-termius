@@ -391,5 +391,8 @@
   "Mark line": "وضع علامة على السطر",
   "Skipped": "تم التخطي",
   "The file size changed or could not be verified.": "تغيّر حجم الملف أو تعذّر التحقق منه.",
-  "Require a known host key": "اشتراط مفتاح مضيف معروف"
+  "Require a known host key": "اشتراط مفتاح مضيف معروف",
+  "Run command only and exit": "تنفيذ الأمر فقط ثم الخروج",
+  "SSH engine diagnostics": "تشخيص محرك SSH",
+  "Verify each byte before publishing": "تحقق من كل بايت قبل النشر"
 }

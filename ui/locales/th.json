@@ -391,5 +391,8 @@
   "Mark line": "ทำเครื่องหมายบรรทัด",
   "Skipped": "ข้ามแล้ว",
   "The file size changed or could not be verified.": "ขนาดไฟล์เปลี่ยนไปหรือไม่สามารถตรวจสอบได้",
-  "Require a known host key": "ต้องมีคีย์โฮสต์ที่รู้จัก"
+  "Require a known host key": "ต้องมีคีย์โฮสต์ที่รู้จัก",
+  "Run command only and exit": "เรียกใช้คำสั่งแล้วออก",
+  "SSH engine diagnostics": "การวินิจฉัยกลไก SSH",
+  "Verify each byte before publishing": "ตรวจสอบทุกไบต์ก่อนเผยแพร่"
 }

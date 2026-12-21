@@ -1,5 +1,5 @@
 import { tr, format, currentLocale } from "./i18n";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   ArrowUp,
   ArrowLeft,
@@ -32,7 +32,18 @@ interface Listing {
   parent?: string;
   rows: Row[];
 }
+function sorted(list: Listing, locale: string) {
+  const byName = new Intl.Collator(locale);
+  const rows = [...list.rows].sort(
+    (a, b) =>
+      Number(!!b.dir) - Number(!!a.dir) || byName.compare(a.name, b.name),
+  );
+  const files = rows.filter((r) => !r.link && !r.dir);
+  return { rows, files, sizes: new Map(files.map((r) => [r.name, r.size])) };
+}
 interface Batch {
+  paths: [string, string];
+  staged: boolean;
   server: boolean;
   offset?: number;
   rows: Row[];
@@ -82,6 +93,7 @@ export function Files({
       async () => {
         const list = await request<Listing>("peer", { peer: peer ?? null });
         setQueue(undefined);
+        page((p) => ({ ...p, local: 0 }));
         setPeer(peer);
         left(list);
         select({ local: new Set(), remote: new Set() });
@@ -91,6 +103,11 @@ export function Files({
   const [session] = useState(id);
   const [local, left] = useState(empty);
   const [remote, right] = useState(empty);
+  const locale = currentLocale();
+  const localView = useMemo(() => sorted(local, locale), [local, locale]);
+  const remoteView = useMemo(() => sorted(remote, locale), [remote, locale]);
+  const [pages, page] = useState({ remote: 0, local: 0 });
+  const [verify, setVerify] = useState(false);
   const [selected, select] = useState({
     local: new Set<string>(),
     remote: new Set<string>(),
@@ -145,6 +162,7 @@ export function Files({
         ? request<Listing>("list", { remote: path })
         : request<Listing>(peer ? "peerList" : "local", { local: path })
     ).then((list) => {
+      page((p) => ({ ...p, [side(server)]: 0 }));
       (server ? right : left)(list);
       select((cur) => ({ ...cur, [side(server)]: new Set<string>() }));
     });
@@ -209,6 +227,8 @@ export function Files({
     stop.current = false;
     setQueue({
       server,
+      paths: [local.path, remote.path],
+      staged,
       offset: resumeAt,
       rows,
       results: [],
@@ -233,6 +253,7 @@ export function Files({
               resumeAt,
               staged,
               expectedSize: size,
+              verify,
               toPeer: peer ? server : undefined,
             },
             (bytes) => {
@@ -323,6 +344,23 @@ export function Files({
             />
           </div>
         )}
+        {q.finished &&
+          !busy &&
+          (failures > 0 || q.canceled) &&
+          q.paths[0] === local.path &&
+          q.paths[1] === remote.path && (
+            <button
+              onClick={() => {
+                const pending = q.rows.filter(
+                  (_, n) => typeof q.results[n] !== "number",
+                );
+                if (pending.length)
+                  transfer(q.server, pending, q.offset, q.staged);
+              }}
+            >
+              {tr("Retry")}
+            </button>
+          )}
         <details key={batchId.current} open={failures > 0}>
           <summary>
             {tr("Transfer queue")} · {tr("Completed")} {i - failures}/
@@ -393,17 +431,12 @@ export function Files({
   function panel(server: boolean, listing: Listing) {
     const cd = (path: string) =>
       void run(tr("Reading folder…"), () => refresh(server, path));
-    const rows = [...listing.rows].sort(
-      (a, b) =>
-        Number(!!b.dir) - Number(!!a.dir) ||
-        a.name.localeCompare(b.name, currentLocale()),
-    );
-    const files = rows.filter((r) => !r.link && !r.dir);
-    const sizes = new Map(
-      (server ? local : remote).rows
-        .filter((r) => !r.dir && !r.link)
-        .map((r) => [r.name, r.size]),
-    );
+    const { rows, files } = server ? remoteView : localView;
+    const { sizes } = server ? localView : remoteView;
+    const count = Math.ceil(rows.length / 200);
+    const current = Math.max(0, Math.min(pages[side(server)], count - 1));
+    const move = (n: number) =>
+      page((p) => ({ ...p, [side(server)]: current + n }));
     const checked = selected[side(server)];
     const choose = (items: Set<string>) =>
       select((cur) => ({ ...cur, [side(server)]: items }));
@@ -547,8 +580,21 @@ export function Files({
             disabled={!!busy}
           />
         </form>
-        <div class="filelist">
-          {rows.map((row) => {
+        {count > 1 && (
+          <div class="row" dir="ltr">
+            <button disabled={current === 0} onClick={() => move(-1)}>
+              ← {current || ""}
+            </button>
+            <span>
+              {current + 1} / {count} · {rows.length}
+            </span>
+            <button disabled={current + 1 >= count} onClick={() => move(1)}>
+              {current + 1 < count ? current + 2 : ""} →
+            </button>
+          </div>
+        )}
+        <div class="filelist" key={listing.path + "-" + current}>
+          {rows.slice(current * 200, current * 200 + 200).map((row) => {
             const { name, dir, link, mode } = row;
             const staged =
               !sizes.has(name) && sizes.has(name + ".spacelibre-part");
@@ -727,6 +773,17 @@ export function Files({
           {panel(false, local)}
           {panel(true, remote)}
         </div>
+      )}
+      {!edit && (
+        <label class="check">
+          <input
+            type="checkbox"
+            disabled={!!busy}
+            checked={verify}
+            onChange={(e) => setVerify(e.currentTarget.checked)}
+          />{" "}
+          {tr("Verify each byte before publishing")}
+        </label>
       )}
       {queue && !edit && transfers(queue)}
       {(!queue || queue.finished || error) && (

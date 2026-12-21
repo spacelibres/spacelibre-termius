@@ -262,11 +262,19 @@ fn stage(
         .prefix("pending-")
         .tempdir_in(dir)?;
     let mut archive = tempfile::tempfile_in(dir)?;
-    io::copy(
-        &mut input.take(release.package.archive.bytes + 1),
-        &mut archive,
-    )?;
-    verify(&mut archive, &release.package.archive)?;
+    let mut reader = input.take(release.package.archive.bytes + 1);
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        let n = match reader.read(&mut buffer) {
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            result => result.context(Phase("package-read"))?,
+        };
+        if n == 0 {
+            break;
+        }
+        archive.write_all(&buffer[..n])?;
+    }
+    verify(&mut archive, &release.package.archive).context(Phase("archive-integrity"))?;
     archive.rewind()?;
     let mut decoder = GzDecoder::new(archive);
     for (i, (name, entry)) in release.names.iter().zip(&release.package.files).enumerate() {
@@ -278,7 +286,7 @@ fn stage(
             .create_new(true)
             .open(&path)?;
         io::copy(&mut Read::by_ref(&mut decoder).take(entry.bytes), &mut file)?;
-        verify(&mut file, entry)?;
+        verify(&mut file, entry).context(Phase("file-integrity"))?;
         #[cfg(unix)]
         if i < 2 {
             use std::os::unix::fs::PermissionsExt;
@@ -290,7 +298,7 @@ fn stage(
     }
     ensure!(decoder.read(&mut [0])? == 0, "Unexpected data in update");
     for name in &release.names[..2] {
-        check(&temp.path().join(name), &release.version)?;
+        check(&temp.path().join(name), &release.version).context(Phase("startup-probe"))?;
     }
     fs::write(temp.path().join("signed.json"), raw)?;
     let dest = dir.join(format!("v{}", release.version));
@@ -299,15 +307,75 @@ fn stage(
         let broken = tempfile::tempdir_in(dir)?;
         fs::rename(&dest, broken.path().join("damaged"))?;
     }
-    fs::rename(temp.path(), &dest)?;
+    fs::rename(temp.path(), &dest).context(Phase("cache-activate"))?;
     Ok(dest)
 }
 
+#[cfg(windows)]
+fn manual_proxy(setting: &str, bypass: &str) -> Option<ureq::Proxy> {
+    let entry = if setting.contains('=') {
+        setting
+            .split(';')
+            .filter_map(|item| item.split_once('='))
+            .find(|(scheme, _)| scheme.trim().eq_ignore_ascii_case("https"))?
+            .1
+    } else {
+        setting
+    };
+    let endpoint = entry.trim().strip_prefix("http://").unwrap_or(entry.trim());
+    if endpoint.contains(['@', '/', '?', '#', ';']) {
+        return None;
+    }
+    let parsed = ureq::Proxy::new(&format!("http://{endpoint}")).ok()?;
+    let mut builder = ureq::Proxy::builder(parsed.protocol())
+        .host(parsed.host())
+        .port(parsed.port());
+    for host in bypass
+        .split([';', ','])
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    {
+        builder = builder.no_proxy(host);
+    }
+    builder.build().ok()
+}
+#[cfg(windows)]
+fn update_proxy() -> Option<ureq::Proxy> {
+    use winreg::{
+        RegKey,
+        enums::{HKEY_CURRENT_USER, KEY_READ},
+    };
+    if let Some(proxy) = ureq::Proxy::try_from_env() {
+        return Some(proxy);
+    }
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey_with_flags(
+            r"Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+            KEY_READ,
+        )
+        .ok()?;
+    if key.get_value::<u32, _>("ProxyEnable").ok()? != 1 {
+        return None;
+    }
+    let server = key.get_value::<String, _>("ProxyServer").ok()?;
+    let local = key
+        .get_value::<String, _>("ProxyOverride")
+        .unwrap_or_default();
+    let exclusions = env::var("NO_PROXY")
+        .or_else(|_| env::var("no_proxy"))
+        .unwrap_or_default();
+    manual_proxy(&server, &format!("{local};{exclusions}"))
+}
+
 fn get(url: &str, seconds: u64) -> Result<ureq::BodyReader<'static>> {
-    let config = ureq::Agent::config_builder()
+    let config = ureq::Agent::config_builder();
+    #[cfg(windows)]
+    let config = config.proxy(update_proxy());
+    let config = config
         .https_only(true)
         .max_redirects(5)
         .timeout_connect(Some(Duration::from_secs(7)))
+        .timeout_per_read(Some(Duration::from_secs(60)))
         .timeout_global(Some(Duration::from_secs(seconds)))
         .build();
     let response = ureq::Agent::new_with_config(config)
@@ -355,12 +423,66 @@ fn api_asset(tag: Option<&str>, name: &str, seconds: u64) -> Result<ureq::BodyRe
     // Only use a numeric id from the release. Never follow a URL in metadata.
     get(&format!("{API}/assets/{id}"), seconds)
 }
+#[derive(Debug)]
+struct Phase(&'static str);
+impl std::fmt::Display for Phase {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+fn category(error: &anyhow::Error) -> &'static str {
+    if let Some(e) = error.downcast_ref::<ureq::Error>() {
+        return match e {
+            ureq::Error::HostNotFound => "dns",
+            ureq::Error::Timeout(_) => "timeout",
+            ureq::Error::ConnectionFailed | ureq::Error::Io(_) => "connection",
+            ureq::Error::StatusCode(500..=599) => "server",
+            ureq::Error::StatusCode(_) => "http",
+            _ => "transport",
+        };
+    }
+    if let Some(e) = error.chain().find_map(|v| v.downcast_ref::<io::Error>()) {
+        if e.kind() == io::ErrorKind::TimedOut {
+            return "timeout";
+        }
+        if matches!(
+            e.kind(),
+            io::ErrorKind::ConnectionAborted
+                | io::ErrorKind::ConnectionReset
+                | io::ErrorKind::BrokenPipe
+        ) {
+            return "connection";
+        }
+        "io"
+    } else {
+        "validation"
+    }
+}
+#[derive(Debug)]
+struct Direct(&'static str);
+impl std::fmt::Display for Direct {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "direct: {}", self.0)
+    }
+}
 fn asset(tag: Option<&str>, name: &str, seconds: u64) -> Result<ureq::BodyReader<'static>> {
     let path = tag.map_or_else(
         || "latest/download".to_owned(),
         |v| format!("download/v{v}"),
     );
-    get(&format!("{RELEASES}/{path}/{name}"), seconds).or_else(|_| api_asset(tag, name, seconds))
+    get(&format!("{RELEASES}/{path}/{name}"), seconds).or_else(|direct| {
+        let result = api_asset(tag, name, seconds);
+        let result = if result
+            .as_ref()
+            .is_err_and(|e| matches!(category(e), "dns" | "timeout" | "connection" | "server"))
+        {
+            thread::sleep(Duration::from_millis(500));
+            api_asset(tag, name, seconds)
+        } else {
+            result
+        };
+        result.context(Direct(category(&direct)))
+    })
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -369,6 +491,21 @@ struct Status {
     version: String,
     #[serde(default)]
     auto: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    failure: Option<serde_json::Value>,
+}
+fn failure(e: &anyhow::Error) -> serde_json::Value {
+    let code = e.chain().find_map(|v| {
+        v.downcast_ref::<io::Error>()
+            .and_then(io::Error::raw_os_error)
+    });
+    let phase = e.downcast_ref::<Phase>().map_or("storage", |v| v.0);
+    let direct = e.downcast_ref::<Direct>().map(|v| v.0);
+    let time = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    serde_json::json!({"phase":phase,"kind":category(e),"os":code,"at":time,"direct":direct})
 }
 
 fn atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
@@ -386,6 +523,7 @@ fn record(dir: &Path, stage: &str, version: &str) -> Result<()> {
         stage: stage.into(),
         version: version.into(),
         auto: enabled(dir),
+        failure: None,
     };
     atomic(dir, "state.json", &serde_json::to_vec(&state)?)
 }
@@ -424,15 +562,25 @@ fn status(dir: &Path) -> Status {
     }
     if matches!(state.stage.as_str(), "checking" | "downloading") && writer(dir).is_ok() {
         state.stage = "error".into();
+        state.failure = Some(serde_json::json!({"phase":"interrupted","kind":"incomplete"}));
     }
     state
 }
 
+fn lost_stream(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<Phase>()
+        .is_some_and(|phase| phase.0 == "package-read")
+        && matches!(category(e), "timeout" | "connection")
+}
 fn refresh(dir: &Path, base: &str) -> Result<()> {
     let key = pin()?;
     let target = platform()?;
-    let raw = bounded(asset(None, "spacelibre-update-v1.json", 30)?, MAX_INDEX)?;
-    let release = decode(&raw, &key, target)?;
+    let raw = bounded(
+        asset(None, "spacelibre-update-v1.json", 30).context(Phase("index-download"))?,
+        MAX_INDEX,
+    )
+    .context(Phase("index-read"))?;
+    let release = decode(&raw, &key, target).context(Phase("signed-index"))?;
     let current = candidate(dir, base, &key, target)?;
     let newest = current.as_ref().map_or(base, |(_, r)| r.version.as_str());
     if number(&release.version)? <= number(newest)? {
@@ -449,7 +597,19 @@ fn refresh(dir: &Path, base: &str) -> Result<()> {
     let v = &release.version;
     record(dir, "downloading", v)?;
     let name = format!("spacelibre-ssh-{v}-{target}.update");
-    stage(dir, &release, &raw, asset(Some(v), &name, 300)?, probe)?;
+    const BUDGET: u64 = 30 * 60;
+    let input = asset(Some(v), &name, BUDGET).context(Phase("package-download"))?;
+    if let Err(e) = stage(dir, &release, &raw, input, probe) {
+        if !lost_stream(&e) {
+            return Err(e);
+        }
+        // Start again in a fresh temporary directory. Never retry verification
+        // failures or mix bytes from two different responses.
+        let retry = api_asset(Some(v), &name, BUDGET)
+            .context(Phase("package-download"))
+            .context(Direct(category(&e)))?;
+        stage(dir, &release, &raw, retry, probe).context(Direct(category(&e)))?;
+    }
     record(dir, "ready", v)?;
     // Keep the last two verified releases as well as the original installation.
     let mut good = 0;
@@ -465,7 +625,7 @@ fn refresh(dir: &Path, base: &str) -> Result<()> {
     Ok(())
 }
 pub(super) fn run_check(dir: &Path, manual: bool, base: &str) -> Result<()> {
-    let _lock = writer(dir)?;
+    let _lock = writer(dir).context(Phase("cache-lock"))?;
     if !manual {
         if !enabled(dir) {
             return Ok(());
@@ -482,7 +642,10 @@ pub(super) fn run_check(dir: &Path, manual: bool, base: &str) -> Result<()> {
     }
     record(dir, "checking", "")?;
     if let Err(e) = refresh(dir, base) {
-        record(dir, "error", "")?;
+        let mut state = status(dir);
+        state.stage = "error".into();
+        state.failure = Some(failure(&e));
+        atomic(dir, "state.json", &serde_json::to_vec(&state)?)?;
         return Err(e);
     }
     Ok(())

@@ -1,6 +1,6 @@
 [package]
 name = "spacelibre-termius"
-version = "0.0.38"
+version = "0.0.39"
 edition = "2024"
 publish = false
 
@@ -33,6 +33,7 @@ keyring = {version = "3.6", features = ["sync-secret-service", "crypto-rust"]}
 keyring = {version = "3.6", features = ["apple-native"]}
 
 [target.'cfg(windows)'.dependencies]
+winreg = "0.10.1"
 windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Security_Credentials"] }
 windows = { version = "0.62", features = ["Security_Credentials_UI", "Win32_System_WinRT"] }
 windows-future = "0.3"

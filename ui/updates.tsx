@@ -6,6 +6,13 @@ import { tr } from "./i18n";
 
 type Status = {
   auto: boolean;
+  failure?: {
+    phase: string;
+    kind: string;
+    os?: number;
+    direct?: string;
+    at?: number;
+  };
   version: string;
   stage: "" | "checking" | "downloading" | "current" | "ready" | "error";
 };
@@ -102,7 +109,14 @@ export function Updates({ version }: { version: string }) {
         op === "check" && result.stage === "ready" ? result.version : "";
       set(result);
     } catch {
-      set((prev) => prev && { ...prev, stage: "error" });
+      const status = await call<Status>("updates", "status").catch(
+        () => undefined,
+      );
+      set((prev) =>
+        status?.stage === "error"
+          ? status
+          : prev && { ...prev, stage: "error", failure: undefined },
+      );
     } finally {
       wait(false);
     }
@@ -136,6 +150,26 @@ export function Updates({ version }: { version: string }) {
             {info === null
               ? tr("Update failed. Try again later.")
               : info && progress[info.stage]}
+            {info?.stage === "error" && info.failure && (
+              <code
+                dir="ltr"
+                title={
+                  info.failure.at
+                    ? new Date(info.failure.at * 1000).toLocaleString()
+                    : ""
+                }
+              >
+                {[
+                  info.version,
+                  info.failure.phase,
+                  info.failure.kind,
+                  info.failure.os,
+                  info.failure.direct && "GitHub · " + info.failure.direct,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </code>
+            )}
           </div>
         </div>
         <button

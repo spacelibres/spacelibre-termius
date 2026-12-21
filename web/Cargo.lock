@@ -2436,7 +2436,7 @@ dependencies = [
 
 [[package]]
 name = "spacelibre-web"
-version = "0.0.38"
+version = "0.0.39"
 dependencies = [
  "anyhow",
  "axum",
@@ -2458,6 +2458,7 @@ dependencies = [
  "totp-rs",
  "ureq",
  "wasm-bindgen",
+ "winreg",
 ]
 
 [[package]]

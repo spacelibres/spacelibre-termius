@@ -201,6 +201,33 @@ impl CopyPlan {
         closed?;
         Ok((path, bytes))
     }
+    async fn verify(
+        self,
+        mut a: impl AsyncRead + Unpin,
+        mut b: impl AsyncRead + Unpin,
+        control: &mut watch::Receiver<Control>,
+    ) -> Result<()> {
+        let mut left = vec![0; 65536];
+        let mut right = vec![0; 65536];
+        let mut remaining = self.expected;
+        while remaining > 0 {
+            let n = remaining.min(left.len() as u64) as usize;
+            controlled(control, self.batch, a.read_exact(&mut left[..n])).await?;
+            controlled(control, self.batch, b.read_exact(&mut right[..n])).await?;
+            ensure!(
+                left[..n] == right[..n],
+                tr("The partial file does not match the source.")
+            );
+            remaining -= n as u64;
+        }
+        ensure!(
+            controlled(control, self.batch, a.read(&mut left[..1])).await? == 0
+                && controlled(control, self.batch, b.read(&mut right[..1])).await? == 0,
+            changed()
+        );
+        Ok(())
+    }
+
     async fn publish_remote(
         self,
         to: &SftpSession,
@@ -255,6 +282,20 @@ fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
 }
 
 fn leaf(name: &str) -> Result<&str> {
+    ensure!(
+        !matches!(name, "" | "." | "..")
+            && !name.contains(['/', '\\'])
+            && !name.chars().any(char::is_control),
+        tr("Invalid local folder")
+    );
+    Ok(name)
+}
+
+fn local_leaf(name: &str) -> Result<&str> {
+    leaf(name)?;
+    if !cfg!(windows) {
+        return Ok(name);
+    }
     let special = name
         .split('.')
         .next()
@@ -373,6 +414,15 @@ impl FilePair {
                 let closed = src.close().await;
                 let (partial, bytes) = result?;
                 closed?;
+                if p["verify"] == true {
+                    let mut a = from.open(source.as_str()).await?;
+                    let mut b = to.open(partial.as_str()).await?;
+                    let check = plan.verify(&mut a, &mut b, control).await;
+                    let (x, y) = tokio::join!(a.close(), b.close());
+                    check?;
+                    x?;
+                    y?;
+                }
                 unchanged(from, &source, &meta).await?;
                 plan.publish_remote(to, &partial, &target, control).await?;
                 Ok(json!(bytes))
@@ -494,12 +544,16 @@ impl Browser {
         let local = || -> Result<PathBuf> {
             let dir = Path::new(field(p, "local")?);
             ensure!(dir.is_absolute(), tr("Invalid local folder"));
-            Ok(dir.join(name))
+            Ok(dir.join(local_leaf(name)?))
         };
         let new = OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE;
         match action {
             "mkdir" => s.create_dir(path).await?,
-            "rename" => s.rename(path, join(dir, field(p, "to")?)?).await?,
+            "rename" => {
+                let target = join(dir, field(p, "to")?)?;
+                vacant(s, &target).await?;
+                s.rename(path, target).await?
+            }
             "remove" => {
                 if s.symlink_metadata(path.as_str()).await?.is_dir() {
                     s.remove_dir(path).await?
@@ -560,6 +614,15 @@ impl Browser {
                 let closed = source.close().await;
                 let n = result?;
                 closed?;
+                if p["verify"] == true {
+                    let mut a = s.open(path.as_str()).await?;
+                    let check = plan
+                        .verify(&mut a, fs::File::open(&partial).await?, control)
+                        .await;
+                    let closed = a.close().await;
+                    check?;
+                    closed?;
+                }
                 unchanged(s, &path, &remote).await?;
                 let finished = fs::symlink_metadata(&partial).await?;
                 ensure!(
@@ -586,6 +649,14 @@ impl Browser {
                 let (partial, bytes) = plan
                     .remote_dest(s, &path, &mut src, control, report)
                     .await?;
+                if p["verify"] == true {
+                    src.rewind().await?;
+                    let mut b = s.open(partial.as_str()).await?;
+                    let check = plan.verify(&mut src, &mut b, control).await;
+                    let closed = b.close().await;
+                    check?;
+                    closed?;
+                }
                 let after = src.metadata().await?;
                 ensure!(
                     after.len() == before.len() && after.modified().ok() == before.modified().ok(),
@@ -607,7 +678,13 @@ impl Browser {
                     self.text(&path).await? == field(p, "original")?,
                     tr("The remote file changed. Please reopen it.")
                 );
-                let tmp = format!("{path}.spacelibre-{}.tmp", std::process::id());
+                use ring::rand::{SecureRandom, SystemRandom};
+                let mut nonce = [0u8; 12];
+                SystemRandom::new()
+                    .fill(&mut nonce)
+                    .map_err(|_| anyhow::anyhow!("Random ID unavailable"))?;
+                let suffix: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
+                let tmp = format!("{path}.spacelibre-{suffix}.tmp");
                 let attrs = FileAttributes {
                     permissions: Some(meta.permissions.unwrap_or(0o600) & 0o777),
                     ..FileAttributes::empty()
@@ -615,10 +692,18 @@ impl Browser {
                 let mut f = s
                     .open_with_flags_and_attributes(tmp.as_str(), new, attrs)
                     .await?;
+                let mut conflict = false;
                 let result: Result<()> = async {
                     f.write_all(text.as_bytes()).await?;
                     f.flush().await?;
                     f.close().await?;
+                    let current=s.symlink_metadata(path.as_str()).await?;
+                    if !current.is_regular() || current.permissions!=meta.permissions ||
+                       current.size!=meta.size || current.mtime!=meta.mtime ||
+                       self.text(&path).await? != field(p,"original")? {
+                        conflict=true;
+                        bail!("{} · {}",tr("The remote file changed. Please reopen it."),tmp);
+                    }
                     ensure!(
                         s.posix_rename(tmp.as_str(), path).await?,
                         tr("The server does not support atomic replacement. The original file was preserved.")
@@ -626,7 +711,7 @@ impl Browser {
                     Ok(())
                 }
                 .await;
-                if result.is_err() {
+                if result.is_err() && !conflict {
                     let _ = s.remove_file(tmp).await;
                 }
                 result?;
@@ -639,10 +724,12 @@ impl Browser {
 
 #[test]
 fn refuse_unsafe_names() {
-    for n in [
-        "", "..", "../bad", r"C:\test", "NUL.txt", "a:b", "LPT1", "bad.",
-    ] {
-        assert!(join("/home", n).is_err())
+    for n in ["", ".", "..", "../bad", r"C:\test", "x\n"] {
+        assert!(join("/home", n).is_err());
+    }
+    for n in ["NUL.txt", "report:2026.txt", "LPT1", "bad."] {
+        assert!(join("/home", n).is_ok());
+        assert_eq!(local_leaf(n).is_err(), cfg!(windows));
     }
     assert_eq!(join("/", "中文 文本.txt").unwrap(), "/中文 文本.txt");
 }
@@ -660,6 +747,15 @@ fn test_plan(expected: u64) -> CopyPlan {
 #[tokio::test]
 async fn incomplete_files_never_succeed() -> Result<()> {
     let (_tx, mut rx) = watch::channel((1, TransferState::Running));
+    test_plan(4)
+        .verify(&b"abcd"[..], &b"abcd"[..], &mut rx)
+        .await?;
+    assert!(
+        test_plan(4)
+            .verify(&b"abcd"[..], &b"abce"[..], &mut rx)
+            .await
+            .is_err()
+    );
     for length in [4, 9] {
         for offset in [None, Some(3)] {
             let plan = CopyPlan {
@@ -821,8 +917,7 @@ async fn loopback_ssh_sftp() -> Result<()> {
         String::from_utf8_lossy(&shell.stderr)
     );
     let b = Browser::open(client("sftp")?).await?;
-    let call =
-        |action: &str| json!({"action":action,"local":base,"remote":"/","name":"sample.txt"});
+    let call = |action: &str| json!({"action":action,"local":base,"remote":"/","name":"sample.txt","verify":true});
     assert_eq!(b.execute(&call("list")).await?["path"], "/");
     let file = base.join("sample.txt");
     let body = "abc\n中文\r\n".repeat(12000);
@@ -923,6 +1018,23 @@ async fn loopback_ssh_sftp() -> Result<()> {
     edit["original"] = json!("stale");
     assert!(b.execute(&edit).await.is_err());
     edit["original"] = json!(body);
+    let folder = base.join("remote");
+    fs::write(folder.join(".simulate-edit"), "").await?;
+    let err = b.execute(&edit).await.unwrap_err().to_string();
+    assert_eq!(fs::read_to_string(&remote_file).await?, "other editor");
+    let mut entries = fs::read_dir(&folder).await?;
+    let mut saved = false;
+    while let Some(e) = entries.next_entry().await? {
+        let name = e.file_name();
+        if name.to_string_lossy().ends_with(".tmp") {
+            assert!(err.contains(name.to_str().unwrap()));
+            assert_eq!(fs::read_to_string(e.path()).await?, "changed");
+            fs::remove_file(e.path()).await?;
+            saved = true;
+        }
+    }
+    assert!(saved);
+    fs::write(&remote_file, &body).await?;
     b.execute(&edit).await?;
     fs::remove_file(&file).await?;
     assert_eq!(b.execute(&call("download")).await?, 7);

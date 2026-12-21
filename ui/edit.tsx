@@ -147,6 +147,7 @@ export function Editor({
               !!host?.useConfigPort && proto === "ssh" && !val("port"),
             x11: f.has("x11"),
             startup: val("startup"),
+            commandOnly: f.has("commandOnly"),
             env: val("env"),
             baud: Number(val("baud")) || 115200,
             credential: val("password") === "keep" ? host?.credential : "",
@@ -547,6 +548,14 @@ export function Editor({
                     defaultValue={host?.startup}
                     placeholder={tr("Only enter commands you trust.")}
                   />
+                </label>
+                <label class="check full">
+                  <input
+                    type="checkbox"
+                    name="commandOnly"
+                    defaultChecked={host?.commandOnly}
+                  />
+                  {tr("Run command only and exit")}
                 </label>
               </div>
             </details>

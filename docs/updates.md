@@ -2,6 +2,17 @@
 
 **English** · [简体中文](updates.zh-CN.md) · [Wiki](https://github.com/spacelibres/spacelibre-termius/wiki) · [Downloads](https://github.com/spacelibres/spacelibre-termius/releases/latest)
 
+## Diagnosing a failed update
+
+Inspect Settings or `spacelibre-gateway --update-status`. A failed refresh keeps the candidate version when known. The optional `failure` object contains a phase, category, OS code when available, Unix time and the direct download category if the API fallback also failed. These fields exclude raw paths, URLs, credentials and error messages. Cache lock conflicts are returned to the caller without overwriting the active writer's state. An abandoned download is marked interrupted. The API request retries once after a transient connection, DNS, timeout or server error. On Windows, the updater honors explicit proxy environment variables first. Otherwise it reads the current user's enabled manual HTTP proxy for HTTPS destinations and applies simple host and domain exclusions. It does not execute PAC scripts or import proxy credentials from Windows. This is independent of host SSH proxy settings. Package requests allow up to 30 minutes each, with 60 seconds per transport read. A timed-out or reset body stream can restart once from the API in a fresh staging directory. These settings apply after upgrading to 0.0.39. Older binaries retain their original timeout until their first successful upgrade. A rejected signature, digest mismatch or failed startup probe never triggers a network retry.
+
+For published-channel acceptance run both ignored tests explicitly from the matching tag. They use disposable storage.
+
+```sh
+cargo test --release --locked --bin spacelibre-termius published_channel -- --ignored
+cargo test --release --locked --bin spacelibre-termius release_asset_api_fallback -- --ignored
+```
+
 ## Update a desktop client
 
 Since v0.0.29, release builds and the gateway service check GitHub at startup and about every 15 minutes. Programs running under one OS account share the cache, preference and recent check results. Use **Settings → Software updates** to check now or stop automatic downloads. A manual check can still download and trigger an idle restart. A prepared version can activate on the next launch.
@@ -53,7 +64,7 @@ Push the commit and annotated tag first. An authorized maintainer with the origi
 1. The [publisher](../scripts/release-update.mjs) checks HEAD, remote main, tag, history, documentation and a version above Latest. The workflow checks out the event commit with full history. The publisher waits up to 60 minutes for a successful tag build, downloads five archives in parallel and verifies provenance and SHA-256. Each download has 15 minutes. It reads verified ZIPs from `output/channel-VERSION` and rejects missing or duplicate members. Before a draft exists, rerun after a network failure to reuse matching archives. Use `node scripts/release-update.mjs` to prepare only.
 2. Both Windows files come from one build. `node scripts/build-updates.mjs --windows-unsigned` checks setup version, description and signature state. It creates three desktop updates using the [fixed file list](../updates/files.json). The signed manifest binds the setup EXE, portable ZIP, DEB, PKG, Android preview, iOS simulator and all three update payloads. Historical `in-app-only` releases exclude both Windows downloads. Leave their attachments intact.
 3. Upload these nine assets plus `.signed` and the identical `spacelibre-update-v1.json` to the draft. Check all 11 names, byte counts, [GitHub digests](https://docs.github.com/en/rest/releases/assets), version and signature before promoting to Latest. Investigate incomplete drafts. The script does not overwrite releases.
-4. Check [Latest](https://github.com/spacelibres/spacelibre-termius/releases/latest) and the [event workflow](https://github.com/spacelibres/spacelibre-termius/actions/workflows/update.yml). Set `SPACELIBRE_TEST_PUBLISHED_UPDATE=1` and run `cargo test --release --locked --bin spacelibre-termius published_channel` for a temporary-cache download and startup probe. From an older gateway run `spacelibre-gateway --check-update` and `spacelibre-gateway --version` through the same entry point.
+4. Check [Latest](https://github.com/spacelibres/spacelibre-termius/releases/latest) and the [event workflow](https://github.com/spacelibres/spacelibre-termius/actions/workflows/update.yml). Run `cargo test --release --locked --bin spacelibre-termius published_channel -- --ignored` for a temporary-cache download and startup probe. From an older gateway run `spacelibre-gateway --check-update` and `spacelibre-gateway --version` through the same entry point.
 
 ### Publisher-signed Windows release
 
