@@ -258,7 +258,7 @@ body {
 .saml-link {
   text-align: center;
   padding: 10px 16px;
-  color: var(--ink);
+  color: var(--fg);
   border: 1px solid var(--border);
   border-radius: 10px;
   text-decoration: none;
@@ -506,7 +506,7 @@ body {
 }
 .portal-links a {
   font-size: 14px;
-  color: var(--ink);
+  color: var(--fg);
   text-decoration: none;
   padding: 7px 8px;
   gap: 6px;

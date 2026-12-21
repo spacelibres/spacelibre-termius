@@ -30,7 +30,7 @@ Linux [网站服务](docs/updates.zh-CN.md)直接运行 Rust 网关，GitHub 通
 
 ## 安装
 
-无需登录即可从[网站下载页](https://termius.spacelibre.cn/downloads)获取安装包或便携版。展开对应的 SHA-256 可核对完整摘要。
+无需登录即可从[网站下载页](https://termius.spacelibre.cn/downloads)获取安装包或便携版。Windows 安装包以 `-windows-x64-setup.exe` 结尾。如果之前下载的文件名为 `true`，请从网站重新下载。展开对应的 SHA-256 可核对完整摘要。
 
 | 平台 | 安装与运行 |
 | --- | --- |

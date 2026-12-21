@@ -133,7 +133,10 @@ export function Downloads() {
               const [name, format, icon] = packages[i];
               return (
                 <div class="download-item" key={href}>
-                  <a href={href} download>
+                  <a
+                    href={href}
+                    download={href.slice(href.lastIndexOf("/") + 1)}
+                  >
                     <I icon={icon} size={21} />
                     <span>
                       <b>{name}</b>

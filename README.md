@@ -22,7 +22,7 @@ The native gateway includes an MCP server and client. Run `spacelibre-gateway --
 
 ## Installation
 
-Use [website downloads](https://termius.spacelibre.cn/downloads) without signing in or choose your platform on [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest). Files ending in `.update`, `.signed` or `.json` are for the updater.
+Use [website downloads](https://termius.spacelibre.cn/downloads) without signing in or choose your platform on [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest). The Windows installer name ends in `-windows-x64-setup.exe`. If your browser previously saved a file named `true`, download it again from the website. Files ending in `.update`, `.signed` or `.json` are for the updater.
 
 | Platform | Download and run |
 | --- | --- |

@@ -4,6 +4,16 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.46] - 2026-12-22
+
+### Preserve website installer names and dark navigation contrast
+
+- Set explicit versioned download names on [the website](https://termius.spacelibre.cn/downloads) and in Caddy attachment headers. Make the portal navigation and sign-in links readable in dark mode.
+
+### Verification
+
+- Chromium initially saved the 0.0.45 download as `true`. The corrected production header preserved the Windows filename and signed digest. A mocked body was canceled in browser tests. A real local response without a filename header passed for six names. One release SFTP loopback test timed out. The focused test and the entire unmodified Windows release suite then passed, including both SFTP builds, portal contrast, SSH, MCP, WASM, mobile HTTPS and isolated installer checks. Hosted CI, mirror activation and a website-only 0.0.45 upgrade await publication. No Windows publisher signature, Apple notarization or mobile hardware acceptance.
+
 ## [0.0.45] - 2026-12-22
 
 ### Website downloads, fallback updates and right-click clipboard

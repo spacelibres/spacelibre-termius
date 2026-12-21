@@ -10,7 +10,7 @@ The [Linux deployment](updates.md) uses `spacelibre-gateway release-hook` for si
 
 ## Downloads and terminal clipboard
 
-Open [Download](https://termius.spacelibre.cn/downloads) without an account. The hosted site serves six platform files and their sizes and SHA-256 values. Android is a preview and the iOS archive is for the ARM64 simulator. The WASM client accepts fixed file names and a canonical version. The [mirror service](updates.md) supplies the catalog separately. The local portal links to the hosted downloads page.
+Open [Download](https://termius.spacelibre.cn/downloads) without an account. Each link supplies the complete filename, including version, platform and extension. The portal header and sign-in links follow the active foreground color in dark mode. The hosted site serves six platform files and their sizes and SHA-256 values. Android is a preview and the iOS archive is for the ARM64 simulator. The WASM client accepts fixed file names and a canonical version. The [mirror service](updates.md) supplies the catalog separately. The local portal links to the hosted downloads page.
 
 In a terminal, right-click a selection to copy. Once copying succeeds the selection clears. Right-click again to paste plain text. Multiline input still requires approval. Shift + right-click, touch and applications using mouse tracking keep their default handling. Grant clipboard access only on a trusted site. Without clipboard support use the native menu. Read-only guests may copy. Input requires a controlling grant. Review broadcast targets before pasting.
 

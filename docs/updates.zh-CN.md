@@ -6,7 +6,7 @@
 
 [无需登录即可下载](https://termius.spacelibre.cn/downloads)。文件存放在网站服务器上。从 0.0.45 起，桌面和网关更新器先访问 GitHub 正式版，网络故障时尝试[网站清单](https://termius.spacelibre.cn/releases/spacelibre-update-v1.json)，最后再试 GitHub API。如果清单来自网站，更新包也优先从网站获取。遇到连接重置或超时会换源从头下载。所有来源共用原公钥、版本检查、大小限制、摘要和试启动机制。验签或完整性检查失败即停止。旧版若已无法访问 GitHub，先从网站手动下载一次新版安装包或便携包。
 
-为 slssh-mirror.service 创建独立的低权限 slssh-mirror 用户及同名组。Rust 的 `mirror-watch` 在启动时、Webhook 发布标记增加后及每小时直接检查 GitHub。清单未到或同步失败时两分钟后再试。按签名清单逐一校验六个安装包或预览包和三个更新包。文件不全时不切换公开索引。Caddy 将 `/releases/` 映射到 `/var/lib/slssh-mirror/public`。版本目录包含九个文件和版本签名，验证完成后原子替换公共清单。应监测剩余空间并保留旧版以便在途下载完成。上游中断时继续提供最近一次完整版本。镜像和通知接收器使用管理员安装的程序，与托管网关分开维护。
+为 slssh-mirror.service 创建独立的低权限 slssh-mirror 用户及同名组。Rust 的 `mirror-watch` 在启动时、Webhook 发布标记增加后及每小时直接检查 GitHub。清单未到或同步失败时两分钟后再试。按签名清单逐一校验六个安装包或预览包和三个更新包。文件不全时不切换公开索引。Caddy 将 `/releases/` 映射到 `/var/lib/slssh-mirror/public`。Caddy 为 EXE、ZIP、PKG、DEB 和 APK 设置 Content-Disposition 下载文件名。部署后需核对实际保存的文件名及签名清单中的摘要。版本目录包含九个文件和版本签名，验证完成后原子替换公共清单。应监测剩余空间并保留旧版以便在途下载完成。上游中断时继续提供最近一次完整版本。镜像和通知接收器使用管理员安装的程序，与托管网关分开维护。
 
 ## 网站发布 Webhook
 

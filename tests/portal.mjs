@@ -42,6 +42,7 @@ try {
   });
   const page = await browser.newPage({
     locale: "en-US",
+    colorScheme: "light",
     viewport: { width: 1366, height: 830 },
   });
   page.setDefaultTimeout(15000);
@@ -85,6 +86,22 @@ try {
         s,
     ),
   );
+  // The verified paths above are hosted by Caddy. Use a real same-origin
+  // response without Content-Disposition to test the browser's saved name.
+  for (const [index, suffix] of installers.entries()) {
+    const link = page.locator(".download-item a").nth(index);
+    await link.evaluate((a) => (a.href = "/api/v1/version"));
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      link.click(),
+    ]);
+    assert.equal(
+      file.suggestedFilename(),
+      "spacelibre-ssh-" + listing.version + "-" + suffix,
+    );
+    assert.equal(await file.failure(), null);
+    await file.delete();
+  }
   await page.locator(".download-item summary").first().click();
   assert.ok(
     await page
@@ -105,6 +122,17 @@ try {
         document.documentElement.scrollWidth <= innerWidth &&
         document.querySelector(".downloads").scrollWidth <=
           document.querySelector(".downloads").clientWidth,
+    ),
+  );
+  await page.locator(".web-options button").click();
+  await page.waitForFunction(
+    () => document.documentElement.dataset.mode === "dark",
+  );
+  assert.ok(
+    await page.evaluate(
+      () =>
+        getComputedStyle(document.querySelector(".portal-links a")).color ===
+        getComputedStyle(document.documentElement).color,
     ),
   );
   await page.screenshot({ path: "output/playwright/downloads-mobile.png" });

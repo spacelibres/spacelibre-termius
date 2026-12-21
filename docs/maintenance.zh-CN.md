@@ -10,7 +10,7 @@
 
 ## 集成检查
 
-Rust 网关测试包含离线 Webhook 验证，浏览器测试覆盖隔离注册、MCP、右键复制粘贴与公开下载目录。使用隔离缓存模拟 GitHub 不可达，按签名清单逐个核验镜像文件。SSH 测试使用与 CI 相同的 Python 3.13。SFTP 测试服务独立规范化虚拟 POSIX 路径，不依赖 Windows 盘符语义。按功能同步维护 `skills/` 中四套双语技能，验证 SKILL.md 元数据、指南链接和凭据处理。网站变更检查桌面和移动宽度，并单独验证真实 Webhook。
+Rust 网关测试包含离线 Webhook 验证，浏览器测试覆盖隔离注册、MCP、右键复制粘贴与公开下载目录。逐个验证实际保存的文件名，覆盖服务器未发送 Content-Disposition 的情况。检查明暗主题的门户链接。使用隔离缓存模拟 GitHub 不可达，按签名清单逐个核验镜像文件。SSH 测试使用与 CI 相同的 Python 3.13。SFTP 测试服务独立规范化虚拟 POSIX 路径，不依赖 Windows 盘符语义。按功能同步维护 `skills/` 中四套双语技能，验证 SKILL.md 元数据、指南链接和凭据处理。网站变更检查桌面和移动宽度，并单独验证真实 Webhook。
 
 Windows 工作流在解压前验证 Windows x64 wasm-bindgen CLI 归档的 SHA-256，版本和摘要须一起更新。CI 中的 SSH 测试服务允许两次连接间隔最多 180 秒。Windows 工作流安装与锁定的 Playwright 版本匹配的 Chromium。复现时运行 `npx playwright install chromium`，设置 `CI=true` 与 `BROWSER_CHANNEL=chromium`，再跑界面与网关测试。托管环境单项界面操作限时 20 秒，网关流程总计 180 秒。本地默认桌面操作 4 秒、网页操作 8 秒、网页总计 80 秒。核对渲染后提示符跳转和取消后恢复队列。集成失败时即使已有安装包也要暂停发布。
 
