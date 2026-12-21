@@ -5,14 +5,22 @@ use serde_json::{Value, json};
 use spacelibre_web::identifier;
 use std::{env, io::Read, path::Path, time::Duration};
 
-pub const CREDENTIALS: [&str; 5] = [
+pub const CREDENTIALS: [&str; 13] = [
     "SPACELIBRE_TOKEN",
     "SPACELIBRE_OTP",
     "DIGITALOCEAN_TOKEN",
     "VANTA_ACCESS_TOKEN",
     "STRIPE_SECRET_KEY",
+    "STRIPE_WEBHOOK_SECRET",
+    "VANTA_CLIENT_ID",
+    "VANTA_CLIENT_SECRET",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "OPENAI_API_KEY",
+    "SPACELIBRE_SUPPORT_TOKEN",
 ];
-fn setting(name: &str) -> Result<String> {
+pub fn setting(name: &str) -> Result<String> {
     let value = env::var(name).with_context(|| format!("Set {name}"))?;
     ensure!(
         !value.is_empty() && !value.chars().any(char::is_control),
@@ -20,7 +28,7 @@ fn setting(name: &str) -> Result<String> {
     );
     Ok(value)
 }
-fn https() -> ureq::Agent {
+pub fn https() -> ureq::Agent {
     ureq::Agent::config_builder()
         .https_only(true)
         .max_redirects(0)
@@ -28,7 +36,7 @@ fn https() -> ureq::Agent {
         .build()
         .into()
 }
-fn get(url: &str, key: &str) -> Result<Value> {
+pub fn get(url: &str, key: &str) -> Result<Value> {
     let token = setting(key)?;
     let mut r = https()
         .get(url)
@@ -64,7 +72,7 @@ fn safe_id(id: &str, prefix: &str) -> Result<()> {
     );
     Ok(())
 }
-fn droplet(row: &Value) -> Result<(String, String, String)> {
+pub fn droplet(row: &Value) -> Result<(String, String, String)> {
     let id = row["id"].as_u64().context("Droplet id")?;
     let address = row["networks"]["v4"]
         .as_array()
@@ -79,7 +87,7 @@ fn droplet(row: &Value) -> Result<(String, String, String)> {
         ip.to_string(),
     ))
 }
-fn aws_instances(value: &Value) -> Result<Vec<(String, String, String)>> {
+pub fn aws_instances(value: &Value) -> Result<Vec<(String, String, String)>> {
     let mut rows = vec![];
     for group in value["Reservations"]
         .as_array()
@@ -275,19 +283,7 @@ pub fn ansible(args: &[String]) -> Result<()> {
 pub fn dispatch(dir: &Path, op: &str, args: &[String]) -> Result<()> {
     match (op, args) {
         ("do-list", []) => {
-            let mut rows = vec![];
-            for page in 1..=100 {
-                let v = get(
-                    &format!("https://api.digitalocean.com/v2/droplets?page={page}&per_page=200"),
-                    "DIGITALOCEAN_TOKEN",
-                )?;
-                let items = v["droplets"].as_array().context("Droplets")?;
-                rows.extend(items.iter().filter_map(|v| droplet(v).ok()));
-                if v["links"]["pages"]["next"].is_null() {
-                    break;
-                }
-                ensure!(page < 100, "Too many pages")
-            }
+            let rows = crate::cloud::droplets()?;
             store::audit(dir, "@admin", op, "digitalocean")?;
             println!("{}", json!(rows))
         }
@@ -318,14 +314,6 @@ pub fn dispatch(dir: &Path, op: &str, args: &[String]) -> Result<()> {
                     .context("Instance not found")?;
                 grant(dir, account, login, row)?
             }
-        }
-        ("vanta-tests", []) => {
-            let tests = get(
-                "https://api.vanta.com/v1/tests?statusFilter=NEEDS_ATTENTION",
-                "VANTA_ACCESS_TOKEN",
-            )?;
-            store::audit(dir, "@admin", op, "vanta")?;
-            println!("{tests}")
         }
         ("ai", [model]) => {
             let mut prompt = String::new();

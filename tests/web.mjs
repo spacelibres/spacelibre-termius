@@ -144,6 +144,22 @@ try {
       .ansible_host,
     "192.0.2.87",
   );
+  const sync = (op) =>
+    JSON.parse(admin(op, "aws", "stage", "operator", "i-demo", cloud));
+  assert.equal(sync("cloud-plan").applied, false);
+  const targets = () => JSON.parse(admin("inventory", "stage"))._meta.hostvars;
+  assert.equal(Object.keys(targets()).length, 1);
+  assert.ok(sync("cloud-sync").applied);
+  assert.equal(targets()["ssh_cloud-aws-i-demo"].ansible_host, "192.0.2.87");
+  const live = readFileSync(cloud, "utf8");
+  writeFileSync(cloud, live.replace("192.0.2.87", "192.0.2.88"));
+  sync("cloud-sync");
+  assert.equal(targets()["ssh_cloud-aws-i-demo"].ansible_host, "192.0.2.88");
+  assert.equal(targets()["ssh_i-demo"].ansible_host, "192.0.2.87");
+  writeFileSync(cloud, live.replace("running", "stopped"));
+  assert.deepEqual(sync("cloud-sync").revoked, ["cloud-aws-i-demo"]);
+  assert.equal(Object.keys(targets()).length, 1);
+  assert.ok(JSON.parse(admin("vanta-summary")).events["cloud.sync"] >= 3);
   admin("billing-require", "stage");
   const stageAuth = { account: "stage", token: stage };
   assert.equal((await api("hosts", stageAuth)).status, 401);

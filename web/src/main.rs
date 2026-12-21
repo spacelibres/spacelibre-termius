@@ -1,11 +1,13 @@
 mod accounts;
 mod api;
+mod cloud;
 mod menu;
 mod services;
 mod store;
 mod support;
 mod team;
 mod terminal;
+mod vanta;
 use anyhow::{Result, bail, ensure};
 use axum::{
     Router,
@@ -44,6 +46,8 @@ const USAGE: &str = "spacelibre-gateway <command> <private-directory> ...
   audit DIR [account]
   inventory DIR account
   --list | --host ssh_ID    (Ansible dynamic inventory via SPACELIBRE_API_URL)
+  cloud-list DIR aws|azure|gcp|do [snapshot.json]
+  cloud-plan|cloud-sync|cloud-watch DIR provider account ssh-user ID,ID [snapshot.json]
   do-list DIR
   do-grant DIR account droplet-id ssh-user
   aws-list DIR file
@@ -51,7 +55,9 @@ const USAGE: &str = "spacelibre-gateway <command> <private-directory> ...
   tickets DIR account
   ticket-reply DIR account number < response.txt
   ticket-close DIR account number
-  vanta-tests DIR
+  vanta-tests|vanta-report|vanta-documents|vanta-summary DIR
+  vanta-upload DIR document-id file|--summary
+  vanta-submit DIR document-id
   ai DIR ollama-model < question.txt
   checkout DIR account
   billing-require DIR account
@@ -237,19 +243,18 @@ async fn main() -> Result<()> {
     if matches!(op.as_str(), "tickets" | "ticket-reply" | "ticket-close") {
         return support::admin(&dir, op, rest);
     }
+    if op.starts_with("cloud-") {
+        return cloud::run(&dir, op, rest);
+    }
+    if op.starts_with("vanta-") {
+        return vanta::run(&dir, op, rest);
+    }
     if op == "audit" || op == "inventory" {
         return api::export(&dir, op, rest);
     }
     if matches!(
         op.as_str(),
-        "do-list"
-            | "do-grant"
-            | "aws-list"
-            | "aws-grant"
-            | "vanta-tests"
-            | "ai"
-            | "checkout"
-            | "billing-sync"
+        "do-list" | "do-grant" | "aws-list" | "aws-grant" | "ai" | "checkout" | "billing-sync"
     ) {
         return services::dispatch(&dir, op, rest);
     }

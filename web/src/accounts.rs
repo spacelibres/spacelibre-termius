@@ -43,6 +43,8 @@ pub struct Account {
     pub email: Option<String>,
     #[serde(default)]
     pub paid_until: Option<u64>,
+    #[serde(default)]
+    pub cloud: BTreeMap<String, Vec<String>>,
 }
 pub fn account_file(dir: &Path, name: &str) -> Result<PathBuf> {
     ensure!(
@@ -58,7 +60,7 @@ pub fn read(dir: &Path, name: &str) -> Result<Account> {
     }
     Ok(account)
 }
-fn validate(t: &Target) -> Result<()> {
+pub fn validate(t: &Target) -> Result<()> {
     ensure!(
         identifier(&t.id)
             && t.port != 0
@@ -182,6 +184,9 @@ pub fn change(dir: &Path, op: &str, args: &[String]) -> Result<()> {
                 "Unknown target"
             );
             account.targets.retain(|v| v.id != args[1]);
+            for ids in account.cloud.values_mut() {
+                ids.retain(|id| id != &args[1]);
+            }
         }
         _ => bail!(super::USAGE),
     }

@@ -116,9 +116,28 @@ Android 和 iOS 客户端启动时输入完整地址，例如 `https://ssh.examp
 - AWS 使用由可信管理员生成的 [EC2 describe-instances](https://docs.aws.amazon.com/cli/latest/reference/ec2/describe-instances.html) JSON。运行 `spacelibre-gateway aws-list "$dir" ec2.json`，然后用 `spacelibre-gateway aws-grant "$dir" ec2.json alice i-0123456789abcdef0 operator` 授权单台运行中的实例。优先使用公网 IPv4，没有时选用私网 IPv4，需确保网关可达。文件大小上限为 16 MiB。
 - 两者都只导入地址和标签，默认端口 22。重复标识会拒绝写入。云端地址变化后需核对新地址，撤销旧记录再重新授权。首次登录须独立核对 SSH 指纹。
 
+### 多云同步
+
+网关本机登录官方 [AWS CLI](https://docs.aws.amazon.com/cli/latest/reference/ec2/describe-instances.html)、[Azure CLI](https://learn.microsoft.com/en-us/cli/azure/vm) 或 [Google Cloud CLI](https://docs.cloud.google.com/sdk/gcloud/reference/compute/instances/list)，选择固定的账号、区域和项目。DigitalOcean 直接使用只读令牌。不要在同步过程中更改账号和区域。使用 `aws`、`azure`、`gcp` 或 `do` 作为提供方。
+
+```sh
+spacelibre-gateway cloud-list "$dir" aws
+spacelibre-gateway cloud-plan "$dir" aws alice operator i-abcdef,i-123456
+spacelibre-gateway cloud-sync "$dir" aws alice operator i-abcdef,i-123456
+spacelibre-gateway cloud-watch "$dir" aws alice operator i-abcdef,i-123456
+```
+
+列表输出实例标识、名称和地址。计划预览不写入。同步时以指定账号、提供方和标识清单为准，更新地址并撤销该提供方不再入选或停机的托管主机，保留手动授权。传入 `-` 清空此提供方的托管主机。监视命令立即运行一次，此后每五分钟重查。退出进程即停止。查询失败保留上次成功的授权，需检查告警。成功的空清单会撤销对应托管授权。撤销指定实例前请同时调整监视命令，避免重新授权。授权变化会断开该账号的在线会话。地址变化后仍需核对主机指纹。
+
+命令末尾可加受信的本地 JSON 快照，替代在线查询。格式依次为 `aws ec2 describe-instances --output json`、`az vm list --show-details --output json`、`gcloud compute instances list --format=json` 和含 droplets 数组的 API 响应。快照不会自行从云端更新。
+
 ### Vanta 与 AI
 
-`spacelibre-gateway vanta-tests "$dir"` 使用 `VANTA_ACCESS_TOKEN` 只读查询 [Vanta 需要处理的检查](https://developer.vanta.com/docs/guides/query-test-results-and-filter-for-failing-resources)，输出第一页面的 JSON，包括分页信息。当前不上传审计记录或证据，不自动整改。
+配置 `VANTA_ACCESS_TOKEN` 或配置 `VANTA_CLIENT_ID` 和 `VANTA_CLIENT_SECRET`，后者按命令申请 [OAuth 访问令牌](https://developer.vanta.com/docs/quickstart/manage-vanta)。读取请求使用 `vanta-api.all:read`。发布证据另外需要 `vanta-api.all:write` 和 `vanta-api.documents:upload`。命令均由本机管理员启动。
+
+- `vanta-tests "$dir"`、`vanta-report "$dir"` 分页读取[待处理检查和失败资源](https://developer.vanta.com/docs/guides/query-test-results-and-filter-for-failing-resources)。各列表最多 100 页，超限会报错。
+- `vanta-documents "$dir"` 列出文档。先用 `vanta-summary "$dir"` 在本机审阅最近 24 小时的事件计数。汇总不含账号、主机或命令。
+- 按 [Vanta 证据流程](https://developer.vanta.com/docs/guides/upload-a-document)，用 `spacelibre-gateway vanta-upload "$dir" 文档ID --summary` 上传新生成的汇总草稿，也可将最后一个参数替换为审阅过的 PDF、JSON、CSV 或 PNG 文件路径，最大 16 MiB。请确认内容允许外传。用 `spacelibre-gateway vanta-submit "$dir" 文档ID` 单独提交该文档。操作会对实际租户生效，不会自动整改资源。
 
 `spacelibre-gateway ai "$dir" MODEL < question.txt` 从标准输入读取最多 16 KiB，由本机 [Ollama](https://docs.ollama.com/api/generate) 的回环端口 11434 处理，仅打印回答。PowerShell 可用 `Get-Content -Raw question.txt | spacelibre-gateway ai $dir MODEL`。请选择已经安装的本地模型。不会自动读取终端、保险库或工单，也不会执行返回的命令。请先删除问题中的凭据与机密信息。
 
