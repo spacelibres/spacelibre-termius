@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "Mevcut veriler doğrulanıp eşleşirse kalan kısım eklensin mi?",
   "The partial file does not match the source.": "Kısmi dosya kaynakla eşleşmiyor.",
   "Copy fingerprint": "Parmak izini kopyala",
-  "Search hosts, algorithms or fingerprints": "Sunucu, algoritma veya parmak izi ara"
+  "Search hosts, algorithms or fingerprints": "Sunucu, algoritma veya parmak izi ara",
+  "Software updates": "Yazılım güncellemeleri",
+  "Automatically download verified updates": "Güncellemeleri otomatik indir ve doğrula",
+  "Check for updates": "Güncellemeleri denetle",
+  "Checking for updates…": "Güncellemeler denetleniyor…",
+  "Downloading and verifying…": "İndiriliyor ve doğrulanıyor…",
+  "Up to date": "Güncel",
+  "Ready for the next launch": "Güncelleme sonraki açılışta uygulanacak",
+  "Update failed. Try again later.": "Güncelleme başarısız oldu. Daha sonra tekrar deneyin."
 }

@@ -561,6 +561,30 @@ article .icon.active {
   user-select: text;
   overflow: visible;
 }
+.update-controls, .update-state {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.update-controls {
+  width: 100%;
+  gap: 16px;
+}
+.update-controls .grow {
+  flex-basis: 240px;
+}
+.update-state {
+  color: var(--dim);
+  font-size: 13px;
+  padding-inline-start: 24px;
+}
+.update-state[data-stage="ready"], .update-state svg {
+  color: var(--good);
+}
+.update-state[data-stage="error"] {
+  color: var(--bad);
+}
 .settings {
   gap: 16px;
   align-items: flex-start;

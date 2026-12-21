@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "Verificare i dati esistenti e aggiungere il resto se coincidono?",
   "The partial file does not match the source.": "Il file parziale non corrisponde all’origine.",
   "Copy fingerprint": "Copia impronta",
-  "Search hosts, algorithms or fingerprints": "Cerca host, algoritmi o impronte"
+  "Search hosts, algorithms or fingerprints": "Cerca host, algoritmi o impronte",
+  "Software updates": "Aggiornamenti software",
+  "Automatically download verified updates": "Scarica e verifica gli aggiornamenti in automatico",
+  "Check for updates": "Cerca aggiornamenti",
+  "Checking for updates…": "Ricerca in corso…",
+  "Downloading and verifying…": "Download e verifica in corso…",
+  "Up to date": "Versione aggiornata",
+  "Ready for the next launch": "Aggiornamento pronto per il prossimo avvio",
+  "Update failed. Try again later.": "Aggiornamento non riuscito. Riprova più tardi."
 }

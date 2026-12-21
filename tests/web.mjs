@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { execFileSync, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
+process.env.SPACELIBRE_DISABLE_UPDATES = "1";
 const temp = mkdtempSync(join(tmpdir(), "spacelibre-web-"));
 const gateway = resolve(
   "web/target/release/spacelibre-gateway" +

@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "기존 데이터가 일치하면 나머지를 추가할까요?",
   "The partial file does not match the source.": "부분 파일이 원본과 일치하지 않습니다.",
   "Copy fingerprint": "지문 복사",
-  "Search hosts, algorithms or fingerprints": "호스트, 알고리즘 또는 지문 검색"
+  "Search hosts, algorithms or fingerprints": "호스트, 알고리즘 또는 지문 검색",
+  "Software updates": "소프트웨어 업데이트",
+  "Automatically download verified updates": "업데이트 자동 다운로드 및 검증",
+  "Check for updates": "업데이트 확인",
+  "Checking for updates…": "업데이트 확인 중…",
+  "Downloading and verifying…": "다운로드 및 검증 중…",
+  "Up to date": "최신 버전입니다",
+  "Ready for the next launch": "다음 실행 시 업데이트가 적용됩니다",
+  "Update failed. Try again later.": "업데이트에 실패했습니다. 나중에 다시 시도하세요."
 }

@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "Kontrollera befintliga data och lägg till resten om de stämmer?",
   "The partial file does not match the source.": "Den ofullständiga filen stämmer inte med källan.",
   "Copy fingerprint": "Kopiera fingeravtryck",
-  "Search hosts, algorithms or fingerprints": "Sök värdar, algoritmer eller fingeravtryck"
+  "Search hosts, algorithms or fingerprints": "Sök värdar, algoritmer eller fingeravtryck",
+  "Software updates": "Programuppdateringar",
+  "Automatically download verified updates": "Hämta och verifiera uppdateringar automatiskt",
+  "Check for updates": "Sök efter uppdateringar",
+  "Checking for updates…": "Söker efter uppdateringar…",
+  "Downloading and verifying…": "Hämtar och verifierar…",
+  "Up to date": "Senaste versionen används",
+  "Ready for the next launch": "Uppdateringen är klar till nästa start",
+  "Update failed. Try again later.": "Uppdateringen misslyckades. Försök igen senare."
 }

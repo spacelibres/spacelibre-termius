@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "Periksa data yang ada dan tambahkan sisanya jika cocok?",
   "The partial file does not match the source.": "Berkas sebagian tidak cocok dengan sumber.",
   "Copy fingerprint": "Salin sidik jari",
-  "Search hosts, algorithms or fingerprints": "Cari host, algoritma, atau sidik jari"
+  "Search hosts, algorithms or fingerprints": "Cari host, algoritma, atau sidik jari",
+  "Software updates": "Pembaruan perangkat lunak",
+  "Automatically download verified updates": "Unduh dan verifikasi pembaruan secara otomatis",
+  "Check for updates": "Periksa pembaruan",
+  "Checking for updates…": "Memeriksa pembaruan…",
+  "Downloading and verifying…": "Mengunduh dan memverifikasi…",
+  "Up to date": "Sudah versi terbaru",
+  "Ready for the next launch": "Pembaruan siap saat aplikasi dibuka kembali",
+  "Update failed. Try again later.": "Pembaruan gagal. Coba lagi nanti."
 }

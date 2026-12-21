@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "לבדוק את הנתונים הקיימים ולהוסיף את השאר אם הם תואמים?",
   "The partial file does not match the source.": "הקובץ החלקי אינו תואם למקור.",
   "Copy fingerprint": "העתקת טביעת אצבע",
-  "Search hosts, algorithms or fingerprints": "חיפוש מארחים, אלגוריתמים או טביעות אצבע"
+  "Search hosts, algorithms or fingerprints": "חיפוש מארחים, אלגוריתמים או טביעות אצבע",
+  "Software updates": "עדכוני תוכנה",
+  "Automatically download verified updates": "הורדה ואימות של עדכונים באופן אוטומטי",
+  "Check for updates": "בדיקת עדכונים",
+  "Checking for updates…": "מתבצעת בדיקת עדכונים…",
+  "Downloading and verifying…": "הורדה ואימות מתבצעים…",
+  "Up to date": "הגרסה מעודכנת",
+  "Ready for the next launch": "העדכון יוחל בהפעלה הבאה",
+  "Update failed. Try again later.": "העדכון נכשל. נסו שוב מאוחר יותר."
 }

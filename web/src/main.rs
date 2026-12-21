@@ -10,6 +10,8 @@ mod store;
 mod support;
 mod team;
 mod terminal;
+#[path = "../../updates/mod.rs"]
+mod updates;
 mod vanta;
 use anyhow::{Result, bail, ensure};
 use axum::{
@@ -36,6 +38,7 @@ use tokio::{
 };
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 const USAGE: &str = "spacelibre-gateway <command> <private-directory> ...
+  --check-update | --update-status | --auto-update-on | --auto-update-off
   add-user DIR account    (prints a new access token once)
   rotate DIR account      (invalidates previous token)
   disable DIR account
@@ -245,8 +248,26 @@ async fn session(
     Ok(())
 }
 
+fn main() -> Result<()> {
+    updates::bootstrap(false);
+    if let [action] = std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        let action = match action.as_str() {
+            "--check-update" => Some("check"),
+            "--update-status" => Some("status"),
+            "--auto-update-on" => Some("on"),
+            "--auto-update-off" => Some("off"),
+            _ => None,
+        };
+        if let Some(op) = action {
+            println!("{}", updates::request(op)?);
+            return Ok(());
+        }
+    }
+    run()
+}
+
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn run() -> Result<()> {
     let mut args = std::env::args().skip(1).collect::<Vec<_>>();
     if args.is_empty() {
         args = menu::run()?;
@@ -350,6 +371,7 @@ async fn main() -> Result<()> {
         "spacelibre SSH Web {} · {origin}",
         env!("CARGO_PKG_VERSION")
     );
+    updates::background();
     axum::serve(listener, app).await?;
     Ok(())
 }

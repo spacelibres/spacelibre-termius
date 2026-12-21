@@ -15,6 +15,7 @@ Invoke-CheckedStep node $history
 Invoke-CheckedStep git @('diff','--check')
 Invoke-CheckedStep npm.cmd @('run','build')
 Invoke-CheckedStep npm.cmd @('test')
+Invoke-CheckedStep node @('tests/update-channel.mjs')
 Invoke-CheckedStep cargo @('fmt','--check')
 Invoke-CheckedStep cargo @('clippy','--locked','--all-targets','--','-D','warnings')
 Invoke-CheckedStep cargo @('test','--locked','--','--include-ignored')

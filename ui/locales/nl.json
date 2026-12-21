@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "Bestaande gegevens controleren en de rest toevoegen als ze overeenkomen?",
   "The partial file does not match the source.": "Het gedeeltelijke bestand komt niet overeen met de bron.",
   "Copy fingerprint": "Vingerafdruk kopiëren",
-  "Search hosts, algorithms or fingerprints": "Zoek hosts, algoritmen of vingerafdrukken"
+  "Search hosts, algorithms or fingerprints": "Zoek hosts, algoritmen of vingerafdrukken",
+  "Software updates": "Software-updates",
+  "Automatically download verified updates": "Updates automatisch downloaden en verifiëren",
+  "Check for updates": "Zoeken naar updates",
+  "Checking for updates…": "Zoeken naar updates…",
+  "Downloading and verifying…": "Downloaden en verifiëren…",
+  "Up to date": "Bijgewerkt",
+  "Ready for the next launch": "Update klaar voor de volgende start",
+  "Update failed. Try again later.": "Update mislukt. Probeer het later opnieuw."
 }

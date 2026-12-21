@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "Kiểm tra dữ liệu hiện có và ghi thêm phần còn lại nếu khớp?",
   "The partial file does not match the source.": "Tệp chưa hoàn chỉnh không khớp với nguồn.",
   "Copy fingerprint": "Sao chép dấu vân tay",
-  "Search hosts, algorithms or fingerprints": "Tìm máy chủ, thuật toán hoặc dấu vân tay"
+  "Search hosts, algorithms or fingerprints": "Tìm máy chủ, thuật toán hoặc dấu vân tay",
+  "Software updates": "Cập nhật phần mềm",
+  "Automatically download verified updates": "Tự động tải xuống và xác minh bản cập nhật",
+  "Check for updates": "Kiểm tra cập nhật",
+  "Checking for updates…": "Đang kiểm tra cập nhật…",
+  "Downloading and verifying…": "Đang tải xuống và xác minh…",
+  "Up to date": "Đã cập nhật",
+  "Ready for the next launch": "Bản cập nhật sẽ có hiệu lực khi mở lại ứng dụng",
+  "Update failed. Try again later.": "Cập nhật thất bại. Vui lòng thử lại sau."
 }

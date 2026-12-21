@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "核對現有內容，相符後附加剩餘資料？",
   "The partial file does not match the source.": "現有檔案內容或長度與來源不符。",
   "Copy fingerprint": "複製指紋",
-  "Search hosts, algorithms or fingerprints": "搜尋主機、演算法或指紋"
+  "Search hosts, algorithms or fingerprints": "搜尋主機、演算法或指紋",
+  "Software updates": "軟體更新",
+  "Automatically download verified updates": "自動下載並驗證新版本",
+  "Check for updates": "檢查更新",
+  "Checking for updates…": "正在檢查更新…",
+  "Downloading and verifying…": "正在下載並驗證…",
+  "Up to date": "已是最新版本",
+  "Ready for the next launch": "更新已就緒，下次啟動時生效",
+  "Update failed. Try again later.": "更新失敗，請稍後再試。"
 }

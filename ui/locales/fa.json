@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "داده‌های موجود بررسی شوند و در صورت تطابق، بقیه افزوده شود؟",
   "The partial file does not match the source.": "فایل ناقص با مبدأ مطابقت ندارد.",
   "Copy fingerprint": "کپی اثر انگشت",
-  "Search hosts, algorithms or fingerprints": "جستجوی میزبان، الگوریتم یا اثر انگشت"
+  "Search hosts, algorithms or fingerprints": "جستجوی میزبان، الگوریتم یا اثر انگشت",
+  "Software updates": "به‌روزرسانی نرم‌افزار",
+  "Automatically download verified updates": "دانلود و تأیید خودکار به‌روزرسانی‌ها",
+  "Check for updates": "بررسی به‌روزرسانی",
+  "Checking for updates…": "در حال بررسی به‌روزرسانی…",
+  "Downloading and verifying…": "در حال دانلود و تأیید…",
+  "Up to date": "به‌روز است",
+  "Ready for the next launch": "به‌روزرسانی در اجرای بعدی اعمال می‌شود",
+  "Update failed. Try again later.": "به‌روزرسانی ناموفق بود. بعداً دوباره تلاش کنید."
 }

@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "Перевірити наявні дані та дописати решту, якщо вони збігаються?",
   "The partial file does not match the source.": "Частковий файл не відповідає джерелу.",
   "Copy fingerprint": "Копіювати відбиток",
-  "Search hosts, algorithms or fingerprints": "Пошук хостів, алгоритмів або відбитків"
+  "Search hosts, algorithms or fingerprints": "Пошук хостів, алгоритмів або відбитків",
+  "Software updates": "Оновлення програми",
+  "Automatically download verified updates": "Автоматично завантажувати й перевіряти оновлення",
+  "Check for updates": "Перевірити оновлення",
+  "Checking for updates…": "Пошук оновлень…",
+  "Downloading and verifying…": "Завантаження та перевірка…",
+  "Up to date": "Встановлено останню версію",
+  "Ready for the next launch": "Оновлення застосують під час наступного запуску",
+  "Update failed. Try again later.": "Не вдалося оновити. Повторіть спробу пізніше."
 }

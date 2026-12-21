@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "核对已有内容，匹配后追加剩余数据？",
   "The partial file does not match the source.": "已有文件内容或长度与源文件不匹配。",
   "Copy fingerprint": "复制指纹",
-  "Search hosts, algorithms or fingerprints": "搜索主机、算法或指纹"
+  "Search hosts, algorithms or fingerprints": "搜索主机、算法或指纹",
+  "Software updates": "软件更新",
+  "Automatically download verified updates": "自动下载并校验新版本",
+  "Check for updates": "检查更新",
+  "Checking for updates…": "正在检查更新…",
+  "Downloading and verifying…": "正在下载并校验…",
+  "Up to date": "已是最新版本",
+  "Ready for the next launch": "更新已就绪，下次启动时生效",
+  "Update failed. Try again later.": "更新失败，请稍后重试。"
 }

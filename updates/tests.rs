@@ -1,0 +1,144 @@
+use super::*;
+use flate2::{Compression, write::GzEncoder};
+use ring::{
+    rand::SystemRandom,
+    signature::{Ed25519KeyPair, KeyPair},
+};
+use serde_json::{Value, json};
+
+fn keys() -> Ed25519KeyPair {
+    Ed25519KeyPair::from_pkcs8(
+        Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
+            .unwrap()
+            .as_ref(),
+    )
+    .unwrap()
+}
+fn fixture(k: &Ed25519KeyPair, v: &str) -> (Vec<u8>, Vec<u8>) {
+    let parts = [b"desk".as_slice(), b"gateway", b"notices"];
+    let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+    gz.write_all(&parts.concat()).unwrap();
+    let data = gz.finish().unwrap();
+    let entry = |buf: &[u8]| json!({"bytes":buf.len(),"sha256":hex(&Sha256::digest(buf))});
+    let mut package = entry(&data);
+    package["files"] = json!(parts.map(entry));
+    let raw = serde_json::to_vec(
+        &json!({"schema":"spacelibre-ssh/1","version":v,"targets":{"windows-x64":package}}),
+    )
+    .unwrap();
+    let envelope =
+        json!({"payload":STANDARD.encode(&raw),"signature":STANDARD.encode(k.sign(&raw))});
+    (serde_json::to_vec(&envelope).unwrap(), data)
+}
+
+#[test]
+fn refuses_untrusted_channel_and_noncanonical_versions() {
+    let k = keys();
+    let key = k.public_key().as_ref();
+    let (raw, _) = fixture(&k, "0.0.31");
+    assert!(decode(&raw, key, "linux-amd64").is_err());
+    assert!(decode(&raw, keys().public_key().as_ref(), "windows-x64").is_err());
+    let mut altered: Value = serde_json::from_slice(&raw).unwrap();
+    altered["payload"] = json!(STANDARD.encode("changed"));
+    assert!(decode(&serde_json::to_vec(&altered).unwrap(), key, "windows-x64").is_err());
+    for bad in [
+        "0.0.31/../",
+        "0.0.031",
+        "-1.2.4",
+        "0.0.30-rc",
+        "0.1",
+        "0.1.2.3",
+        "v1.2.3",
+    ] {
+        assert!(decode(&fixture(&k, bad).0, key, "windows-x64").is_err());
+    }
+    assert!(number("0.0.10").unwrap() > number("0.0.9").unwrap());
+    assert!(bounded(b"toolong".as_slice(), 4).is_err());
+}
+
+#[test]
+fn protects_existing_installation_on_partial_download_tampering_and_probe_failure() -> Result<()> {
+    let k = keys();
+    let key = k.public_key().as_ref();
+    let root = tempfile::tempdir()?;
+    let dir = root.path();
+    let target = "windows-x64";
+    let get = |base: &str| {
+        candidate(dir, base, key, target)
+            .unwrap()
+            .map(|(_, r)| r.version)
+    };
+    let (raw, data) = fixture(&k, "0.0.29");
+    let first = decode(&raw, key, target)?;
+    stage(dir, &first, &raw, &data[..], |_, _| Ok(()))?;
+    assert_eq!(get("0.0.28").as_deref(), Some("0.0.29"));
+    assert!(get("0.0.29").is_none());
+    assert!(get("0.0.30").is_none());
+    let (raw, data) = fixture(&k, "0.0.30");
+    let next = decode(&raw, key, target)?;
+    let mut changed = data.clone();
+    changed[2] ^= 1;
+    for bad in [
+        &data[..data.len() - 1],
+        &changed[..],
+        &[data.clone(), vec![1]].concat()[..],
+    ] {
+        assert!(stage(dir, &next, &raw, bad, |_, _| panic!("must not execute")).is_err());
+    }
+    assert!(stage(dir, &next, &raw, &data[..], |_, _| bail!("won't boot")).is_err());
+    assert!(!dir.join("v0.0.30").exists());
+    let installed = stage(dir, &next, &raw, &data[..], |_, _| Ok(()))?;
+    assert_eq!(get("0.0.28").as_deref(), Some("0.0.30"));
+    fs::write(installed.join("spacelibre-gateway.exe"), b"changed")?;
+    assert_eq!(get("0.0.28").as_deref(), Some("0.0.29"));
+    Ok(())
+}
+
+#[test]
+fn persistent_opt_out_and_single_writer() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let dir = root.path();
+    assert!(enabled(dir));
+    atomic(dir, "disabled", b"1")?;
+    run_check(dir, false, VERSION)?;
+    assert!(!status(dir).auto);
+    assert!(!dir.join("state.json").exists());
+    let guard = writer(dir)?;
+    assert!(writer(dir).is_err());
+    record(dir, "downloading", "0.0.30")?;
+    assert_eq!(status(dir).stage, "downloading");
+    drop(guard);
+    assert_eq!(status(dir).stage, "error");
+    Ok(())
+}
+
+// Explicit release smoke run only. Uses production trust, URLs and probes but a
+// disposable cache, never the user's installed programs or vault.
+#[test]
+fn published_channel() -> Result<()> {
+    if env::var_os("SPACELIBRE_TEST_PUBLISHED_UPDATE").is_none() {
+        return Ok(());
+    }
+    let cache = tempfile::tempdir()?;
+    run_check(cache.path(), true, "0.0.0")?;
+    let (_, r) =
+        candidate(cache.path(), "0.0.0", &pin()?, platform()?)?.context("No staged update")?;
+    assert_eq!(r.version, VERSION);
+    assert!(candidate(cache.path(), VERSION, &pin()?, platform()?)?.is_none());
+    Ok(())
+}
+
+#[test]
+fn release_asset_api_fallback() -> Result<()> {
+    if env::var_os("SPACELIBRE_TEST_ASSET_API").is_none() {
+        return Ok(());
+    }
+    let name = "spacelibre-ssh-0.0.28-SHA256SUMS.txt";
+    let data = bounded(api_asset(Some("0.0.28"), name, 30)?, 4096)?;
+    assert_eq!(
+        hex(&Sha256::digest(&data)),
+        "fe6f23a3a0d76e07eeff399aa022a738ec7c09d8a00eb7bedcb69a2a506bc5c8"
+    );
+    assert_eq!(bounded(asset(Some("0.0.28"), name, 30)?, 4096)?, data);
+    Ok(())
+}

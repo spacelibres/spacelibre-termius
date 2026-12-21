@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "मौजूदा डेटा की जाँच करके मेल खाने पर शेष डेटा जोड़ें?",
   "The partial file does not match the source.": "अधूरी फ़ाइल स्रोत से मेल नहीं खाती।",
   "Copy fingerprint": "फ़िंगरप्रिंट कॉपी करें",
-  "Search hosts, algorithms or fingerprints": "होस्ट, एल्गोरिदम या फ़िंगरप्रिंट खोजें"
+  "Search hosts, algorithms or fingerprints": "होस्ट, एल्गोरिदम या फ़िंगरप्रिंट खोजें",
+  "Software updates": "सॉफ़्टवेयर अपडेट",
+  "Automatically download verified updates": "अपडेट अपने आप डाउनलोड और सत्यापित करें",
+  "Check for updates": "अपडेट जाँचें",
+  "Checking for updates…": "अपडेट की जाँच हो रही है…",
+  "Downloading and verifying…": "डाउनलोड और सत्यापन जारी है…",
+  "Up to date": "नवीनतम संस्करण है",
+  "Ready for the next launch": "अगली बार खोलने पर अपडेट लागू होगा",
+  "Update failed. Try again later.": "अपडेट नहीं हुआ। बाद में फिर कोशिश करें।"
 }

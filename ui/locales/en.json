@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "Verify existing data and append the rest?",
   "The partial file does not match the source.": "The partial file does not match the source.",
   "Copy fingerprint": "Copy fingerprint",
-  "Search hosts, algorithms or fingerprints": "Search hosts, algorithms or fingerprints"
+  "Search hosts, algorithms or fingerprints": "Search hosts, algorithms or fingerprints",
+  "Software updates": "Software updates",
+  "Automatically download verified updates": "Automatically download verified updates",
+  "Check for updates": "Check for updates",
+  "Checking for updates…": "Checking for updates…",
+  "Downloading and verifying…": "Downloading and verifying…",
+  "Up to date": "Up to date",
+  "Ready for the next launch": "Ready for the next launch",
+  "Update failed. Try again later.": "Update failed. Try again later."
 }

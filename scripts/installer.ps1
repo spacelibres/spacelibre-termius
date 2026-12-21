@@ -31,6 +31,7 @@ if ($Smoke) {
     $start.WindowStyle='Hidden'
     $start.WorkingDirectory=$dir
     $start.Environment['LOCALAPPDATA']=$profileDir.FullName
+    $start.Environment['SPACELIBRE_DISABLE_UPDATES']='1'
     $desktop=[System.Diagnostics.Process]::Start($start)
     try {
         $profile=Join-Path $profileDir.FullName 'spacelibre/terminal'

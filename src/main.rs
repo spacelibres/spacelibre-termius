@@ -1,6 +1,10 @@
 #![windows_subsystem = "windows"]
+#[cfg(windows)]
+mod activate;
 mod askpass;
 mod hello;
+#[path = "../updates/mod.rs"]
+mod updates;
 use spacelibre_termius::i18n::tr;
 #[cfg(windows)]
 use tao::platform::windows::WindowExtWindows;
@@ -164,6 +168,16 @@ impl App {
             return reply(&self.proxy, r.rid, Err(anyhow::anyhow!(tr("App locked"))));
         }
         match r.op.as_str() {
+            "updates" => {
+                let proxy = self.proxy.clone();
+                thread::spawn(move || {
+                    reply(
+                        &proxy,
+                        r.rid,
+                        updates::request(r.payload.as_str().unwrap_or_default()),
+                    );
+                });
+            }
             "files" => {
                 let id = r.payload["id"].as_str().unwrap_or_default().to_string();
                 match r.payload["action"].as_str() {
@@ -426,6 +440,7 @@ fn desktop() -> Result<()> {
     };
     #[cfg(not(target_os = "linux"))]
     let web = builder.build(&window)?;
+    updates::background();
     events.run(move |event, _, flow| {
         let _keep_alive = (&lock, &window, &context);
         *flow = ControlFlow::Wait;
@@ -482,6 +497,12 @@ fn main() {
     if std::env::var_os("SPACELIBRE_ASKPASS").is_some() {
         std::process::exit(askpass::prompt());
     }
+    #[cfg(windows)]
+    if activate::requested() {
+        activate::run();
+        return;
+    }
+    updates::bootstrap(true);
     if let Err(e) = desktop() {
         rfd::MessageDialog::new()
             .set_title("spacelibre SSH")

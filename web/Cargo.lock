@@ -2436,14 +2436,17 @@ dependencies = [
 
 [[package]]
 name = "spacelibre-web"
-version = "0.0.28"
+version = "0.0.29"
 dependencies = [
  "anyhow",
  "axum",
  "base64 0.22.1",
+ "flate2",
  "getrandom 0.4.4",
  "hmac 0.12.1",
+ "libc",
  "portable-pty",
+ "ring",
  "saml-rs",
  "serde",
  "serde_json",

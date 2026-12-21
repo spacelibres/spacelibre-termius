@@ -1,6 +1,6 @@
 [package]
 name = "spacelibre-web"
-version = "0.0.28"
+version = "0.0.29"
 edition = "2024"
 publish = false
 
@@ -21,6 +21,8 @@ wasm-bindgen = "=0.2.129"
 [target.'cfg(not(target_arch="wasm32"))'.dependencies]
 anyhow = "1"
 tempfile = "3"
+ring = "0.17"
+flate2 = "1"
 axum = {version="0.8", features=["ws"]}
 base64 = "0.22"
 getrandom = "0.4"
@@ -33,6 +35,9 @@ subtle = "2"
 tokio = { version="1", features=["rt-multi-thread","sync","net","macros","time","signal"] }
 totp-rs = { version = "5", features = ["otpauth"] }
 ureq = { version = "3", features = ["json"] }
+
+[target.'cfg(all(unix, not(target_arch="wasm32")))'.dependencies]
+libc = "0.2"
 
 [profile.release]
 strip = true

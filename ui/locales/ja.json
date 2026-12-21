@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "既存の内容を照合し、一致すれば残りを追記しますか？",
   "The partial file does not match the source.": "部分ファイルが転送元と一致しません。",
   "Copy fingerprint": "フィンガープリントをコピー",
-  "Search hosts, algorithms or fingerprints": "ホスト、アルゴリズム、フィンガープリントを検索"
+  "Search hosts, algorithms or fingerprints": "ホスト、アルゴリズム、フィンガープリントを検索",
+  "Software updates": "ソフトウェアの更新",
+  "Automatically download verified updates": "更新を自動でダウンロードして検証",
+  "Check for updates": "更新を確認",
+  "Checking for updates…": "更新を確認中…",
+  "Downloading and verifying…": "ダウンロードして検証中…",
+  "Up to date": "最新の状態です",
+  "Ready for the next launch": "次回の起動時に更新されます",
+  "Update failed. Try again later.": "更新に失敗しました。後でもう一度お試しください。"
 }

@@ -76,6 +76,7 @@ import { theme, mark, names, presets } from "./theme";
 import { call, notify, report, errorText, windows, platform } from "./bridge";
 import "./style.css";
 import { Files } from "./files";
+import { Updates } from "./updates";
 import { Journal, Composer } from "./journal";
 declare const __VERSION__: string;
 interface KnownHost {
@@ -1045,6 +1046,7 @@ function App({ vault }: { vault: Vault }) {
         return (
           <section class="settings">
             {languagePicker()}
+            <Updates version={__VERSION__} />
             <h3>{tr("Appearance")}</h3>
             <div class="palette">
               {presets.map(({ colors: c }, i) => (

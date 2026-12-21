@@ -2,6 +2,12 @@
 
 支持 Windows、macOS、Linux 和浏览器 WASM 模式的 SSH 工具。Rust 负责会话、代理、SFTP、凭据与本地存储。Preact、TypeScript 和 xterm.js 界面嵌入可执行文件，使用 Wry 与系统 WebView 渲染。SSH 传输与主机密钥校验由系统 OpenSSH 执行。
 
+## 自动升级
+
+从 v0.0.29 起，桌面端和网关在后台检查并下载通过签名校验的正式版。正常退出后下次启动即生效，使用原入口即可。桌面端可在 **设置 → 软件更新** 手动检查或关闭自动下载。
+
+Windows 旧版用户请先关闭桌面端和网关，再运行一次[启用自动升级工具](https://github.com/spacelibres/spacelibre-termius/releases/download/v0.0.29/spacelibre-ssh-0.0.29-windows-x64-enable-updates.exe)，无需重新安装。其他平台的首次过渡、发布和回退见[更新指南](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/updates.md)。
+
 ## 安装
 
 | 平台 | 安装与运行 |

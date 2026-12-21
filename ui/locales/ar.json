@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "هل تريد فحص البيانات الموجودة وإلحاق الباقي إن تطابقت؟",
   "The partial file does not match the source.": "الملف الجزئي لا يطابق المصدر.",
   "Copy fingerprint": "نسخ البصمة",
-  "Search hosts, algorithms or fingerprints": "البحث عن مضيف أو خوارزمية أو بصمة"
+  "Search hosts, algorithms or fingerprints": "البحث عن مضيف أو خوارزمية أو بصمة",
+  "Software updates": "تحديثات البرنامج",
+  "Automatically download verified updates": "تنزيل التحديثات والتحقق منها تلقائيًا",
+  "Check for updates": "التحقق من التحديثات",
+  "Checking for updates…": "جارٍ البحث عن تحديثات…",
+  "Downloading and verifying…": "جارٍ التنزيل والتحقق…",
+  "Up to date": "الإصدار محدّث",
+  "Ready for the next launch": "سيُطبّق التحديث عند التشغيل التالي",
+  "Update failed. Try again later.": "تعذّر التحديث. حاول لاحقًا."
 }

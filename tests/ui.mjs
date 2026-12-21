@@ -73,6 +73,17 @@ try {
                   },
                 ]
               : null;
+        if (op === "updates") {
+          window.updateState ??= { auto: true, stage: "current", version: "" };
+          if (payload === "on" || payload === "off")
+            window.updateState.auto = payload === "on";
+          if (payload === "check")
+            Object.assign(window.updateState, {
+              stage: "ready",
+              version: "0.1.0",
+            });
+          result = { ...window.updateState };
+        }
         if (op === "locked") result = window.locked;
         if (op === "language")
           result = JSON.parse(localStorage.vault || "{}").language || "auto";
@@ -299,6 +310,18 @@ try {
     "设置",
   ])
     await nav(title);
+  const autoUpdate = page.getByLabel("自动下载并校验新版本");
+  await page.getByText("已是最新版本").waitFor();
+  assert(await autoUpdate.isChecked());
+  await autoUpdate.uncheck();
+  await nav("已知主机");
+  await nav("设置");
+  await page.getByText("已是最新版本").waitFor();
+  assert(!(await autoUpdate.isChecked()));
+  await autoUpdate.check();
+  await btn("检查更新").click();
+  await page.getByText("更新已就绪，下次启动时生效").waitFor();
+  await shot("updates");
   const palettes = JSON.parse(readFileSync("ui/vi/palette-tokens.json"));
   page.once("dialog", (d) => d.accept());
   await btn("启用 Windows Hello 应用锁").click();

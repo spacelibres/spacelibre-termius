@@ -1,0 +1,31 @@
+name: Publish signed update channel
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'spacelibres/spacelibre-termius' && !github.event.release.prerelease && !github.event.release.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify release signature and all uploaded payloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v0\.0\.[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$RUNNER_TEMP/release.json"
+          gh release download "$TAG" --pattern "spacelibre-ssh-${TAG#v}-update.signed" --output "$RUNNER_TEMP/sealed"
+          node scripts/publish-update.mjs "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/sealed"
+          if gh release download "$TAG" --pattern spacelibre-update-v1.json --output "$RUNNER_TEMP/existing"; then
+            cmp "$RUNNER_TEMP/existing" spacelibre-update-v1.json
+          else
+            gh release upload "$TAG" spacelibre-update-v1.json
+          fi

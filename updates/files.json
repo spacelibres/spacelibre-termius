@@ -1,0 +1,16 @@
+{
+  "windows-x64": ["spacelibre-termius.exe", "spacelibre-gateway.exe", "THIRD-PARTY-NOTICES.txt"],
+  "linux-amd64": ["usr/bin/spacelibre-termius", "usr/bin/spacelibre-gateway", "usr/share/doc/spacelibre-termius/THIRD-PARTY-NOTICES.txt"],
+  "macos-universal": [
+    "spacelibre SSH.app/Contents/MacOS/spacelibre-termius",
+    "spacelibre SSH.app/Contents/Helpers/spacelibre-gateway",
+    "spacelibre SSH.app/Contents/Info.plist",
+    "spacelibre SSH.app/Contents/_CodeSignature/CodeResources",
+    "spacelibre SSH.app/Contents/Resources/AppIcon.icns",
+    "spacelibre SSH.app/Contents/Resources/README.md",
+    "spacelibre SSH.app/Contents/Resources/CHANGELOG.md",
+    "spacelibre SSH.app/Contents/Resources/features.md",
+    "spacelibre SSH.app/Contents/Resources/web.md",
+    "spacelibre SSH.app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+  ]
+}

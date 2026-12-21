@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "ตรวจสอบข้อมูลเดิมและเขียนส่วนที่เหลือต่อหากตรงกันหรือไม่",
   "The partial file does not match the source.": "ไฟล์ที่ยังไม่สมบูรณ์ไม่ตรงกับต้นฉบับ",
   "Copy fingerprint": "คัดลอกลายนิ้วมือ",
-  "Search hosts, algorithms or fingerprints": "ค้นหาโฮสต์ อัลกอริทึม หรือลายนิ้วมือ"
+  "Search hosts, algorithms or fingerprints": "ค้นหาโฮสต์ อัลกอริทึม หรือลายนิ้วมือ",
+  "Software updates": "การอัปเดตซอฟต์แวร์",
+  "Automatically download verified updates": "ดาวน์โหลดและตรวจสอบอัปเดตโดยอัตโนมัติ",
+  "Check for updates": "ตรวจหาการอัปเดต",
+  "Checking for updates…": "กำลังตรวจหาการอัปเดต…",
+  "Downloading and verifying…": "กำลังดาวน์โหลดและตรวจสอบ…",
+  "Up to date": "เป็นเวอร์ชันล่าสุดแล้ว",
+  "Ready for the next launch": "พร้อมอัปเดตเมื่อเปิดแอปครั้งถัดไป",
+  "Update failed. Try again later.": "อัปเดตไม่สำเร็จ โปรดลองอีกครั้งภายหลัง"
 }

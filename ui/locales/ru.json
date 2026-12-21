@@ -365,5 +365,13 @@
   "Verify existing data and append the rest?": "Проверить данные и при совпадении дописать остаток?",
   "The partial file does not match the source.": "Частичный файл не совпадает с исходным.",
   "Copy fingerprint": "Копировать отпечаток",
-  "Search hosts, algorithms or fingerprints": "Поиск хостов, алгоритмов и отпечатков"
+  "Search hosts, algorithms or fingerprints": "Поиск хостов, алгоритмов и отпечатков",
+  "Software updates": "Обновления программы",
+  "Automatically download verified updates": "Автоматически загружать и проверять обновления",
+  "Check for updates": "Проверить обновления",
+  "Checking for updates…": "Поиск обновлений…",
+  "Downloading and verifying…": "Загрузка и проверка…",
+  "Up to date": "Установлена последняя версия",
+  "Ready for the next launch": "Обновление применится при следующем запуске",
+  "Update failed. Try again later.": "Ошибка обновления. Повторите попытку позже."
 }
