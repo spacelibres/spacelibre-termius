@@ -205,6 +205,18 @@ body {
   padding: clamp(28px, 4.8vw, 60px);
   gap: 20px;
 }
+.saml-link {
+  text-align: center;
+  padding: 10px 16px;
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  text-decoration: none;
+  background: var(--surface);
+}
+.saml-link:hover {
+  border-color: var(--primaryOnLight);
+}
 .signin h1 {
   font-size: 26px;
   margin: 0 0 8px;

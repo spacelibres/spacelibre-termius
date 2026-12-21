@@ -3,7 +3,13 @@ import net from "node:net";
 import { chromium } from "playwright";
 import { once } from "node:events";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
+import {
+  writeFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  existsSync,
+} from "node:fs";
 import { createHash, X509Certificate } from "node:crypto";
 import { resolve, join, sep } from "node:path";
 import assert from "node:assert/strict";
@@ -88,6 +94,18 @@ try {
     }).trim();
   const token = admin("add-user", "mobiletest");
   admin("grant", "mobiletest", "demo", "demo", "127.0.0.1", "22", "test");
+  const x509 = new X509Certificate(readFileSync(cert)).raw.toString("base64");
+  writeFileSync(
+    join(dir, "saml.json"),
+    JSON.stringify({
+      issuer: "https://idp.example.org/metadata",
+      domains: ["example.org"],
+    }),
+  );
+  writeFileSync(
+    join(dir, "idp.xml"),
+    `<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://idp.example.org/metadata"><IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol"><KeyDescriptor use="signing"><KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#"><X509Data><X509Certificate>${x509}</X509Certificate></X509Data></KeyInfo></KeyDescriptor><SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="https://idp.example.org/login"/></IDPSSODescriptor></EntityDescriptor>`,
+  );
   svc = spawn(gateway, ["serve", dir, String(port), origin], {
     windowsHide: true,
   });
@@ -115,6 +133,28 @@ try {
   await page.locator("input").fill(origin);
   await page.locator("button").tap();
   await page.waitForURL(origin + "/");
+  await page.locator('a[href="/saml/login"]').waitFor();
+  await page.screenshot({ path: "output/playwright/mobile-saml.png" });
+  const metadata = await fetch("http://127.0.0.1:" + port + "/saml/metadata");
+  assert.ok((await metadata.text()).includes(origin + "/saml/acs"));
+  const start = await fetch("http://127.0.0.1:" + port + "/saml/login", {
+    redirect: "manual",
+  });
+  assert.equal(start.status, 303);
+  const redirect = new URL(start.headers.get("location"));
+  assert.equal(redirect.origin, "https://idp.example.org");
+  assert.ok(redirect.searchParams.get("SAMLRequest"));
+  const cookie = start.headers.get("set-cookie");
+  assert.ok(cookie.includes("HttpOnly") && cookie.includes("Secure"));
+  const rejected = await fetch("http://127.0.0.1:" + port + "/saml/acs", {
+    method: "POST",
+    headers: { cookie: cookie.split(";")[0] },
+    body: new URLSearchParams({
+      SAMLResponse: "invalid",
+      RelayState: redirect.searchParams.get("RelayState"),
+    }),
+  });
+  assert.equal(rejected.status, 403);
   await page.locator("input[name=account]").fill("mobiletest");
   await page.locator("input[name=token]").fill(token);
   await page.locator("form button.primary").tap();

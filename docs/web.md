@@ -80,6 +80,15 @@ spacelibre-gateway team "$dir" charlie ops remove
 - 已部署 SAML 服务提供方的环境可采用受信反向代理。使用独立 HTTPS 域名，在网关私有目录中新建 `sso.json`，包含字符串 `proxy_secret`（至少 32 个字符，使用随机生成的独立秘密）和 `domains`（例如 `["example.org"]`，精确匹配）。用 `spacelibre-gateway sso-link "$dir" alice alice@example.org` 绑定已有账号。绑定后拒绝该账号的令牌登录。通过代理后在登录页填账号、留空令牌，若启用了 TOTP 则照常填写。用 `sso-unlink` 恢复令牌登录并轮换令牌。
 - **代理负责验证身份**。由可信服务提供方验证 SAML 签名、接收方、时效、重放及已验证邮箱。代理必须删除用户传入的 `X-Spacelibre-Proxy`、`X-Spacelibre-Email`，并且只在通过验证后向 WebSocket 升级及 API 请求注入网关共享秘密和真实邮箱。禁止将秘密返回浏览器或写入日志。普通的转发配置不会启用此功能。网关不直接解析 SAML XML。身份提供方注销后，已有连接需要在网关撤权或断开。
 
+## 网关直接登录 SAML 2.0
+
+可直接把网关配置为服务提供方。浏览器使用 SP 发起的 HTTP-Redirect 和 HTTP-POST 响应。此模式与上面的代理身份映射互斥。先在测试站点部署，保留本机管理权限。
+
+1. 配置独立的外部 HTTPS 来源。在网关私有目录放入 `saml.json`，例如 `{"issuer":"https://idp.example.org/metadata","domains":["example.org"]}`。将身份提供方的元数据保存为 `idp.xml`，只允许管理员修改。必须通过独立受信渠道核对实体标识、登录 URL 和签名证书。文件本身作为本地信任依据，网关不从网络自动信任元数据、不校验元数据文件自身的签名。证书轮换时重新核对并更新文件、重启网关。
+2. 需要 SP 凭据时，在该目录配置配套的 PEM 文件 `sp.crt` 和 `sp.key`。禁止分发私钥。启动网关后在身份平台导入 `https://你的域名/saml/metadata` 的元数据。用该地址作为 SP 实体标识，回复地址为 `https://你的域名/saml/acs`。配置签名响应或断言，NameID 使用已验证、唯一的员工邮箱。响应表单上限 512 KiB。禁止记录响应正文或 Cookie。
+3. 用 `spacelibre-gateway sso-link "$dir" alice alice@example.org` 绑定已建立的账号。打开网关登录页，点击 SAML SSO，完成 IdP 验证后在两分钟内输入本地账号和已启用的 TOTP，提交登录。跳转请求五分钟有效。票据只能尝试登录一次。手机跨站登录请用系统浏览器。
+4. 登录使用 [saml-rs](https://docs.rs/saml-rs/0.10.0/saml_rs/) 的响应验证和重放缓存。请求、票据和重放记录保存在单个网关进程内。反向代理应保持同一进程。已有终端按本地授权、IdP 提供的会话期限和网关最长时限检查。退出终端不会注销身份提供方，未实现 IdP 主动推送的单点登出或 SCIM 自动开户。禁用离职账号时要同步在网关撤权。
+
 ## API Bridge 和 Ansible
 
 在网关站点对 `/api/v1/hosts` 或 `/api/v1/inventory` 发送 JSON POST，字段为 `account`、`token`、可选的 `otp`。仅返回当前账号可访问的目标及其 SSH 用户名、端口。SSO 需要经过同一受信代理。避免将凭据写入 URL、脚本、日志。接口不执行远程命令。

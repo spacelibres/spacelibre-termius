@@ -20,7 +20,7 @@ struct Federation {
 // Only the trusted SAML service provider may assert an already verified identity.
 // Never accept a browser-selected email or an assertion sent through a login frame.
 pub fn sso(service: &Service, headers: &HeaderMap) -> Option<String> {
-    if !service.origin.starts_with("https://") {
+    if service.saml.is_some() || !service.origin.starts_with("https://") {
         return None;
     }
     let cfg: Federation =

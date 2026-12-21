@@ -2,6 +2,7 @@ mod accounts;
 mod api;
 mod billing;
 mod cloud;
+mod federation;
 mod menu;
 mod services;
 mod store;
@@ -73,6 +74,7 @@ struct Service {
     dir: PathBuf,
     origin: String,
     hub: team::Hub,
+    saml: federation::Federation,
     capacity: Arc<Semaphore>,
     limits: Arc<Mutex<HashMap<String, Arc<Semaphore>>>>,
 }
@@ -101,7 +103,8 @@ async fn upgrade(
     let Ok(permit) = service.capacity.clone().try_acquire_owned() else {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     };
-    let identity = api::sso(&service, &headers);
+    let identity = federation::consume(&service, &headers)
+        .or_else(|| api::sso(&service, &headers).map(|mail| (mail, u64::MAX)));
     ws.max_message_size(100_000)
         .max_frame_size(100_000)
         .on_upgrade(move |socket| async move {
@@ -127,13 +130,23 @@ async fn send(ws: &mut WebSocket, data: impl serde::Serialize) -> Result<()> {
     .await??;
     Ok(())
 }
-async fn session(mut ws: WebSocket, service: Service, identity: Option<String>) -> Result<()> {
+async fn session(
+    mut ws: WebSocket,
+    service: Service,
+    identity: Option<(String, u64)>,
+) -> Result<()> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let Some(Ok(Message::Text(text))) = timeout(Duration::from_secs(8), ws.recv()).await? else {
         bail!("Login required")
     };
     let credentials: Login = serde_json::from_str(&text)?;
-    let account_data = api::login(&service, &credentials, identity.as_deref())?;
+    let deadline = identity.as_ref().map_or(u64::MAX, |(_, t)| *t);
+    ensure!(deadline > store::now());
+    let account_data = api::login(
+        &service,
+        &credentials,
+        identity.as_ref().map(|(mail, _)| mail.as_str()),
+    )?;
     let account = credentials.account;
     let fingerprint = account_data.fingerprint()?;
     let limit = service
@@ -167,6 +180,7 @@ async fn session(mut ws: WebSocket, service: Service, identity: Option<String>) 
     };
     let mut pool = terminal::Pool::new(service.dir.clone(), access, tx);
     let check_account = || -> Result<()> {
+        ensure!(deadline > store::now());
         let fresh = accounts::read(&service.dir, &account)?;
         ensure!(fresh.enabled() && fresh.fingerprint()? == fingerprint);
         Ok(())
@@ -292,6 +306,7 @@ async fn main() -> Result<()> {
         "Use an exact HTTPS origin without a trailing slash"
     );
     let service = Service {
+        saml: federation::setup(&dir, &origin)?,
         dir,
         origin: origin.clone(),
         hub: Default::default(),
@@ -306,6 +321,13 @@ async fn main() -> Result<()> {
         .route(
             "/api/v1/stripe/webhook",
             post(billing::webhook).layer(axum::extract::DefaultBodyLimit::max(512 * 1024)),
+        )
+        .route("/saml/status", get(federation::status))
+        .route("/saml/login", get(federation::login))
+        .route("/saml/metadata", get(federation::metadata))
+        .route(
+            "/saml/acs",
+            post(federation::acs).layer(axum::extract::DefaultBodyLimit::max(512 * 1024)),
         )
         .fallback(get(resource))
         .with_state(service);

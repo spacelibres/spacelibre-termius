@@ -102,6 +102,13 @@ function App() {
     dark: matchMedia("(prefers-color-scheme: dark)").matches,
   });
   const w = words();
+  const [sso, setSSO] = useState({ enabled: false, ready: false });
+  useEffect(() => {
+    void fetch("/saml/status", { cache: "no-store" })
+      .then((r) => r.json())
+      .then(setSSO)
+      .catch(() => {});
+  }, []);
   useEffect(
     () =>
       theme(
@@ -159,7 +166,8 @@ function App() {
       return;
     }
     const data = new FormData(form);
-    let token = String(data.get("token")).trim();
+    let token = String(data.get("token") ?? "").trim();
+    if (sso.ready) setSSO({ ...sso, ready: false });
     const account = String(data.get("account")).trim();
     let otp = String(data.get("otp") || "").trim();
     form.reset();
@@ -409,6 +417,11 @@ function App() {
           }}
         >
           <h1>{w.login}</h1>
+          {sso.enabled && (
+            <a class="saml-link" href="/saml/login">
+              SAML SSO · {sso.ready ? "✓" : w.login}
+            </a>
+          )}
           <label>
             {w.account}
             <input
@@ -419,15 +432,17 @@ function App() {
               required
             />
           </label>
-          <label>
-            {w.token}
-            <input
-              dir="ltr"
-              name="token"
-              type="password"
-              autoComplete="current-password"
-            />
-          </label>
+          {!sso.ready && (
+            <label>
+              {w.token}
+              <input
+                dir="ltr"
+                name="token"
+                type="password"
+                autoComplete="current-password"
+              />
+            </label>
+          )}
           <label>
             TOTP · 2FA
             <input
