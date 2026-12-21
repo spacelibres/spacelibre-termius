@@ -19,6 +19,7 @@ import {
   X,
   LockKeyhole,
 } from "lucide";
+import { Support } from "./support";
 import { Workspace } from "./team";
 import { Channel, type Teams } from "./channel";
 import { send, focus } from "../ui/terminal";
@@ -90,7 +91,14 @@ function App() {
     dark: matchMedia("(prefers-color-scheme: dark)").matches,
   });
   const w = words();
-  useEffect(() => theme(v), [v]);
+  useEffect(
+    () =>
+      theme(
+        v,
+        "/icon-" + v.palette + "-" + (v.dark ? "dark" : "light") + ".png",
+      ),
+    [v],
+  );
   useEffect(() => {
     let timer: number;
     const report = (e: Event) => {
@@ -99,10 +107,21 @@ function App() {
       timer = window.setTimeout(() => tell(""), 3000);
     };
     window.addEventListener("notice", report);
+    const viewport = window.visualViewport;
+    const sync = () => {
+      if (viewport && viewport.scale === 1)
+        document.documentElement.style.setProperty(
+          "--view-height",
+          viewport.height + "px",
+        );
+    };
+    viewport?.addEventListener("resize", sync);
+    sync();
     const leave = () => logout();
     window.addEventListener("pagehide", leave);
     return () => {
       window.removeEventListener("notice", report);
+      viewport?.removeEventListener("resize", sync);
       window.removeEventListener("pagehide", leave);
     };
   }, []);
@@ -278,6 +297,7 @@ function App() {
               <p>{filter ? tr("No matching hosts") : w.empty}</p>
             )}
             <div class="grow" />
+            <Support channel={channel.current!} />
             <small>WASM · v{__VERSION__}</small>
           </section>
         )}

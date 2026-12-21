@@ -1,7 +1,9 @@
 mod accounts;
 mod api;
 mod menu;
+mod services;
 mod store;
+mod support;
 mod team;
 mod terminal;
 use anyhow::{Result, bail, ensure};
@@ -41,6 +43,20 @@ const USAGE: &str = "spacelibre-gateway <command> <private-directory> ...
   sso-unlink DIR account
   audit DIR [account]
   inventory DIR account
+  --list | --host ssh_ID    (Ansible dynamic inventory via SPACELIBRE_API_URL)
+  do-list DIR
+  do-grant DIR account droplet-id ssh-user
+  aws-list DIR file
+  aws-grant DIR file account instance-id ssh-user
+  tickets DIR account
+  ticket-reply DIR account number < response.txt
+  ticket-close DIR account number
+  vanta-tests DIR
+  ai DIR ollama-model < question.txt
+  checkout DIR account
+  billing-require DIR account
+  billing-sync DIR account sub_id
+  billing-off DIR account
   serve DIR [port] [https://external-origin]";
 #[derive(Clone)]
 struct Service {
@@ -141,7 +157,8 @@ async fn session(mut ws: WebSocket, service: Service, identity: Option<String>) 
     };
     let mut pool = terminal::Pool::new(service.dir.clone(), access, tx);
     let check_account = || -> Result<()> {
-        ensure!(accounts::read(&service.dir, &account)?.fingerprint()? == fingerprint);
+        let fresh = accounts::read(&service.dir, &account)?;
+        ensure!(fresh.enabled() && fresh.fingerprint()? == fingerprint);
         Ok(())
     };
     let mut check = tokio::time::interval(Duration::from_secs(3));
@@ -196,6 +213,9 @@ async fn main() -> Result<()> {
     if args.is_empty() {
         args = menu::run()?;
     }
+    if matches!(args.first().map(String::as_str), Some("--list" | "--host")) {
+        return services::ansible(&args);
+    }
     if args == ["--version"] {
         println!("{}", env!("CARGO_PKG_VERSION"));
         return Ok(());
@@ -214,8 +234,24 @@ async fn main() -> Result<()> {
         create.recursive(true).create(&dir)?;
     }
     let dir = dir.canonicalize()?;
+    if matches!(op.as_str(), "tickets" | "ticket-reply" | "ticket-close") {
+        return support::admin(&dir, op, rest);
+    }
     if op == "audit" || op == "inventory" {
         return api::export(&dir, op, rest);
+    }
+    if matches!(
+        op.as_str(),
+        "do-list"
+            | "do-grant"
+            | "aws-list"
+            | "aws-grant"
+            | "vanta-tests"
+            | "ai"
+            | "checkout"
+            | "billing-sync"
+    ) {
+        return services::dispatch(&dir, op, rest);
     }
     if op != "serve" {
         return accounts::change(&dir, op, rest);

@@ -73,6 +73,9 @@ fn command(dir: &Path, account: &str, t: &Target) -> CommandBuilder {
         c.args(["-o", option]);
     }
     c.args(["-l", &t.user, "-p", &t.port.to_string(), &t.address]);
+    for var in crate::services::CREDENTIALS {
+        c.env_remove(var);
+    }
     c.env("TERM", "xterm-256color");
     c.env("SSH_ASKPASS_REQUIRE", "never");
     c

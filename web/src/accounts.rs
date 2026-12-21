@@ -41,6 +41,8 @@ pub struct Account {
     totp: Option<String>,
     #[serde(default)]
     pub email: Option<String>,
+    #[serde(default)]
+    pub paid_until: Option<u64>,
 }
 pub fn account_file(dir: &Path, name: &str) -> Result<PathBuf> {
     ensure!(
@@ -85,7 +87,7 @@ impl Account {
         Ok(hash(&serde_json::to_string(self)?))
     }
     pub fn enabled(&self) -> bool {
-        !self.token_hash.is_empty()
+        !self.token_hash.is_empty() && self.paid_until.is_none_or(|end| end > store::now())
     }
     pub fn permits(&self, hash: &str) -> bool {
         hash.len() == 43 && bool::from(self.token_hash.as_bytes().ct_eq(hash.as_bytes()))
@@ -153,6 +155,11 @@ pub fn change(dir: &Path, op: &str, args: &[String]) -> Result<()> {
             account.email = Some(email)
         }
         "sso-unlink" if args.len() == 1 => account.email = None,
+        "billing-require" if args.len() == 1 => {
+            ensure!(account.paid_until.is_none(), "Subscription already enabled");
+            account.paid_until = Some(0)
+        }
+        "billing-off" if args.len() == 1 => account.paid_until = None,
         "disable" if args.len() == 1 => account.token_hash.clear(),
         "grant" if args.len() == 6 => {
             let t = Target {

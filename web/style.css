@@ -101,12 +101,33 @@
     padding: 16px;
   }
 }
+.team-panel.support textarea {
+  min-height: 104px;
+}
+.ticket,
+.ticket blockquote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ticket {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.ticket blockquote {
+  margin: 10px 0;
+  padding: 10px;
+  background: var(--tint);
+  border-inline-start: 3px solid var(--action);
+}
+.support-button {
+  flex-shrink: 0;
+}
 body {
   margin: 0;
 }
 .web-login,
 .web-page {
-  height: 100dvh;
+  height: var(--view-height, 100dvh);
   display: flex;
   flex-direction: column;
   background: var(--bg);

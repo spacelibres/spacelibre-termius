@@ -67,6 +67,10 @@ fn vault(
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
     List,
+    Tickets,
+    Ticket {
+        question: String,
+    },
     Share {
         team: String,
         session: String,
@@ -188,6 +192,10 @@ impl Peer {
         let audit =
             |event: &str, resource: &str| store::audit(&self.dir, &self.name, event, resource);
         match request {
+            Request::Tickets => return crate::support::user(&self.dir, &self.name, None),
+            Request::Ticket { question } => {
+                return crate::support::user(&self.dir, &self.name, Some(question));
+            }
             Request::Load { team } => return vault(&self.dir, &self.name, user, &team, None, None),
             Request::Sync { team, revision } => {
                 return vault(&self.dir, &self.name, user, &team, None, Some(revision));
@@ -211,13 +219,26 @@ impl Peer {
         let mut rooms = self.hub.0.lock().unwrap();
         match request {
             Request::List => {
-                let list=rooms.iter().filter_map(|(id,r)|{
-           let control=r.access(user)?;
-           let mine=r.connection==self.id;
-           let viewers=if mine{r.listeners.values().map(|(name,_)|name).collect::<Vec<_>>()}else{vec![]};
-           Some(json!({"id":id,"team":r.team,"owner":r.owner,"control":control,"mine":mine,
-                 "session":if mine {&r.session} else {""},"target":r.target.name,"viewers":viewers}))
-        }).collect::<Vec<_>>();
+                let mut list = Vec::new();
+                for (id, r) in rooms.iter() {
+                    let Some(control) = r.access(user) else {
+                        continue;
+                    };
+                    let mine = r.connection == self.id;
+                    let viewers = if mine {
+                        r.listeners
+                            .values()
+                            .map(|(name, _)| name)
+                            .collect::<Vec<_>>()
+                    } else {
+                        vec![]
+                    };
+                    let session = if mine { r.session.as_str() } else { "" };
+                    list.push(
+                        json!({"id":id,"team":r.team,"owner":r.owner,"control":control,
+                         "mine":mine,"session":session,"target":r.target.name,"viewers":viewers}),
+                    );
+                }
                 return Ok(json!(list));
             }
             Request::Share {

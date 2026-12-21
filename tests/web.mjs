@@ -98,6 +98,57 @@ try {
   ).json();
   assert.deepEqual(inventory, JSON.parse(admin("inventory", "alice")));
   assert.deepEqual(inventory.spacelibre.hosts, ["ssh_alpha"]);
+  const ansible = (...args) =>
+    JSON.parse(
+      execFileSync(gateway, args, {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          SPACELIBRE_API_URL: url,
+          SPACELIBRE_ACCOUNT: "alice",
+          SPACELIBRE_TOKEN: alice,
+          SPACELIBRE_OTP: "",
+        },
+      }),
+    );
+  assert.deepEqual(ansible("--list"), inventory);
+  assert.deepEqual(
+    ansible("--host", "ssh_alpha"),
+    inventory._meta.hostvars.ssh_alpha,
+  );
+  assert.deepEqual(ansible("--host", "ssh_beta"), {});
+  const stage = admin("add-user", "stage");
+  const cloud = join(temp, "aws.json");
+  writeFileSync(
+    cloud,
+    JSON.stringify({
+      Reservations: [
+        {
+          Instances: [
+            {
+              State: { Name: "running" },
+              InstanceId: "i-demo",
+              PrivateIpAddress: "192.0.2.87",
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  assert.deepEqual(JSON.parse(admin("aws-list", cloud)), [
+    ["i-demo", "i-demo", "192.0.2.87"],
+  ]);
+  admin("aws-grant", cloud, "stage", "i-demo", "operator");
+  assert.equal(
+    JSON.parse(admin("inventory", "stage"))._meta.hostvars["ssh_i-demo"]
+      .ansible_host,
+    "192.0.2.87",
+  );
+  admin("billing-require", "stage");
+  const stageAuth = { account: "stage", token: stage };
+  assert.equal((await api("hosts", stageAuth)).status, 401);
+  admin("billing-off", "stage");
+  assert.equal((await api("hosts", stageAuth)).status, 200);
   admin("sso-link", "ted", "test@example.org");
   admin("totp-disable", "ted");
   const shared = randomBytes(32).toString("hex");
@@ -226,24 +277,41 @@ try {
     "beta",
   ]);
   await shot(a, "web-hosts");
+  await a.locator(".support-button").click();
+  await a.locator("textarea[name=support]").fill("example ticket");
+  await a.locator("dialog[open] .primary").click();
+  await a.locator(".ticket").waitFor();
+  assert.equal(
+    JSON.parse(admin("tickets", "alice"))[0].question,
+    "example ticket",
+  );
+  assert.deepEqual(JSON.parse(admin("tickets", "bob")), []);
+  execFileSync(gateway, ["ticket-reply", temp, "alice", "1"], {
+    input: "operator reply",
+  });
+  admin("ticket-close", "alice", "1");
+  await a.locator("dialog[open] button[title=刷新]").click();
+  await a.locator("blockquote").filter({ hasText: "operator reply" }).waitFor();
+  await shot(a, "support");
+  await a.keyboard.press("Escape");
   const teamVault = async (page) => {
     await page.locator('button[title="加密保险库"]').click();
     await page.locator("[name=vault-scope]").selectOption("ops");
   };
   const unlock = async (page, k) => {
     await page.locator("[name=vault-key]").fill(k);
-    await page.locator("dialog form .primary").click();
+    await page.locator("dialog[open] form .primary").click();
   };
   const closeDialog = (page) => page.keyboard.press("Escape");
   await teamVault(a);
   const vaultKey = await a.locator("[name=vault-key]").inputValue();
   assert.equal(vaultKey.length, 44);
-  await a.locator("dialog input[type=checkbox]").check();
-  await a.locator("dialog form .primary").click();
+  await a.locator("dialog[open] input[type=checkbox]").check();
+  await a.locator("dialog[open] form .primary").click();
   await a.locator("[name=entry-name]").fill("shared-log");
   await a.locator("[name=entry-text]").fill("private-data-async");
-  await a.locator("dialog .primary").click();
-  await a.locator("dialog code").filter({ hasText: "v1" }).waitFor();
+  await a.locator("dialog[open] .primary").click();
+  await a.locator("dialog[open] code").filter({ hasText: "v1" }).waitFor();
   const encrypted = readFileSync(join(temp, "vault-team-ops.json"), "utf8");
   assert.ok(
     ![vaultKey, "private-data-async", "shared-log"].some((s) =>
@@ -252,22 +320,21 @@ try {
   );
   await teamVault(b);
   await unlock(b, randomBytes(32).toString("base64"));
-  await b.locator("dialog [role=alert]").waitFor();
+  await b.locator("dialog[open] [role=alert]").waitFor();
   await unlock(b, vaultKey);
   assert.equal(
     await b.locator("[name=entry-text]").inputValue(),
     "private-data-async",
   );
-  assert.ok(await b.locator("dialog h2").isVisible());
+  assert.ok(await b.locator("dialog[open] h2").isVisible());
   assert.ok(await b.locator("[name=entry]").isVisible());
   await shot(b, "mobile-vault");
   await a.locator("[name=entry-text]").fill("concurrent");
   await b.locator("[name=entry-text]").fill("second user");
-  await b.locator("dialog .primary").click();
-  await b.locator("dialog code").filter({ hasText: "v2" }).waitFor();
-  await a.locator("[name=entry-text]").fill("concurrent");
-  await a.locator("dialog .primary").click({ timeout: 6000 });
-  await a.locator("dialog [role=alert]").waitFor();
+  await b.locator("dialog[open] .primary").click();
+  await b.locator("dialog[open] code").filter({ hasText: "v2" }).waitFor();
+  await a.locator("dialog[open] .primary").click({ timeout: 6000 });
+  await a.locator("dialog[open] [role=alert]").waitFor();
   assert.equal(await a.locator("[name=entry-text]").inputValue(), "concurrent");
   await closeDialog(a);
   await closeDialog(b);
@@ -275,11 +342,11 @@ try {
   await a.locator('button[title="加密保险库"]').click();
   const privateKey = await a.locator("[name=vault-key]").inputValue();
   assert.notEqual(vaultKey, privateKey);
-  await a.locator("dialog input[type=checkbox]").check();
-  await a.locator("dialog form .primary").click();
+  await a.locator("dialog[open] input[type=checkbox]").check();
+  await a.locator("dialog[open] form .primary").click();
   await a.locator("[name=entry-text]").fill("personal first");
-  await a.locator("dialog .primary").click();
-  await a.locator("dialog code").filter({ hasText: "v1" }).waitFor();
+  await a.locator("dialog[open] .primary").click();
+  await a.locator("dialog[open] code").filter({ hasText: "v1" }).waitFor();
   await login(device, "alice", alice);
   await device.locator('button[title="加密保险库"]').click();
   await unlock(device, privateKey);
@@ -288,7 +355,7 @@ try {
     "personal first",
   );
   await a.locator("[name=entry-text]").fill("synced edit");
-  await a.locator("dialog .primary").click();
+  await a.locator("dialog[open] .primary").click();
   await device.waitForFunction(
     () => document.querySelector("[name=entry-text]")?.value === "synced edit",
   );
@@ -386,7 +453,7 @@ try {
   await waitText("loopback shell ready");
   await a.locator(".team-button").click();
   await a.locator("[name=control]").check();
-  await a.locator("dialog .primary").click();
+  await a.locator("dialog[open] .primary").click();
   await a.locator(".room").waitFor();
   await shot(a, "collaborate");
   assert.deepEqual(await raw("eve", eve), {
@@ -430,6 +497,10 @@ try {
     vaultKey,
     password,
     "private-data-async",
+    "example ticket",
+    "operator reply",
+    "personal first",
+    privateKey,
     "second user",
     shared,
     "restricted",

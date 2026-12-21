@@ -86,7 +86,50 @@ spacelibre-gateway team "$dir" charlie ops remove
 
 管理员可运行 `spacelibre-gateway inventory "$dir" alice > inventory.json` 生成 Ansible 动态清单脚本的 JSON 输出。Ansible 通过控制节点自身的 SSH 凭据连接。不要将此 JSON 当成带密钥的配置文件分发给他人。
 
+要让 Ansible 在控制节点直接调用网关程序，请配置 `SPACELIBRE_API_URL`（只含协议和主机的 HTTPS 来源，本机测试允许 `http://127.0.0.1:8787`）、`SPACELIBRE_ACCOUNT`、`SPACELIBRE_TOKEN` 及需要时的 `SPACELIBRE_OTP`。由秘密管理工具临时注入令牌，不要提交到版本库。该模式使用令牌认证，启用 TOTP 时一次验证码只允许一次请求，不适合无人值守任务。
+
+```sh
+spacelibre-gateway --list
+spacelibre-gateway --host ssh_dev
+ansible-inventory -i /usr/bin/spacelibre-gateway --list
+```
+
 手机浏览器可将 HTTPS 页面添加到主屏幕，使用触控方向键、Tab、Esc 和 Ctrl+C。保持在线。当前提供移动网页，尚无独立的 iOS 或 Android 安装包。
+
+## 可选外部服务
+
+这些命令只能从网关电脑的本机终端执行。在对应命令的环境中单独提供所需设置，勿在长期运行的 `serve` 进程内设置云端 API 密钥。下文的 `"$dir"` 是网关私有目录。先在测试环境核对目标，再对生产主机授权。示例中的账号、主机、域名和计划均需替换。
+
+### 云主机
+
+- DigitalOcean 使用只读 `DIGITALOCEAN_TOKEN`。运行 `spacelibre-gateway do-list "$dir"` 查看具有公网 IPv4 的 Droplet，再用 `spacelibre-gateway do-grant "$dir" alice do-12345 operator` 重新查询指定实例并授权。列表命令最多读取 100 页。不会自动添加整批主机或修改云端资源。接口见 [DigitalOcean Droplets](https://docs.digitalocean.com/reference/api/reference/droplets/)。
+- AWS 使用由可信管理员生成的 [EC2 describe-instances](https://docs.aws.amazon.com/cli/latest/reference/ec2/describe-instances.html) JSON。运行 `spacelibre-gateway aws-list "$dir" ec2.json`，然后用 `spacelibre-gateway aws-grant "$dir" ec2.json alice i-0123456789abcdef0 operator` 授权单台运行中的实例。优先使用公网 IPv4，没有时选用私网 IPv4，需确保网关可达。文件大小上限为 16 MiB。
+- 两者都只导入地址和标签，默认端口 22。重复标识会拒绝写入。云端地址变化后需核对新地址，撤销旧记录再重新授权。首次登录须独立核对 SSH 指纹。
+
+### Vanta 与 AI
+
+`spacelibre-gateway vanta-tests "$dir"` 使用 `VANTA_ACCESS_TOKEN` 只读查询 [Vanta 需要处理的检查](https://developer.vanta.com/docs/guides/query-test-results-and-filter-for-failing-resources)，输出第一页面的 JSON，包括分页信息。当前不上传审计记录或证据，不自动整改。
+
+`spacelibre-gateway ai "$dir" MODEL < question.txt` 从标准输入读取最多 16 KiB，由本机 [Ollama](https://docs.ollama.com/api/generate) 的回环端口 11434 处理，仅打印回答。PowerShell 可用 `Get-Content -Raw question.txt | spacelibre-gateway ai $dir MODEL`。请选择已经安装的本地模型。不会自动读取终端、保险库或工单，也不会执行返回的命令。请先删除问题中的凭据与机密信息。
+
+### 订阅与企业工单
+
+Stripe 是可选的管理员操作，默认账号不要求订阅。在测试模式使用测试密钥和测试价格 ID。设置 `STRIPE_SECRET_KEY`、`STRIPE_PRICE_ID` 及 `SPACELIBRE_RETURN_URL`（自己的 HTTPS 返回页面）。**正式环境中的结账会创建真实订阅并产生费用**。上线前核对价格、税务、退款、续费与取消流程。
+
+1. `spacelibre-gateway checkout "$dir" alice` 创建 [Stripe 托管的订阅结账页面](https://docs.stripe.com/api/checkout/sessions/create)，输出地址。命令只供管理员按需执行，重复执行可能生成不同结账会话。网关不收集银行卡号。
+2. 确认已在 Stripe 获得匹配的订阅标识后，运行 `spacelibre-gateway billing-require "$dir" alice`。此操作将暂停账号访问，直到下一步同步有效订阅。
+3. `spacelibre-gateway billing-sync "$dir" alice sub_XXXXXXXX` 从 [Stripe 订阅接口](https://docs.stripe.com/api/subscriptions/object) 核对订阅 ID、账号元数据、价格 ID、状态和截止时间。有效及试用中订阅可访问至已核实的截止时间。取消或不符合条件的订阅在同步后停用访问。网络失败不延长截止时间。登录和已有会话均检查到期状态。尚未接入 webhook，续费、取消后与到期前需在外部调度系统重新同步。
+4. `spacelibre-gateway billing-off "$dir" alice` 只取消本地访问限制。停止 Stripe 扣费必须在 Stripe 中单独取消订阅。
+
+登录网页后打开侧栏「支持工单」提交问题。工单由自己的网关管理员处理，按账号分开，以可读文本保存在私有目录。不要提交密码、私钥、令牌、支付信息。每个账号最多 8 条未结工单、100 条记录，满时优先淘汰最早已关闭的工单。每条只保留最后一次答复。菜单内点刷新查看结果。
+
+```sh
+spacelibre-gateway tickets "$dir" alice
+spacelibre-gateway ticket-reply "$dir" alice 1 < reply.txt
+spacelibre-gateway ticket-close "$dir" alice 1
+```
+
+工单不会对外发送，也不提供外部客服人员或服务级别承诺。
 
 ## 开发和测试
 

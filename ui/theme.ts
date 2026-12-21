@@ -26,15 +26,12 @@ export function mark(index: number, dark: boolean, compact = false) {
     .replaceAll('fill="#002044"', 'fill="' + (dark ? c.card : c.ink) + '"');
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
-export function theme(v: Vault) {
+export function theme(v: Vault, favicon?: string) {
   const root = document.documentElement;
   root.dataset.mode = v.dark ? "dark" : "light";
   Object.entries(presets[v.palette].colors).forEach(([k, color]) =>
     root.style.setProperty("--" + k, color),
   );
-  document.querySelector<HTMLLinkElement>("#favicon")!.href = mark(
-    v.palette,
-    v.dark,
-    true,
-  );
+  document.querySelector<HTMLLinkElement>("#favicon")!.href =
+    favicon ?? mark(v.palette, v.dark, true);
 }
