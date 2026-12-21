@@ -2,7 +2,7 @@ import { render } from "preact";
 import { useState, useRef, useEffect } from "preact/hooks";
 import init, { Client } from "./pkg/spacelibre_web";
 import { languages, tr, setLanguage, type Preference } from "../ui/i18n";
-import { mark, theme, names } from "../ui/theme";
+import { theme, names } from "../ui/theme";
 import { Console, type Pane } from "../ui/terminal";
 import { initial, id } from "../ui/model";
 import { Btn, I } from "../ui/controls";
@@ -27,6 +27,17 @@ import { words } from "./words";
 import "../ui/style.css";
 import "./style.css";
 declare const __VERSION__: string;
+function mark(palette: number, dark: boolean, compact = false) {
+  return (
+    "/" +
+    (compact ? "icon" : "horizontal") +
+    "-" +
+    palette +
+    "-" +
+    (dark ? "dark" : "light") +
+    ".svg"
+  );
+}
 interface Target {
   id: string;
   name: string;

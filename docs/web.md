@@ -94,7 +94,17 @@ spacelibre-gateway --host ssh_dev
 ansible-inventory -i /usr/bin/spacelibre-gateway --list
 ```
 
-手机浏览器可将 HTTPS 页面添加到主屏幕，使用触控方向键、Tab、Esc 和 Ctrl+C。保持在线。当前提供移动网页，尚无独立的 iOS 或 Android 安装包。
+## 移动客户端
+
+手机端使用同一个自托管网关和 Rust WASM 客户端，终端提供触控方向键、Tab、Esc 和 Ctrl+C。先在电脑或服务器上部署网关并配置 HTTPS，确保手机能访问。**只连接信任的网关**，它可以看到终端输入和输出。手机应用本身不运行 SSH 进程。需要保持联网，锁屏、切换应用或系统回收进程可能导致断线。
+
+- Android 10 及以上使用 GitHub Release 中的 `*-android-preview.apk`。需要更新的系统 WebView。每次构建使用临时预览证书签名，不保证可覆盖安装。请先将保险库密钥单独备份。遇到签名不一致时，确认备份后卸载旧预览再安装新版。
+- iPhone、iPad 和 Android 均可从浏览器访问站点，添加到主屏幕。外部登录代理需要跳转到身份提供方时，使用浏览器。
+- Apple Silicon Mac 上安装 Xcode 并启动 iOS 16 或更新版本的模拟器。解压 `*-ios-simulator-arm64.zip`，在解压目录执行 `xcrun simctl install booted Spacelibre.app` 和 `xcrun simctl launch booted cn.spacelibre.ssh.preview`。这个包只供模拟器使用，不能装到 iPhone 真机。尚未提供商店版或 TestFlight。
+
+Android 和 iOS 客户端启动时输入完整地址，例如 `https://ssh.example.org`。使用 ASCII 域名或标准 IPv4，可指定 HTTPS 端口。部署在根路径，证书须受设备信任。不能在地址中携带账号、授权参数、路径或片段。进入后在顶部核对主机名，点击顶部的 × 断开当前网关并返回。断开之前请先保存改动。主页面限制在选择的网关，跨站跳转和文件下载受限。通过终端工具栏把日志归档到加密保险库，可在电脑上查看。
+
+在仓库根目录执行 `npm ci` 和 `node tests/mobile.mjs` 可用 Chrome 检查多语言地址输入页。Android 构建使用 JDK 17、Android SDK 35 和 Build Tools 35.0.0，运行 `bash mobile/android/build.sh`。iOS 模拟器版本在 Apple Silicon Mac 上使用 Xcode，运行 `bash mobile/ios/build.sh`。
 
 ## 可选外部服务
 

@@ -1,0 +1,88 @@
+{
+  "zh-CN": ["网关地址", "只连接你信任的网关。网关可以看到终端输入和输出。"],
+  "zh-TW": ["閘道位址", "請只連線至信任的閘道。閘道可看到終端機的輸入和輸出。"],
+  "en": [
+    "Gateway address",
+    "Use a trusted gateway. It can read terminal input and output."
+  ],
+  "ja": [
+    "ゲートウェイのアドレス",
+    "端末の入出力を読み取れるため、信頼できるゲートウェイだけに接続してください。"
+  ],
+  "ko": [
+    "게이트웨이 주소",
+    "신뢰하는 게이트웨이에만 연결하세요. 게이트웨이는 터미널 입출력을 볼 수 있습니다."
+  ],
+  "es": [
+    "Dirección de la puerta de enlace",
+    "Usa una puerta de enlace de confianza. Puede ver la entrada y salida del terminal."
+  ],
+  "pt": [
+    "Endereço do gateway",
+    "Use um gateway confiável. Ele pode ler a entrada e a saída do terminal."
+  ],
+  "fr": [
+    "Adresse de la passerelle",
+    "Utilisez une passerelle de confiance. Elle peut lire les entrées et sorties du terminal."
+  ],
+  "de": [
+    "Gateway-Adresse",
+    "Nur mit einem vertrauenswürdigen Gateway verbinden. Es kann Ein- und Ausgaben des Terminals lesen."
+  ],
+  "it": [
+    "Indirizzo del gateway",
+    "Usa un gateway affidabile. Può leggere i dati in entrata e in uscita dal terminale."
+  ],
+  "ru": [
+    "Адрес шлюза",
+    "Используйте доверенный шлюз. Он может видеть ввод и вывод терминала."
+  ],
+  "ar": [
+    "عنوان البوابة",
+    "استخدم بوابة موثوقة. يمكنها قراءة مدخلات الطرفية ومخرجاتها."
+  ],
+  "hi": [
+    "गेटवे का पता",
+    "केवल भरोसेमंद गेटवे से जुड़ें। यह टर्मिनल का इनपुट और आउटपुट पढ़ सकता है।"
+  ],
+  "id": [
+    "Alamat gateway",
+    "Gunakan gateway tepercaya. Gateway dapat membaca masukan dan keluaran terminal."
+  ],
+  "vi": [
+    "Địa chỉ cổng kết nối",
+    "Chỉ dùng cổng kết nối đáng tin cậy. Cổng có thể đọc dữ liệu vào và ra của thiết bị đầu cuối."
+  ],
+  "th": [
+    "ที่อยู่เกตเวย์",
+    "ใช้เกตเวย์ที่เชื่อถือได้เท่านั้น เกตเวย์อ่านข้อมูลเข้าและออกของเทอร์มินัลได้"
+  ],
+  "tr": [
+    "Ağ geçidi adresi",
+    "Güvendiğiniz bir ağ geçidi kullanın. Terminal giriş ve çıkışlarını okuyabilir."
+  ],
+  "nl": [
+    "Gatewayadres",
+    "Gebruik een vertrouwde gateway. Deze kan de invoer en uitvoer van de terminal lezen."
+  ],
+  "pl": [
+    "Adres bramy",
+    "Używaj zaufanej bramy. Może ona odczytać dane wejściowe i wyjściowe terminala."
+  ],
+  "fa": [
+    "نشانی دروازه",
+    "فقط به دروازه‌ای مطمئن متصل شوید. دروازه می‌تواند ورودی و خروجی پایانه را بخواند."
+  ],
+  "uk": [
+    "Адреса шлюзу",
+    "Використовуйте довірений шлюз. Він може бачити введення й виведення термінала."
+  ],
+  "he": [
+    "כתובת שער",
+    "יש להשתמש בשער מהימן. השער יכול לקרוא את הקלט והפלט של המסוף."
+  ],
+  "sv": [
+    "Gatewayadress",
+    "Använd en betrodd gateway. Den kan läsa terminalens in- och utdata."
+  ]
+}

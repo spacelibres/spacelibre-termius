@@ -6,6 +6,40 @@ on:
 permissions:
   contents: read
 jobs:
+  mobile:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            os: ubuntu-24.04
+          - platform: ios
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build and verify mobile package
+        run: bash mobile/${{ matrix.platform }}/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            output/*-android-preview.apk
+            output/*-ios-simulator-arm64.zip
+      - if: matrix.platform == 'android'
+        run: bash mobile/android/smoke.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}-screen
+          path: output/${{ matrix.platform }}-screen.png
+          if-no-files-found: error
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

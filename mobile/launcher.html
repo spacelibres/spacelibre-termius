@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>spacelibre SSH</title>
+<style>
+:root { /* PALETTE */ color-scheme: light; --page:var(--surface); --fg:var(--ink); --blue:var(--primaryOnLight); --field:var(--card); --planet:var(--planetOnLight) }
+* { box-sizing:border-box }
+body { font:16px/1.5 system-ui,sans-serif; margin:0; background:var(--page); color:var(--fg) }
+main { min-height:100vh; min-height:100dvh; padding:32px 24px; display:grid; align-items:center; position:relative; overflow:hidden; isolation:isolate }
+main::before { content:""; position:absolute; width:158%; height:30%; left:-32%; top:-12%; border:2px solid var(--blue); border-radius:50%; transform:rotate(-13deg); z-index:-1; opacity:.28 }
+form { width:min(100%,25rem); margin:auto; min-width:0; padding-block:1.5rem }
+img { height:auto; width:76%; max-width:240px }
+h1 { font-size:1.45rem; line-height:1.3; margin:2.5rem 0 .65rem; letter-spacing:-.02em }
+input,button { width:100%; min-width:0; font:inherit; border-radius:10px; padding:.85rem 1rem }
+input { border:1px solid var(--line); color:inherit; background:var(--field); outline-color:var(--blue) }
+input[aria-invalid=true] { border-color:var(--planet) }
+p { font-size:.93rem; margin:.8rem 0 1.6rem; min-height:3em }
+button { color:var(--card); background:var(--primaryOnLight); border:0; font-weight:600 }
+small { display:block; margin-top:1.5rem; text-align:center; font-variant-numeric:tabular-nums }
+@media (prefers-color-scheme:dark) {
+  :root { color-scheme:dark; --page:var(--deep); --fg:var(--card); --field:var(--ink); --blue:var(--primaryOnDark); --planet:var(--planetOnDark) }
+}
+@media (max-height:530px) { main::before { display:none } main,form { padding-block:.65rem } img { max-width:170px } h1,p,small { margin-block:.45rem } p { min-height:0 } }
+</style>
+</head>
+<body>
+<main>
+  <form novalidate autocomplete="off">
+    <picture><source media="(prefers-color-scheme:dark)" srcset="LOGO_DARK"><img alt="spacelibre" src="LOGO_LIGHT"></picture>
+    <h1><label for="address"></label></h1>
+    <input id="address" type="url" inputmode="url" autocapitalize="none" autocomplete="off" autocorrect="off" enterkeyhint="go" spellcheck="false" dir="ltr" maxlength="270" placeholder="https://ssh.example.org" aria-describedby="notice" required>
+    <p id="notice" role="status"></p>
+    <button type="submit"></button>
+    <small dir="ltr">SSH · VERSION_NUMBER</small>
+  </form>
+</main>
+<script>
+const messages = LOCALE_MESSAGES;
+const lang = navigator.languages.map(tag=>{
+  const code = tag.split("-")[0];
+  if(code==="zh") return /-(Hant|TW|HK|MO)(-|$)/i.test(tag) ? "zh-TW" : "zh-CN";
+  return code==="iw" ? "he" : code==="in" ? "id" : code;
+}).find(code => Object.hasOwn(messages,code)) || "en";
+document.documentElement.lang=lang;
+document.documentElement.dir=["ar","he","fa"].includes(lang)?"rtl":"ltr";
+const [label, trust, connect, retry]=messages[lang];
+const field=document.querySelector("input"), hint=document.querySelector("p");
+document.querySelector("label").textContent=label;
+document.querySelector("button").textContent=connect;
+hint.textContent=trust;
+field.oninput=()=>{field.removeAttribute("aria-invalid"); hint.textContent=trust};
+document.querySelector("form").onsubmit=e=>{
+  e.preventDefault();
+  const text=field.value.trim();
+  const parts=/^https:\/\/([a-z0-9.-]+)(?::([1-9][0-9]{0,4}))?\/?$/i.exec(text);
+  if(parts && parts[1].length<=253 && parts[1].split(".").every(s=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(s))){
+    try {
+      const url=new URL(text);
+      if(url.hostname===parts[1].toLowerCase()) { location.assign(url.href); return }
+    } catch {}
+  }
+  field.setAttribute("aria-invalid","true");
+  field.focus();
+  hint.textContent=retry+" · https://ssh.example.org";
+};
+</script>
+</body>
+</html>

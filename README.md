@@ -6,11 +6,13 @@
 
 | 平台 | 安装与运行 |
 | --- | --- |
+| Android 10 及以上 | 使用 `*-android-preview.apk` 预览包，打开后输入自己信任的 HTTPS 网关地址。需要较新的系统 WebView。 |
+| iPhone 和 iPad | 真机通过 Safari 打开 HTTPS 网关，可添加到主屏幕。另提供仅供 Apple Silicon 开发机使用的 iOS 模拟器包。 |
 | Windows x64 | 运行 `*-windows-x64-setup.exe`，安装到当前用户，开始菜单启动。需要 WebView2 和 OpenSSH。自 0.0.18 起，安装版和便携版均已静态链接 Visual C++ 运行库。卸载保留用户保险库。 |
 | Ubuntu 24.04 x64 | 使用 `sudo apt install ./spacelibre-ssh-*-amd64.deb`。需要图形桌面、Secret Service 与 zenity。 |
 | macOS Intel 和 Apple Silicon | 双击 `*-macos-universal.pkg`，安装到「应用程序」。需要系统钥匙串。 |
 
-每个安装包包含独立的网关程序。Windows 开始菜单打开 **spacelibre SSH Web**，按 `1` 创建账号，`2` 分配主机，`3` 启动服务，然后打开 [本机登录页](http://127.0.0.1:8787)。macOS、Linux 启动方式、多用户授权与 HTTPS 部署见[网关指南](docs/web.md)。浏览器使用 Rust WebAssembly 和 xterm.js，网关通过系统 OpenSSH 连接获授权的目标。网关能够接触终端输入及 SSH 口令，只在可信环境使用。
+移动端通过网络使用已部署的网关，安装与限制见[移动端指南](docs/web.md#移动客户端)。每个桌面安装包包含独立的网关程序。Windows 开始菜单打开 **spacelibre SSH Web**，按 `1` 创建账号，`2` 分配主机，`3` 启动服务，然后打开 [本机登录页](http://127.0.0.1:8787)。macOS、Linux 启动方式、多用户授权与 HTTPS 部署见[网关指南](docs/web.md)。浏览器使用 Rust WebAssembly 和 xterm.js，网关通过系统 OpenSSH 连接获授权的目标。网关能够接触终端输入及 SSH 口令，只在可信环境使用。
 
 桌面端构建暂未使用发布者证书签名和公证，操作系统可能阻止安装。Unix 下使用系统 Shell，凭据加密密钥保存在系统钥匙串，保险库位于 Linux 的 `$XDG_DATA_HOME/spacelibre/terminal`（默认 `~/.local/share`）或 macOS 的 `~/Library/Application Support/spacelibre/terminal`。Windows Hello 仅适用于 Windows。
 

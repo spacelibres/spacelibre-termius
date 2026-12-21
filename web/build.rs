@@ -18,6 +18,7 @@ fn scan(dir: &Path, code: &mut String) {
             "html" => "text/html; charset=utf-8",
             "wasm" => "application/wasm",
             "png" => "image/png",
+            "svg" => "image/svg+xml",
             "webmanifest" => "application/manifest+json",
             _ => continue,
         };

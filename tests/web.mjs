@@ -228,7 +228,7 @@ try {
     page.setDefaultTimeout(8000);
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (msg) => {
-      if (msg.type() === "error") console.log(msg.text().slice(0, 160));
+      if (msg.type() === "error") errors.push(msg.text().slice(0, 160));
     });
     const binary = page.waitForResponse((r) => r.url().endsWith(".wasm"));
     await page.goto(url);
@@ -246,6 +246,10 @@ try {
   mkdirSync("output/playwright", { recursive: true });
   const shot = (page, name) =>
     page.screenshot({ path: "output/playwright/" + name + ".png" });
+  await a
+    .locator("img[alt=spacelibre]")
+    .first()
+    .evaluate((img) => img.decode());
   await shot(a, "web-login");
   await b.setViewportSize({ width: 390, height: 844 });
   const langs = JSON.parse(readFileSync("ui/languages.json", "utf8"));
