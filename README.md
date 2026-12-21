@@ -61,7 +61,7 @@ The terminal recognizes OSC 133 A prompt markers. Manual marks work without shel
 
 ## Transfer files with SFTP
 
-Open SFTP from a host or SSH terminal. Select a directory to browse, click a regular file to transfer it, or select multiple files and use the queue. Hover over a remote row on the right for editing, permissions, renaming and deletion. Directories and links are excluded from batch transfers.
+Open SFTP from a host or SSH terminal. Select a directory to browse, click a regular file to transfer it, or select multiple files and use the queue. Hover over a remote row on the right for editing, permissions, renaming and deletion. The batch selector excludes directories and links. Use the arrow on one directory to include its subfolders. To recover after closing the window, enable **Keep unfinished queue in vault** before starting. Return to the same hosts and folders, then confirm resume. See [limits and conflict handling](docs/features.md). In the host editor, inspect a public OpenSSH certificate locally before using it.
 
 To copy between two servers, choose a saved SSH host on the left. Check both accounts, addresses, fingerprints and directories. Drag files between panels or use the row arrows. The desktop streams data between two SFTP connections without an intermediate local file. Switch the left panel back to local for uploads and downloads. Dragging from the operating system is unsupported.
 

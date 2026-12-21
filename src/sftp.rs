@@ -1,5 +1,6 @@
 //! One OpenSSH subsystem process per remote file panel. Binary SFTP never passes
 //! through ConPTY, which would transform its bytes as terminal data.
+mod tree;
 use crate::connection::{Host, ssh};
 use crate::i18n::tr;
 use anyhow::{Context, Result, bail, ensure};
@@ -340,7 +341,7 @@ async fn list_local(dir: &str) -> Result<Value> {
     let mut rows = vec![];
     while let Some(e) = entries.next_entry().await? {
         let Ok(m) = e.metadata().await else { continue };
-        rows.push(json!({"name":e.file_name().to_string_lossy(),"dir":m.is_dir(),"size":m.len(),"link":m.is_symlink()}));
+        rows.push(json!({"name":e.file_name().to_str().context(tr("Invalid local folder"))?,"dir":m.is_dir(),"size":m.len(),"link":m.is_symlink()}));
     }
     Ok(json!({"path":path,"parent":path.parent(),"rows":rows}))
 }
@@ -362,6 +363,17 @@ impl FilePair {
         }
     }
     pub async fn run(
+        &mut self,
+        p: &Value,
+        control: &mut watch::Receiver<Control>,
+        report: impl FnMut(u64),
+    ) -> Result<Value> {
+        if p["folder"] == true || p["recover"] == true {
+            return self.planned_transfer(p, control, report).await;
+        }
+        self.single(p, control, report).await
+    }
+    async fn single(
         &mut self,
         p: &Value,
         control: &mut watch::Receiver<Control>,
@@ -983,11 +995,44 @@ async fn loopback_ssh_sftp() -> Result<()> {
     // No local destination is used in either direction.
     let mut pair = FilePair::new(b);
     let (_sender, mut ctrl) = watch::channel((0, TransferState::Running));
+    let local = base.join("tree/nested");
+    fs::create_dir_all(local.join("empty")).await?;
+    fs::write(local.join("a"), b"payload").await?;
+    let mut recovered = json!({"action":"upload","recover":true,"name":"sample.txt","local":base,"remote":"/","expectedSize":body.len()});
+    assert_eq!(pair.run(&recovered, &mut ctrl, |_| {}).await?, body.len());
+    recovered["expectedSize"] = json!(1);
+    assert!(pair.run(&recovered, &mut ctrl, |_| {}).await.is_err());
+    let mut tree = json!({"action":"upload","local":base,"remote":"/","name":"tree","folder":true,"verify":true});
+    assert_eq!(pair.run(&tree, &mut ctrl, |_| {}).await?, 7);
+    let sub = base.join("remote/tree/nested");
+    assert!(sub.join("empty").is_dir());
+    assert!(pair.run(&tree, &mut ctrl, |_| {}).await.is_err());
+    tree["merge"] = json!(true);
+    fs::write(sub.join("a"), b"changed").await?;
+    assert!(pair.run(&tree, &mut ctrl, |_| {}).await.is_err());
+    assert_eq!(fs::read(sub.join("a")).await?, b"changed");
+    fs::remove_file(sub.join("a")).await?;
+    fs::write(sub.join("a.spacelibre-part"), b"pay").await?;
+    assert_eq!(pair.run(&tree, &mut ctrl, |_| {}).await?, 7);
+    assert_eq!(pair.run(&tree, &mut ctrl, |_| {}).await?, 7);
+    assert_eq!(fs::read(sub.join("a")).await?, b"payload");
+    tree["action"] = json!("download");
+    tree["name"] = json!("../tree");
+    assert!(pair.run(&tree, &mut ctrl, |_| {}).await.is_err());
+    tree["name"] = json!("tree");
+    fs::remove_file(local.join("a")).await?;
+    assert_eq!(pair.run(&tree, &mut ctrl, |_| {}).await?, 7);
+    assert_eq!(fs::read(local.join("a")).await?, b"payload");
     let other = base.join("remote").join("other");
     fs::create_dir(&other).await?;
     let mut op = json!({"action":"copy","name":"sample.txt","local":"/other","remote":"/","batch":1,"toPeer":true});
     assert!(pair.run(&op, &mut ctrl, |_| {}).await.is_err());
     pair.peer = Some(Browser::open(client("sftp")?).await?);
+    let tree_copy = json!({"action":"copy","local":"/other","remote":"/","name":"tree","folder":true,"toPeer":true,"verify":true});
+    assert_eq!(pair.run(&tree_copy, &mut ctrl, |_| {}).await?, 7);
+    assert_eq!(fs::read(other.join("tree/nested/a")).await?, b"payload");
+    fs::remove_dir_all(other.join("tree")).await?;
+    fs::remove_dir_all(base.join("remote/tree")).await?;
     assert!(
         pair.run(&call("download"), &mut ctrl, |_| {})
             .await

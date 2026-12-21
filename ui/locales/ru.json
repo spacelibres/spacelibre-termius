@@ -394,5 +394,9 @@
   "Require a known host key": "Требовать известный ключ хоста",
   "Run command only and exit": "Выполнить только команду и выйти",
   "SSH engine diagnostics": "Диагностика SSH",
-  "Verify each byte before publishing": "Проверить каждый байт перед публикацией"
+  "Verify each byte before publishing": "Проверить каждый байт перед публикацией",
+  "Merge folders and verify existing files": "Объединить папки и проверить имеющиеся файлы",
+  "Include all subfolders": "Включить все вложенные папки",
+  "Keep unfinished queue in vault": "Хранить незавершённую очередь в хранилище",
+  "Inspect certificate": "Просмотреть сертификат"
 }

@@ -4,6 +4,18 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.40] - 2026-12-21
+
+### Two-way MCP, recoverable folder transfers and SSH certificates
+
+- Includes the native gateway's local MCP server and client from v0.0.39, which was tagged but withheld from binary distribution after hosted UI timeouts. See [MCP setup](docs/web.md) for stdio commands, host inventory permissions and client limits.
+- Transfer directory trees by SFTP, optionally merge identical files and save an unfinished queue in the desktop vault for confirmed recovery. Inspect public SSH certificates locally. Archive old gateway audit records with `audit-archive DIR days`.
+- Stabilize terminal prompt navigation during rendering. Pin the CI browser to Playwright's Chromium and allow slower hosted UI actions. Add recovery, certificate and audit rotation tests.
+
+### Verification
+
+- Local Chrome and Playwright Chromium UI checks passed across 22 languages. Loopback SFTP, temporary certificate and audit rotation tests passed. Windows release verification, Rust checks, MCP negotiation and failure cases, multi-user WASM, mobile HTTPS flows, and isolated NSIS install, launch and uninstall passed. Hosted integration and the two live channel checks await the push and publication respectively. No independent remote hosts, physical mobile devices or hardware keys were tested. Windows publisher signing and Apple notarization remain unavailable.
+
 ## [0.0.39] - 2026-12-21
 
 ### Two-way MCP, SSH diagnostics and transfer verification

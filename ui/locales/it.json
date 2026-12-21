@@ -394,5 +394,9 @@
   "Require a known host key": "Richiedi una chiave host nota",
   "Run command only and exit": "Esegui solo il comando ed esci",
   "SSH engine diagnostics": "Diagnostica del motore SSH",
-  "Verify each byte before publishing": "Verifica ogni byte prima di pubblicare"
+  "Verify each byte before publishing": "Verifica ogni byte prima di pubblicare",
+  "Merge folders and verify existing files": "Unisci cartelle e verifica file esistenti",
+  "Include all subfolders": "Includi tutte le sottocartelle",
+  "Keep unfinished queue in vault": "Conserva la coda in sospeso nella cassaforte",
+  "Inspect certificate": "Esamina certificato"
 }

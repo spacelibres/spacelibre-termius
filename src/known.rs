@@ -51,6 +51,70 @@ pub fn records(text: &str) -> Vec<Record<'_>> {
         .collect()
 }
 
+/// Inspect only the first public certificate line. Never send private key
+/// bytes, comments, embedded extensions or identifiers to the web view.
+pub fn inspect(path: &std::path::Path) -> anyhow::Result<String> {
+    use crate::i18n::tr;
+    use anyhow::ensure;
+    use std::{
+        io::{Read, Write},
+        process::{Command, Stdio},
+    };
+    let invalid = tr("Invalid key file path");
+    ensure!(
+        path.is_absolute() && std::fs::metadata(path)?.is_file(),
+        invalid
+    );
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(262145)
+        .read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= 262144, tr("File too large"));
+    let line = std::str::from_utf8(&bytes)?
+        .lines()
+        .next()
+        .unwrap_or_default();
+    let mut parts = line.split_ascii_whitespace();
+    let kind = parts.next().unwrap_or_default();
+    let data = parts.next().unwrap_or_default();
+    ensure!(
+        kind.ends_with("-cert-v01@openssh.com") && !data.is_empty(),
+        invalid
+    );
+    let mut cmd = Command::new(crate::connection::ssh("ssh-keygen.exe"));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    let mut child = cmd
+        .args(["-L", "-f", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let write = writeln!(child.stdin.take().unwrap(), "{kind} {data}");
+    let output = child.wait_with_output()?;
+    write?;
+    ensure!(output.status.success(), invalid);
+    let report = String::from_utf8_lossy(&output.stdout);
+    let fields = report
+        .lines()
+        .map(str::trim)
+        .filter(|s| {
+            ["Type:", "Public key:", "Signing CA:", "Serial:", "Valid:"]
+                .iter()
+                .any(|key| s.starts_with(key))
+        })
+        .collect::<Vec<_>>();
+    ensure!(
+        fields.iter().any(|s| s.starts_with("Signing CA:"))
+            && fields.iter().any(|s| s.starts_with("Valid:")),
+        invalid
+    );
+    Ok(fields.join("\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,6 +155,33 @@ mod tests {
                 .success()
         );
         let public = std::fs::read_to_string(temp.path().join("test.pub"))?;
+        assert!(inspect(&temp.path().join("test")).is_err());
+        assert!(
+            keygen()
+                .args(["-q", "-t", "ed25519", "-f", "ca", "-N", ""])
+                .status()?
+                .success()
+        );
+        assert!(
+            keygen()
+                .args([
+                    "-q",
+                    "-s",
+                    "ca",
+                    "-I",
+                    "private-fixture-label",
+                    "-n",
+                    "example",
+                    "-V",
+                    "-1h:+1h",
+                    "test.pub"
+                ])
+                .status()?
+                .success()
+        );
+        let report = inspect(&temp.path().join("test-cert.pub"))?;
+        assert!(report.contains("Signing CA:") && report.contains("Valid:"));
+        assert!(!report.contains("private-fixture-label"));
         let output = keygen()
             .args(["-l", "-E", "sha256", "-f", "test.pub"])
             .output()?;

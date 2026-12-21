@@ -6,6 +6,8 @@ Check `git status -sb` and `node scripts/version.mjs` before work. Each small, v
 
 ## Integration checks
 
+The Windows job installs the Chromium build matched to the locked Playwright version. To reproduce it, run `npx playwright install chromium`, set `CI=true` and `BROWSER_CHANNEL=chromium`, then run the UI and gateway suites. Hosted UI actions get 20 seconds and the gateway suite gets 180 seconds. Local defaults remain 4 seconds for desktop actions, 8 seconds for web actions and 80 seconds overall for web. Check prompt navigation after rendering and queue recovery after cancellation. Hold publication if integration fails, even if installers are available.
+
 Main pushes and pull requests run the [integration workflow](../.github/workflows/integration.yml) with read-only repository permissions. Windows checks the UI, types, desktop Rust, loopback SSH/SFTP, WASM, gateway, MCP and browser workflows. RustSec and npm dependency checks also run weekly. Investigate unmaintained packages separately from known vulnerabilities. An isolated Linux dependency resolution using the locked keyring 3.6.3 features selected dbus-secret-service 4.2.1. The optional async backend and its zbus family can still appear in the lockfile. Keep the existing keyring identifier and confirm access to an existing vault before a backend migration.
 
 Run `npm run test:web` after building the gateway. Its MCP fixture checks discovery, legacy initialization, pagination, environment filtering and disabled accounts. Local release checks include the offline and loopback tests. The two network-only tests report as ignored by default and are run explicitly against a published version as described in [Updates](updates.md).

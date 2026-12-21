@@ -80,8 +80,7 @@ fn list(path: &str, key: &str) -> Result<Vec<Value>> {
 }
 // Aggregate only event counts. No identities, host names, messages or terminal data.
 fn summary(dir: &Path) -> Result<Value> {
-    let f = File::open(dir.join("audit.jsonl"))?;
-    f.lock_shared()?;
+    let (_reader, f) = store::audit_snapshot(dir)?;
     let mut counts = BTreeMap::<String, u64>::new();
     let now = store::now();
     let since = now.saturating_sub(86400);

@@ -214,6 +214,17 @@ impl App {
                 self.queued.push_back(r);
                 self.save_next();
             }
+            "certificate" => {
+                let proxy = self.proxy.clone();
+                thread::spawn(move || {
+                    let path = PathBuf::from(r.payload.as_str().unwrap_or_default());
+                    reply(
+                        &proxy,
+                        r.rid,
+                        spacelibre_termius::known::inspect(&path).map(Value::String),
+                    );
+                });
+            }
             "engine" => {
                 let proxy = self.proxy.clone();
                 thread::spawn(move || reply(&proxy, r.rid, spacelibre_termius::engine::report()));

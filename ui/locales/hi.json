@@ -394,5 +394,9 @@
   "Require a known host key": "ज्ञात होस्ट कुंजी आवश्यक है",
   "Run command only and exit": "केवल कमांड चलाकर बाहर निकलें",
   "SSH engine diagnostics": "SSH इंजन का निदान",
-  "Verify each byte before publishing": "प्रकाशन से पहले हर बाइट जाँचें"
+  "Verify each byte before publishing": "प्रकाशन से पहले हर बाइट जाँचें",
+  "Merge folders and verify existing files": "फ़ोल्डर मिलाएँ और मौजूदा फ़ाइलें जाँचें",
+  "Include all subfolders": "सभी सबफ़ोल्डर शामिल करें",
+  "Keep unfinished queue in vault": "अधूरी कतार वॉल्ट में रखें",
+  "Inspect certificate": "प्रमाणपत्र देखें"
 }

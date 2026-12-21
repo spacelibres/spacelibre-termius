@@ -394,5 +394,9 @@
   "Require a known host key": "登録済みのホスト鍵を必須にする",
   "Run command only and exit": "コマンドのみ実行して終了",
   "SSH engine diagnostics": "SSH エンジンの診断",
-  "Verify each byte before publishing": "確定前にバイト単位で検証"
+  "Verify each byte before publishing": "確定前にバイト単位で検証",
+  "Merge folders and verify existing files": "フォルダーを統合して既存ファイルを検証",
+  "Include all subfolders": "すべてのサブフォルダーを含める",
+  "Keep unfinished queue in vault": "未完了のキューを保管庫に保存",
+  "Inspect certificate": "証明書を確認"
 }

@@ -116,7 +116,8 @@ spacelibre-gateway team "$dir" charlie ops remove
 ## 动态口令、登录代理和审计
 
 - 在本机受保护的终端选择菜单 `9` 或运行 `spacelibre-gateway totp-enable "$dir" alice`。将输出的私密 otpauth URI 导入验证器。登录时输入 6 位 TOTP。每 30 秒仅接受当前时间步的验证码，每步最多 5 次，成功后不能重用。需要校准系统时间。丢失设备由本机管理员用菜单 `10` 停用并重新绑定。账号文件含可恢复的验证器种子，需限制文件访问权限。
-- 菜单 `11`、`spacelibre-gateway audit "$dir"` 或 `spacelibre-gateway audit "$dir" alice` 可查看全局或单一账号作为操作人的记录。管理员操作显示为 `@admin`。私有目录中的 `audit.jsonl` 记录 Unix 秒、操作人、操作和资源，涵盖登录、授权、打开终端请求、共享、API 和保险库读写。记录请求不代表远端认证成功。不会记录终端内容、访问令牌或密钥。存储管理员可改写文件，生产环境需独立转存和轮转。
+- 菜单 `11`、`spacelibre-gateway audit "$dir"` 或 `spacelibre-gateway audit "$dir" alice` 可查看全局或单一账号作为操作人的记录。管理员操作显示为 `@admin`。私有目录中的 `audit.jsonl` 记录 Unix 秒、操作人、操作和资源，涵盖登录、授权、打开终端请求、共享、API 和保险库读写。记录请求不代表远端认证成功。不会记录终端内容、访问令牌或密钥。存储管理员可改写文件，请独立备份并保护副本。
+- 本机执行 `spacelibre-gateway audit-archive "$dir" 90` 将超过 90 个完整日的记录移入新的私有文件 `audit-<时间戳>-<后缀>.jsonl`。天数允许 1–36500，命令输出归档条数。所有写入程序须使用同一版本。审计导出和 Vanta 统计只读取当前日志快照，正在读取时需等待读取结束再重试归档。JSON 损坏、缺少时间或末行不完整时保留原文件。归档期间写入需等待，也要预留磁盘空间。生成归档后中断可能产生重复记录。请单独检查归档并按需异地留存，程序不会定时删除。
 - 已部署 SAML 服务提供方的环境可采用受信反向代理。使用独立 HTTPS 域名，在网关私有目录中新建 `sso.json`，包含字符串 `proxy_secret`（至少 32 个字符，使用随机生成的独立秘密）和 `domains`（例如 `["example.org"]`，精确匹配）。用 `spacelibre-gateway sso-link "$dir" alice alice@example.org` 绑定已有账号。绑定后拒绝该账号的令牌登录。通过代理后在登录页填账号、留空令牌，若启用了 TOTP 则照常填写。用 `sso-unlink` 恢复令牌登录并轮换令牌。
 - **代理负责验证身份**。由可信服务提供方验证 SAML 签名、接收方、时效、重放及已验证邮箱。代理必须删除用户传入的 `X-Spacelibre-Proxy`、`X-Spacelibre-Email`，并且只在通过验证后向 WebSocket 升级及 API 请求注入网关共享秘密和真实邮箱。禁止将秘密返回浏览器或写入日志。普通的转发配置不会启用此功能。此代理模式下由代理处理 SAML XML。启用下节的直接登录模式时，网关会自行处理 SAML 响应。身份提供方注销后，已有连接需要在网关撤权或断开。
 

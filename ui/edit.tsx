@@ -89,6 +89,7 @@ export function Editor({
   const host = edit.type === "host" ? edit.item : undefined;
   const group = edit.type === "group" ? edit.item : undefined;
   const rule = edit.type === "rule" ? edit.item : undefined;
+  const [certificate, showCertificate] = useState("");
   const [proto, setProto] = useState<Protocol>(host?.protocol || "ssh");
   const [mode, setMode] = useState(rule?.mode || "local");
   const identity = edit.type === "identity" ? edit.item : host;
@@ -441,7 +442,35 @@ export function Editor({
                 label={tr("SSH certificate")}
                 name="cert"
                 value={identity?.cert}
+                onEdit={() => showCertificate("")}
               />
+              <button
+                type="button"
+                onClick={(e) => {
+                  const path = String(
+                    new FormData(e.currentTarget.form!).get("cert") || "",
+                  );
+                  showCertificate("");
+                  call<string>("certificate", path)
+                    .then(showCertificate)
+                    .catch(report);
+                }}
+              >
+                {tr("Inspect certificate")}
+              </button>
+              {certificate && (
+                <pre
+                  dir="ltr"
+                  class="full"
+                  style={{
+                    whiteSpace: "pre-wrap",
+                    overflowWrap: "anywhere",
+                    userSelect: "text",
+                  }}
+                >
+                  {certificate}
+                </pre>
+              )}
               <p class="full hint">
                 {tr(
                   "Enter passwords and passphrases when connecting. Leave the key blank to use the SSH agent.",

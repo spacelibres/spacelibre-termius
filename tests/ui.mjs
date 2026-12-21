@@ -13,7 +13,7 @@ const page = await browser.newPage({
 });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-page.setDefaultTimeout(4000);
+page.setDefaultTimeout(process.env.CI ? 20000 : 4000);
 const btn = (name) => page.getByRole("button", { name, exact: true });
 const nav = (title) =>
   page
@@ -285,8 +285,9 @@ try {
     root.dataset.mode = "dark";
     const colors = [
       getComputedStyle(root).color,
-      ...Array.from(document.querySelectorAll(".file-endpoint"), (el) =>
-        getComputedStyle(el).color,
+      ...Array.from(
+        document.querySelectorAll(".file-endpoint"),
+        (el) => getComputedStyle(el).color,
       ),
     ];
     if (mode) root.dataset.mode = mode;
@@ -297,6 +298,41 @@ try {
   assert.equal(new Set(endpointColors).size, 1);
   await peerSelect.selectOption("");
   await page.getByTitle("sample.txt").waitFor();
+  await page.getByLabel("在保险库中保留未完成队列").check();
+  await page.evaluate(() => {
+    window.hold = true;
+  });
+  page.once("dialog", (d) => d.accept());
+  await btn("上传 · 包含所有子目录").click();
+  await btn("暂停").waitFor();
+  await btn("取消").click();
+  await page
+    .locator(".filemessage")
+    .filter({ hasText: "传输已取消" })
+    .waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => JSON.parse(localStorage.vault).pendingFiles.items[0].name,
+    ),
+    "data",
+  );
+  await btn("关闭").click();
+  await btn("浏览 SFTP").click();
+  page.once("dialog", (d) => d.accept());
+  await page
+    .locator("button:not(.icon)")
+    .filter({ hasText: "断点续传" })
+    .first()
+    .click();
+  await page.locator(".filemessage").filter({ hasText: "上传完成" }).waitFor();
+  assert.equal(
+    await page.evaluate(() => window.transfers.at(-1).recover),
+    true,
+  );
+  assert.equal(
+    await page.evaluate(() => JSON.parse(localStorage.vault).pendingFiles),
+    undefined,
+  );
   await btn("关闭").click();
   await btn("编辑主机").click();
   assert.equal(await input("address").inputValue(), "127.0.0.1");

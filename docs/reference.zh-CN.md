@@ -2,7 +2,7 @@
 
 [English](reference.md) · **简体中文**
 
-源码版本 `0.0.39`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
+源码版本 `0.0.40`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
 
 ## 桌面端与更新
 
@@ -33,6 +33,7 @@ spacelibre-gateway [command] [arguments...]
   sso-link DIR account verified-email
   sso-unlink DIR account
   audit DIR [account]
+  audit-archive DIR days
   inventory DIR account
   --list | --host ssh_ID    (Ansible dynamic inventory via SPACELIBRE_API_URL)
   cloud-list DIR aws|azure|gcp|do [snapshot.json]

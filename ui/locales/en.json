@@ -394,5 +394,9 @@
   "Require a known host key": "Require a known host key",
   "Run command only and exit": "Run command only and exit",
   "SSH engine diagnostics": "SSH engine diagnostics",
-  "Verify each byte before publishing": "Verify each byte before publishing"
+  "Verify each byte before publishing": "Verify each byte before publishing",
+  "Merge folders and verify existing files": "Merge folders and verify existing files",
+  "Include all subfolders": "Include all subfolders",
+  "Keep unfinished queue in vault": "Keep unfinished queue in vault",
+  "Inspect certificate": "Inspect certificate"
 }

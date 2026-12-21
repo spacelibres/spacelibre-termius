@@ -4,6 +4,8 @@
 
 ## 集成检查
 
+Windows 工作流安装与锁定的 Playwright 版本匹配的 Chromium。复现时运行 `npx playwright install chromium`，设置 `CI=true` 与 `BROWSER_CHANNEL=chromium`，再跑界面与网关测试。托管环境单项界面操作限时 20 秒，网关流程总计 180 秒。本地默认桌面操作 4 秒、网页操作 8 秒、网页总计 80 秒。核对渲染后提示符跳转和取消后恢复队列。集成失败时即使已有安装包也要暂停发布。
+
 主分支推送和拉取请求通过只读仓库权限运行[集成工作流](../.github/workflows/integration.yml)。Windows 覆盖界面、类型、桌面 Rust、回环 SSH/SFTP、WASM、网关、MCP 和浏览器流程。RustSec 与 npm 依赖检查另有每周定时任务。停止维护的包和已知漏洞应分别评估。在隔离的 Linux 目标依赖解析中，使用本项目锁定的 keyring 3.6.3 功能组合实际选中 dbus-secret-service 4.2.1。可选的异步后端和 zbus 相关包仍可能出现在锁文件。迁移系统密钥环后端前，请保持原密钥标识并验证已有保险库可读。
 
 构建网关后运行 `npm run test:web`，其中 MCP 测试核对协议发现、旧版初始化、分页、环境过滤和账户停用。本机发布验证包含离线和回环用例。两个联网用例默认标为忽略，正式发布后按[升级指南](updates.zh-CN.md)单独验收。

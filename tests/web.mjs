@@ -40,11 +40,14 @@ const reader = (p) =>
   createInterface({ input: p.stdout })[Symbol.asyncIterator]();
 const lines = reader(fixture);
 let service, browser, federated, model;
-const guard = setTimeout(() => {
-  fixture.kill();
-  service?.kill();
-  process.exit(1);
-}, 80000);
+const guard = setTimeout(
+  () => {
+    fixture.kill();
+    service?.kill();
+    process.exit(1);
+  },
+  process.env.CI ? 180000 : 80000,
+);
 try {
   const menu = execFileSync(gateway, [], {
     input:
@@ -356,7 +359,7 @@ try {
       locale: "zh-CN",
       viewport: { width: 1280, height: 820 },
     });
-    page.setDefaultTimeout(8000);
+    page.setDefaultTimeout(process.env.CI ? 20000 : 8000);
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(msg.text().slice(0, 160));

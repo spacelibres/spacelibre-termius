@@ -394,5 +394,9 @@
   "Require a known host key": "Yêu cầu khóa máy chủ đã biết",
   "Run command only and exit": "Chỉ chạy lệnh rồi thoát",
   "SSH engine diagnostics": "Chẩn đoán công cụ SSH",
-  "Verify each byte before publishing": "Kiểm tra từng byte trước khi công bố"
+  "Verify each byte before publishing": "Kiểm tra từng byte trước khi công bố",
+  "Merge folders and verify existing files": "Hợp nhất thư mục và kiểm tra tệp hiện có",
+  "Include all subfolders": "Bao gồm tất cả thư mục con",
+  "Keep unfinished queue in vault": "Giữ hàng đợi chưa hoàn tất trong kho",
+  "Inspect certificate": "Xem chứng chỉ"
 }

@@ -115,6 +115,7 @@ export function Field({
   );
 }
 export function PathField({
+  onEdit,
   label,
   name,
   value = "",
@@ -125,6 +126,7 @@ export function PathField({
   name: string;
   value?: string;
   save?: boolean;
+  onEdit?: () => void;
   required?: boolean;
 }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -136,6 +138,7 @@ export function PathField({
           name={name}
           ref={ref}
           required={required}
+          onInput={onEdit}
           placeholder={tr("Select a local file")}
           defaultValue={value}
         />
@@ -145,7 +148,10 @@ export function PathField({
           onClick={() =>
             call<string>("pick", { save })
               .then((p) => {
-                if (p && ref.current) ref.current.value = p;
+                if (p && ref.current) {
+                  ref.current.value = p;
+                  onEdit?.();
+                }
               })
               .catch(report)
           }

@@ -394,5 +394,9 @@
   "Require a known host key": "등록된 호스트 키 필요",
   "Run command only and exit": "명령만 실행하고 종료",
   "SSH engine diagnostics": "SSH 엔진 진단",
-  "Verify each byte before publishing": "저장 전 바이트 단위로 확인"
+  "Verify each byte before publishing": "저장 전 바이트 단위로 확인",
+  "Merge folders and verify existing files": "폴더 병합 및 기존 파일 확인",
+  "Include all subfolders": "모든 하위 폴더 포함",
+  "Keep unfinished queue in vault": "완료되지 않은 대기열을 보관함에 저장",
+  "Inspect certificate": "인증서 확인"
 }

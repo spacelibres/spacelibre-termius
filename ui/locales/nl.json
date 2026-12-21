@@ -394,5 +394,9 @@
   "Require a known host key": "Bekende hostsleutel vereisen",
   "Run command only and exit": "Alleen opdracht uitvoeren en afsluiten",
   "SSH engine diagnostics": "SSH-enginediagnose",
-  "Verify each byte before publishing": "Controleer elke byte vóór publicatie"
+  "Verify each byte before publishing": "Controleer elke byte vóór publicatie",
+  "Merge folders and verify existing files": "Mappen samenvoegen en bestaande bestanden controleren",
+  "Include all subfolders": "Alle submappen opnemen",
+  "Keep unfinished queue in vault": "Onvoltooide wachtrij in kluis bewaren",
+  "Inspect certificate": "Certificaat bekijken"
 }

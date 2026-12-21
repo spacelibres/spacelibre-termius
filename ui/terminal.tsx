@@ -112,6 +112,8 @@ export function Console({
     else addon.findNext(term, options);
   }
   const marks = useRef<IMarker[]>([]);
+  const promptTarget = useRef<IMarker | undefined>(undefined);
+  const scrollJob = useRef(0);
   const mark = () => {
     const term = api.current?.term;
     if (!term || term.buffer.active.type !== "normal") return;
@@ -125,16 +127,34 @@ export function Console({
   const jump = (back: boolean) => {
     const term = api.current?.term;
     if (!term || term.buffer.active.type !== "normal") return;
-    const y = term.buffer.active.viewportY;
-    const lines = marks.current
+    cancelAnimationFrame(scrollJob.current);
+    const top = term.buffer.active.viewportY;
+    // A reflow or fractional cell height can leave the viewport one row
+    // above a marker. Do not immediately select the same prompt again.
+    const last = promptTarget.current;
+    const y =
+      last && !last.isDisposed && Math.abs(last.line - top) <= 1
+        ? last.line
+        : top;
+    const ordered = marks.current
       .filter((m) => !m.isDisposed)
-      .map((m) => m.line)
-      .sort((a, b) => a - b);
-    const line = back
-      ? lines.reverse().find((n) => n < y)
-      : lines.find((n) => n > y);
-    if (line !== undefined) term.scrollToLine(line);
-    else if (!back) term.scrollToBottom();
+      .sort((a, b) => a.line - b.line);
+    const target = back
+      ? ordered.reverse().find((m) => m.line < y)
+      : ordered.find((m) => m.line > y);
+    promptTarget.current = target;
+    if (target) term.scrollToLine(target.line);
+    else if (!back) {
+      term.scrollToBottom();
+      // Fit and the viewport can each have work queued for the next paint.
+      scrollJob.current = requestAnimationFrame(() => {
+        if (
+          api.current?.term === term &&
+          term.buffer.active.viewportY < term.buffer.active.baseY
+        )
+          term.scrollToBottom();
+      });
+    }
   };
   const props = useRef({ siblings, broadcast });
   props.current = { siblings, broadcast };
@@ -172,6 +192,7 @@ export function Console({
     // OSC 133 A indicates a prompt boundary. Never parse output as a
     // command, URL or working directory, and discard marks on reconnect.
     marks.current = [];
+    promptTarget.current = undefined;
     term.parser.registerOscHandler(133, (data) => {
       if (data === "A" || data.startsWith("A;")) mark();
       return true;
@@ -269,6 +290,7 @@ export function Console({
     observer.observe(el);
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(scrollJob.current);
       el.removeEventListener("paste", review, true);
       observer.disconnect();
       streams.delete(id);

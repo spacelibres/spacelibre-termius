@@ -109,7 +109,7 @@ pub fn export(dir: &Path, op: &str, args: &[String]) -> Result<()> {
         store::audit(dir, "@admin", "inventory", name)?;
         println!("{}", inventory_json(&info));
     } else {
-        let f = std::fs::File::open(dir.join("audit.jsonl"))?;
+        let (_reader, f) = store::audit_snapshot(dir)?;
         for line in std::io::BufReader::new(f).lines() {
             let line = line?;
             let row: Value = serde_json::from_str(&line)?;

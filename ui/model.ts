@@ -77,7 +77,16 @@ export interface History extends Entry {
   kind: Kind;
   hostId?: string;
 }
+export interface PendingFiles {
+  primary: string;
+  peer: string;
+  paths: [string, string];
+  server: boolean;
+  verify: boolean;
+  items: { name: string; size: number; dir: boolean; link: boolean }[];
+}
 export interface Vault {
+  pendingFiles?: PendingFiles;
   language: import("./i18n").Preference;
   hello: boolean;
   commands: string[];

@@ -1755,6 +1755,8 @@ function App({ vault }: { vault: Vault }) {
       {browser && (
         <Files
           host={browser}
+          savedQueue={v.pendingFiles}
+          remember={(pendingFiles) => update({ pendingFiles })}
           hosts={v.hosts
             .filter((h) => h.protocol === "ssh")
             .map((h) => effective(v, h))}

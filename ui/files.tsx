@@ -19,7 +19,7 @@ import {
 } from "lucide";
 import { call, errorText, windows } from "./bridge";
 import { I, Btn, Dialog } from "./controls";
-import { id, type Host } from "./model";
+import { id, type Host, type PendingFiles } from "./model";
 interface Row {
   name: string;
   size: number;
@@ -72,12 +72,34 @@ function bytes(n: number) {
 export function Files({
   host,
   hosts,
+  savedQueue,
+  remember,
   close,
 }: {
   host: Host;
   hosts: Host[];
+  savedQueue?: PendingFiles;
+  remember: (snapshot?: PendingFiles) => void;
   close: () => void;
 }) {
+  const endpointId = (h?: Host) =>
+    h
+      ? JSON.stringify([
+          h.id,
+          h.address,
+          h.user,
+          h.port,
+          h.useConfigPort,
+          h.configAlias,
+          h.hostKeyAlias,
+          h.jump,
+          h.proxyType,
+          h.proxyHost,
+          h.proxyPort,
+        ])
+      : "";
+  const [merge, setMerge] = useState(false);
+  const [persist, keep] = useState(false);
   const [peer, setPeer] = useState<Host>();
   const actionName = (server: boolean) =>
     peer
@@ -210,9 +232,46 @@ export function Files({
     rows: Row[],
     resumeAt?: number,
     staged = false,
+    recover = false,
   ) {
     if (!rows.length || busy || !local.path || !remote.path) return;
     const action = actionName(server);
+    if (rows.some((r) => r.dir) || recover) {
+      const label = [
+        action,
+        rows
+          .map((r) => r.name)
+          .slice(0, 5)
+          .join(", "),
+        server ? remote.path : local.path,
+        "→ " + (server ? local.path : remote.path),
+      ];
+      if (rows.some((r) => r.dir)) label.push(tr("Include all subfolders"));
+      if (merge || recover)
+        label.push(tr("Merge folders and verify existing files"));
+      if (!confirm(label.join("\n"))) return;
+    }
+    const retain = persist || recover;
+    if (
+      retain &&
+      savedQueue &&
+      !recover &&
+      !confirm(tr("Discard unsaved changes?") + " · " + tr("Transfer queue"))
+    )
+      return;
+    const snapshot = (items: Row[]): PendingFiles => ({
+      primary: endpointId(host),
+      peer: endpointId(peer),
+      server,
+      paths: [local.path, remote.path],
+      items: items.map(({ name, dir, size }) => ({
+        name,
+        dir: !!dir,
+        size,
+        link: false,
+      })),
+      verify,
+    });
     if (resumeAt !== undefined) {
       const item = rows[0];
       const details = [
@@ -223,6 +282,7 @@ export function Files({
       ];
       if (!confirm(details.join("\n"))) return;
     }
+    if (retain) remember(snapshot(rows));
     const batch = ++batchId.current;
     stop.current = false;
     setQueue({
@@ -241,7 +301,9 @@ export function Files({
     void run(action, async () => {
       let done = 0,
         total = 0;
-      for (const { name, size } of rows) {
+      const left = new Set(rows);
+      for (const row of rows) {
+        const { name, size, dir } = row;
         if (stop.current || !live.current) break;
         let result: number | string;
         try {
@@ -253,7 +315,10 @@ export function Files({
               resumeAt,
               staged,
               expectedSize: size,
-              verify,
+              verify: verify || recover,
+              folder: !!dir,
+              merge,
+              recover,
               toPeer: peer ? server : undefined,
             },
             (bytes) => {
@@ -261,6 +326,7 @@ export function Files({
             },
           );
           done++;
+          left.delete(row);
           total += result;
         } catch (e) {
           if (stop.current) break;
@@ -271,6 +337,7 @@ export function Files({
         );
       }
       if (!live.current) return;
+      if (retain) remember(left.size ? snapshot([...left]) : undefined);
       setQueue((q) => q && { ...q, finished: true });
       info(
         (stop.current && done < rows.length
@@ -327,8 +394,8 @@ export function Files({
             </code>
             <progress
               aria-label={action}
-              max={Math.max(current.size, 1)}
-              value={q.bytes}
+              max={current.dir ? undefined : Math.max(current.size, 1)}
+              value={current.dir ? undefined : q.bytes}
             />
             <Btn
               title={q.paused ? tr("Resume") : tr("Pause")}
@@ -706,10 +773,16 @@ export function Files({
                           }
                         />
                       )}
-                    {!dir && (
+                    {!link && (
                       <Btn
                         icon={server ? ArrowLeft : ArrowRight}
-                        title={actionName(server)}
+                        title={
+                          dir
+                            ? actionName(server) +
+                              " · " +
+                              tr("Include all subfolders")
+                            : actionName(server)
+                        }
                         disabled={!!busy || !remote.path || !local.path}
                         onClick={() => transfer(server, [row])}
                       />
@@ -774,16 +847,72 @@ export function Files({
           {panel(true, remote)}
         </div>
       )}
-      {!edit && (
-        <label class="check">
-          <input
-            type="checkbox"
+      {!edit && savedQueue && (
+        <div class="row">
+          <bdi class="grow" style={{ overflowWrap: "anywhere" }}>
+            {tr("Transfer queue")} · {savedQueue.items.length} ·{" "}
+            {savedQueue.paths.join(savedQueue.server ? " ← " : " → ")}
+          </bdi>
+          <button
+            disabled={
+              !!busy ||
+              endpointId(host) !== savedQueue.primary ||
+              endpointId(peer) !== savedQueue.peer ||
+              savedQueue.paths[0] !== local.path ||
+              savedQueue.paths[1] !== remote.path
+            }
+            onClick={() =>
+              transfer(
+                savedQueue.server,
+                savedQueue.items,
+                undefined,
+                false,
+                true,
+              )
+            }
+          >
+            {tr("Resume transfer")}
+          </button>
+          <Btn
+            icon={Trash2}
+            title={tr("Delete")}
             disabled={!!busy}
-            checked={verify}
-            onChange={(e) => setVerify(e.currentTarget.checked)}
-          />{" "}
-          {tr("Verify each byte before publishing")}
-        </label>
+            onClick={() => {
+              if (confirm(tr("Discard changes?"))) remember(undefined);
+            }}
+          />
+        </div>
+      )}
+      {!edit && (
+        <div class="row" style={{ flexWrap: "wrap" }}>
+          <label class="check">
+            <input
+              type="checkbox"
+              disabled={!!busy}
+              checked={merge}
+              onChange={(e) => setMerge(e.currentTarget.checked)}
+            />
+            {tr("Merge folders and verify existing files")}
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              disabled={!!busy}
+              checked={persist}
+              onChange={(e) => keep(e.currentTarget.checked)}
+            />
+            {tr("Keep unfinished queue in vault")}
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              disabled={!!busy}
+              checked={verify}
+              onChange={(e) => setVerify(e.currentTarget.checked)}
+            />{" "}
+            {tr("Verify each byte before publishing")}
+          </label>
+        </div>
       )}
       {queue && !edit && transfers(queue)}
       {(!queue || queue.finished || error) && (

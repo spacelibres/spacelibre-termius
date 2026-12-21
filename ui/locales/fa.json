@@ -394,5 +394,9 @@
   "Require a known host key": "نیاز به کلید شناخته‌شده میزبان",
   "Run command only and exit": "فقط فرمان را اجرا کن و خارج شو",
   "SSH engine diagnostics": "عیب‌یابی موتور SSH",
-  "Verify each byte before publishing": "بررسی هر بایت قبل از انتشار"
+  "Verify each byte before publishing": "بررسی هر بایت قبل از انتشار",
+  "Merge folders and verify existing files": "ادغام پوشه‌ها و بررسی فایل‌های موجود",
+  "Include all subfolders": "شامل همه زیرپوشه‌ها",
+  "Keep unfinished queue in vault": "نگهداری صف ناتمام در مخزن",
+  "Inspect certificate": "بررسی گواهی"
 }

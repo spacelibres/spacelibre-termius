@@ -57,6 +57,7 @@ const USAGE: &str = "spacelibre-gateway [command] [arguments...]
   sso-link DIR account verified-email
   sso-unlink DIR account
   audit DIR [account]
+  audit-archive DIR days
   inventory DIR account
   --list | --host ssh_ID    (Ansible dynamic inventory via SPACELIBRE_API_URL)
   cloud-list DIR aws|azure|gcp|do [snapshot.json]
@@ -352,6 +353,11 @@ async fn run() -> Result<()> {
     }
     if op.starts_with("vanta-") {
         return vanta::run(&dir, op, rest);
+    }
+    if op == "audit-archive" {
+        let [days] = rest else { bail!(USAGE) };
+        println!("{}", store::archive(&dir, days.parse()?)?);
+        return Ok(());
     }
     if op == "audit" || op == "inventory" {
         return api::export(&dir, op, rest);

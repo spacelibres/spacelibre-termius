@@ -394,5 +394,9 @@
   "Require a known host key": "Wajibkan kunci host yang dikenal",
   "Run command only and exit": "Jalankan perintah saja lalu keluar",
   "SSH engine diagnostics": "Diagnostik mesin SSH",
-  "Verify each byte before publishing": "Verifikasi setiap bita sebelum publikasi"
+  "Verify each byte before publishing": "Verifikasi setiap bita sebelum publikasi",
+  "Merge folders and verify existing files": "Gabungkan folder dan verifikasi berkas yang ada",
+  "Include all subfolders": "Sertakan semua subfolder",
+  "Keep unfinished queue in vault": "Simpan antrean tertunda di brankas",
+  "Inspect certificate": "Periksa sertifikat"
 }

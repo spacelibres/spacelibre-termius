@@ -394,5 +394,9 @@
   "Require a known host key": "只連線至已驗證的主機",
   "Run command only and exit": "僅執行命令，完成後結束",
   "SSH engine diagnostics": "SSH 引擎診斷",
-  "Verify each byte before publishing": "提交前逐位元組驗證"
+  "Verify each byte before publishing": "提交前逐位元組驗證",
+  "Merge folders and verify existing files": "合併目錄並驗證同名檔案",
+  "Include all subfolders": "包含所有子目錄",
+  "Keep unfinished queue in vault": "在保險庫中保留未完成佇列",
+  "Inspect certificate": "檢視憑證"
 }
