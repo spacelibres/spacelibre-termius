@@ -70,9 +70,22 @@ pub enum Request {
         prompt: String,
     },
     List,
-    Tickets,
+    Tickets {
+        #[serde(default)]
+        page: usize,
+    },
     Ticket {
         question: String,
+        #[serde(default)]
+        priority: Option<u8>,
+    },
+    Queue {
+        page: usize,
+    },
+    UpdateTicket {
+        owner: String,
+        id: u64,
+        change: crate::support::Change,
     },
     Share {
         team: String,
@@ -195,9 +208,21 @@ impl Peer {
         let audit =
             |event: &str, resource: &str| store::audit(&self.dir, &self.name, event, resource);
         match request {
-            Request::Tickets => return crate::support::user(&self.dir, &self.name, None),
-            Request::Ticket { question } => {
-                return crate::support::user(&self.dir, &self.name, Some(question));
+            Request::Tickets { page } => {
+                return crate::support::user(&self.dir, &self.name, None, page);
+            }
+            Request::Ticket { question, priority } => {
+                return crate::support::user(
+                    &self.dir,
+                    &self.name,
+                    Some((question, priority.unwrap_or(2))),
+                    0,
+                );
+            }
+            Request::Queue { page } => return crate::support::queue(&self.dir, &self.name, page),
+            Request::UpdateTicket { owner, id, change } => {
+                crate::support::update(&self.dir, &self.name, &owner, id, change)?;
+                return Ok(Value::Null);
             }
             Request::Load { team } => return vault(&self.dir, &self.name, user, &team, None, None),
             Request::Sync { team, revision } => {

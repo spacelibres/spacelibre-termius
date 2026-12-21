@@ -52,6 +52,7 @@ try {
     ["bob", "beta"],
   ])
     admin("grant", user, id, id, "127.0.0.1", port, "test");
+  admin("support-agent", "bob", "on");
   admin("team", "alice", "ops", "write");
   admin("team", "bob", "ops", "write");
   const eve = admin("add-user", "eve"),
@@ -438,6 +439,24 @@ try {
   await a.locator("dialog[open] button[title=刷新]").click();
   await a.locator("blockquote").filter({ hasText: "operator reply" }).waitFor();
   await shot(a, "support");
+  assert.equal(await a.locator(".queue-mode").count(), 0);
+  await a.locator(".ticket .reopen").click();
+  await a.locator("textarea[name=answer]").fill("follow-up");
+  await a.locator(".ticket .answer").click();
+  await a.locator("blockquote").filter({ hasText: "follow-up" }).waitFor();
+  await b.locator(".support-button").click();
+  await b.locator(".queue-mode").click();
+  await b.locator(".ticket .claim").click();
+  await b.locator("textarea[name=answer]").fill("agent reply");
+  await b.locator(".ticket .answer").click();
+  await b.locator("blockquote").filter({ hasText: "agent reply" }).waitFor();
+  await shot(b, "agent-queue");
+  assert.equal(JSON.parse(admin("support-queue"))[0].assigned, "bob");
+  await b.locator(".ticket .finish").click();
+  await b.locator(".ticket").waitFor({ state: "detached" });
+  await b.keyboard.press("Escape");
+  await a.locator("dialog[open] button[title=刷新]").click();
+  await a.locator("blockquote").filter({ hasText: "agent reply" }).waitFor();
   await a.keyboard.press("Escape");
   const teamVault = async (page) => {
     await page.locator('button[title="加密保险库"]').click();

@@ -169,15 +169,26 @@ Stripe 是可选的管理员操作，默认账号不要求订阅。在测试模�
 5. 在 Stripe 配置 [客户门户](https://docs.stripe.com/api/customer_portal/sessions/create)，管理员运行 `billing-portal "$dir" alice` 获取短期链接，只向核实过的本人提供，用于管理支付方式、发票或取消订阅。允许的操作由 Stripe 后台配置决定。付款、退款、税务及客服仍由商户负责。
 6. `billing-reset "$dir" alice` 重置本地关联并保持停用，用于更换订阅。 `billing-off "$dir" alice` 解除本地订阅限制。两者均不会取消 Stripe 扣款，需先通过 Stripe 处理原订阅。
 
-登录网页后打开侧栏「支持工单」提交问题。工单由自己的网关管理员处理，按账号分开，以可读文本保存在私有目录。不要提交密码、私钥、令牌、支付信息。每个账号最多 8 条未结工单、100 条记录，满时优先淘汰最早已关闭的工单。每条只保留最后一次答复。菜单内点刷新查看结果。
+### 企业支持工作台
+
+网页侧栏「支持工单」支持选择 P1、P2、P3 优先级、追问、关闭和重开。网关管理员和授权客服能看到工单，普通账号只能查看自己的工单。正文是私有目录中的可读文本，请勿提交密码、密钥或支付信息。每账号最多 8 条未结工单，保留最近 100 条记录，优先淘汰最早已结工单。每条工单可保留 64 次追问及答复，合计上限 32 KiB。升级后旧工单最近一次答复会保留，早期版本未保存的历史无法恢复。
 
 ```sh
+spacelibre-gateway support-agent "$dir" bob on
+spacelibre-gateway support-queue "$dir" 0
+spacelibre-gateway ticket-assign "$dir" alice 1 bob
 spacelibre-gateway tickets "$dir" alice
 spacelibre-gateway ticket-reply "$dir" alice 1 < reply.txt
 spacelibre-gateway ticket-close "$dir" alice 1
+spacelibre-gateway ticket-reopen "$dir" alice 1
+spacelibre-gateway support-alerts "$dir"
 ```
 
-工单不会对外发送，也不提供外部客服人员或服务级别承诺。
+客服角色是全网关权限，按最小权限分配。客服重新登录后打开「待处理队列」，可认领、答复、退回队列、关闭。管理员可用 `ticket-assign` 改派，将客服名替换为 `-` 可解除分派。撤销角色用 `support-agent "$dir" bob off`，并重新分派未结工单。队列每页 6 条，按待回复的截止时间排序。点击刷新查看新进展。
+
+默认回复目标依优先级为 60、480、1440 分钟，按自然时间计算。可将网关私有目录的 `support.json` 写成 `[30,240,720]`，每项 1 至 43200 分钟，适用于新计时。收到答复后暂停计时，再次追问或重开后重新开始。连续追问不会延迟截止时间。目标只是内部运营设置，项目不提供外部坐席或合同 SLA。
+
+默认不向外部推送。先用 `support-alerts` 本地预览逾期工单。确需接入内部值班系统时，单独为通知进程配置 `SPACELIBRE_SUPPORT_URL` 和至少 24 字符的 `SPACELIBRE_SUPPORT_TOKEN`。管理员运行 `support-notify "$dir"` 发送一轮 HTTPS POST 或 `support-watch "$dir"` 每分钟检查。请求使用 Bearer 认证，包含事件、工单账号和编号、优先级、负责人、截止时间，不含正文。成功后标记已通知，失败后轮询进程会重试。只运行一个通知进程，接收方按 owner、id、due 去重。停止进程即可停止自动通知。
 
 ## 开发和测试
 

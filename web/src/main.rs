@@ -58,6 +58,11 @@ const USAGE: &str = "spacelibre-gateway <command> <private-directory> ...
   tickets DIR account
   ticket-reply DIR account number < response.txt
   ticket-close DIR account number
+  ticket-reopen DIR account number
+  ticket-assign DIR account number agent|-
+  support-agent DIR account on|off
+  support-queue DIR [page]
+  support-alerts|support-notify|support-watch DIR
   vanta-tests|vanta-report|vanta-documents|vanta-summary DIR
   vanta-upload DIR document-id file|--summary
   vanta-submit DIR document-id
@@ -168,7 +173,7 @@ async fn session(
     };
     send(
         &mut ws,
-        serde_json::json!({"account":account,"targets":access.targets,"teams":account_data.teams,"ai":assistant.as_ref().map(assistant::Config::public)}),
+        serde_json::json!({"account":account,"targets":access.targets,"teams":account_data.teams,"agent":account_data.support_agent,"ai":assistant.as_ref().map(assistant::Config::public)}),
     )
     .await?;
     let (tx, mut output) = mpsc::channel(48);
@@ -267,7 +272,7 @@ async fn main() -> Result<()> {
         create.recursive(true).create(&dir)?;
     }
     let dir = dir.canonicalize()?;
-    if matches!(op.as_str(), "tickets" | "ticket-reply" | "ticket-close") {
+    if op.starts_with("ticket") || (op.starts_with("support-") && op != "support-agent") {
         return support::admin(&dir, op, rest);
     }
     if op.starts_with("cloud-") {

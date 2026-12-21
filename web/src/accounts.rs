@@ -46,6 +46,8 @@ pub struct Account {
     #[serde(default)]
     pub stripe: crate::billing::Binding,
     #[serde(default)]
+    pub support_agent: bool,
+    #[serde(default)]
     pub cloud: BTreeMap<String, Vec<String>>,
 }
 pub fn account_file(dir: &Path, name: &str) -> Result<PathBuf> {
@@ -159,6 +161,13 @@ pub fn change(dir: &Path, op: &str, args: &[String]) -> Result<()> {
             account.email = Some(email)
         }
         "sso-unlink" if args.len() == 1 => account.email = None,
+        "support-agent" if args.len() == 2 => {
+            account.support_agent = match args[1].as_str() {
+                "on" => true,
+                "off" => false,
+                _ => bail!("Use on or off"),
+            }
+        }
         "billing-require" if args.len() == 1 => {
             ensure!(account.paid_until.is_none(), "Subscription already enabled");
             account.stripe = crate::billing::Binding::new()?;

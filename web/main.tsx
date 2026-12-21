@@ -48,6 +48,7 @@ interface Target {
 }
 interface Access {
   ai?: Model;
+  agent: boolean;
   teams: Teams;
   account: string;
   targets: Target[];
@@ -325,7 +326,11 @@ function App() {
                 active={active}
               />
             )}
-            <Support channel={channel.current!} />
+            <Support
+              channel={channel.current!}
+              account={access.account}
+              agent={access.agent}
+            />
             <small>WASM · v{__VERSION__}</small>
           </section>
         )}
