@@ -66,6 +66,9 @@ fn vault(
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
+    Ai {
+        prompt: String,
+    },
     List,
     Tickets,
     Ticket {

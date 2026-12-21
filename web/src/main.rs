@@ -1,5 +1,6 @@
 mod accounts;
 mod api;
+mod assistant;
 mod billing;
 mod cloud;
 mod federation;
@@ -76,6 +77,7 @@ struct Service {
     hub: team::Hub,
     saml: federation::Federation,
     capacity: Arc<Semaphore>,
+    ai_slots: Arc<Semaphore>,
     limits: Arc<Mutex<HashMap<String, Arc<Semaphore>>>>,
 }
 async fn resource(uri: Uri) -> Response {
@@ -159,13 +161,14 @@ async fn session(
     let _slot = limit.try_acquire_owned()?;
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     store::audit(&service.dir, &account, "login", &id.to_string())?;
+    let assistant = assistant::load(&service.dir, &account);
     let access = Access {
         account: account.clone(),
         targets: account_data.targets.clone(),
     };
     send(
         &mut ws,
-        serde_json::json!({"account":account,"targets":access.targets,"teams":account_data.teams}),
+        serde_json::json!({"account":account,"targets":access.targets,"teams":account_data.teams,"ai":assistant.as_ref().map(assistant::Config::public)}),
     )
     .await?;
     let (tx, mut output) = mpsc::channel(48);
@@ -210,6 +213,12 @@ async fn session(
                        let call:team::Call=serde_json::from_str(&raw)?;
                        check_account()?;
                        if !matches!(call.request,team::Request::List|team::Request::Sync{..}){last=Instant::now();}
+                       if let team::Request::Ai{prompt}=call.request{
+                         if !assistant::submit(&peer,assistant.as_ref(),&service.ai_slots,call.rpc,prompt){
+                            send(&mut ws,serde_json::json!({"rpc":call.rpc,"error":true})).await?;
+                         }
+                         continue
+                       }
                        let result=match peer.call(&pool,call.request){
                            Ok(data)=>serde_json::json!({"rpc":call.rpc,"data":data}),
                            Err(_)=>serde_json::json!({"rpc":call.rpc,"error":true}),
@@ -311,6 +320,7 @@ async fn main() -> Result<()> {
         origin: origin.clone(),
         hub: Default::default(),
         capacity: Arc::new(Semaphore::new(64)),
+        ai_slots: Arc::new(Semaphore::new(4)),
         limits: Default::default(),
     };
     let app = Router::new()

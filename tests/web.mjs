@@ -26,7 +26,7 @@ const fixture = bg("python", ["tests/ssh_fixture.py", temp, "auth"]);
 const reader = (p) =>
   createInterface({ input: p.stdout })[Symbol.asyncIterator]();
 const lines = reader(fixture);
-let service, browser, federated;
+let service, browser, federated, model;
 const guard = setTimeout(() => {
   fixture.kill();
   service?.kill();
@@ -77,6 +77,26 @@ try {
       .toString()
       .padStart(6, "0");
   };
+  let questions = [];
+  const http = await import("node:http");
+  model = http.createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    questions.push(JSON.parse(raw));
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ response: "model reply <b>plain text</b>" }));
+  });
+  await new Promise((r) => model.listen(0, "127.0.0.1", r));
+  writeFileSync(
+    join(temp, "ai.json"),
+    JSON.stringify({
+      provider: "ollama",
+      port: model.address().port,
+      model: "test",
+      accounts: ["alice"],
+      daily_limit: 1,
+    }),
+  );
   service = bg(gateway, ["serve", temp, "0"]);
   const url = (await reader(service).next()).value.split(" · ").at(-1);
   console.log("Test server ready", url);
@@ -378,6 +398,30 @@ try {
     "beta",
   ]);
   await shot(a, "web-hosts");
+  assert.equal(await b.locator(".ai-button").count(), 0);
+  await a.locator(".ai-button").click();
+  const ask = a.locator("textarea[name=ai-prompt]");
+  await ask.fill("edited question");
+  assert.deepEqual(questions, []);
+  await a.locator("dialog[open] .primary").click();
+  await a.locator(".ai-reply pre").waitFor();
+  assert.equal(
+    await a.locator(".ai-reply pre").textContent(),
+    "model reply <b>plain text</b>",
+  );
+  assert.deepEqual(questions, [
+    { model: "test", prompt: "edited question", stream: false },
+  ]);
+  await shot(a, "ai-model");
+  await a.locator("dialog[open] .primary").click();
+  await a.locator("dialog[open] [role=alert]").waitFor();
+  assert.equal(questions.length, 1);
+  assert.ok(
+    !readFileSync(join(temp, "audit.jsonl"), "utf8").includes(
+      "edited question",
+    ),
+  );
+  await a.keyboard.press("Escape");
   await a.locator(".support-button").click();
   await a.locator("textarea[name=support]").fill("example ticket");
   await a.locator("dialog[open] .primary").click();
@@ -632,4 +676,5 @@ try {
   fixture.kill();
   service?.kill();
   federated?.kill();
+  model?.close();
 }

@@ -28,6 +28,8 @@ export type Tab = { id: string; panes: Pane[]; vertical: boolean };
 const active = new Map<string, Terminal>();
 export const send = (session: string, text: string) =>
   call("input", { session, text }).catch(report);
+export const selectedText = (session: string) =>
+  active.get(session)?.getSelection() ?? "";
 export function insert(session: string, text: string) {
   const t = active.get(session);
   if (t) {

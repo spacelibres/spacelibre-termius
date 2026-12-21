@@ -150,6 +150,14 @@ spacelibre-gateway cloud-watch "$dir" aws alice operator i-abcdef,i-123456
 
 `spacelibre-gateway ai "$dir" MODEL < question.txt` 从标准输入读取最多 16 KiB，由本机 [Ollama](https://docs.ollama.com/api/generate) 的回环端口 11434 处理，仅打印回答。PowerShell 可用 `Get-Content -Raw question.txt | spacelibre-gateway ai $dir MODEL`。请选择已经安装的本地模型。不会自动读取终端、保险库或工单，也不会执行返回的命令。请先删除问题中的凭据与机密信息。
 
+### 终端 AI 助手
+
+在网关私有目录创建 `ai.json`，例如 `{"provider":"ollama","model":"你的本地模型","accounts":["alice"],"daily_limit":20}`。登录后在主机侧栏打开 AI，可以输入问题，或在当前终端先选取一段文本，点击「复制所选内容」将它放入草稿。核对并删除机密数据，确认模型后再点击发送。不会自动抓取屏幕、读取保险库或执行模型回答。回答按纯文本显示，可手动复制。关闭面板会清空本地草稿和结果，已发送的请求无法撤回。
+
+- 本机模式使用 [Ollama](https://docs.ollama.com/api/generate) 的回环地址，默认端口 11434，可配置数字字段 `port`。请选择已安装且可信的本地模型。
+- 云端模式设置 `provider` 为 `openai`，指定账号可使用的文本模型，在网关进程的密钥管理环境中配置 `OPENAI_API_KEY`。请求会把草稿传给 [OpenAI Responses API](https://developers.openai.com/api/docs/guides/text)，使用 `store=false`，可能产生费用。仍需核对服务提供商的数据保留和合规条款。未授权账号默认关闭。
+- 每个账号按 UTC 日期存储请求次数，失败请求也计入；每个网关最多四个并发请求。审计记录账号和服务名，不记录问题和回答。更换模型或名单后用户需重新登录。请求在等待时不会阻塞终端数据收发。
+
 ### 订阅与企业工单
 
 Stripe 是可选的管理员操作，默认账号不要求订阅。在测试模式使用测试密钥和测试价格 ID。设置 `STRIPE_SECRET_KEY`、`STRIPE_PRICE_ID` 及 `SPACELIBRE_RETURN_URL`（自己的 HTTPS 返回页面）。**正式环境中的结账会创建真实订阅并产生费用**。上线前核对价格、税务、退款、续费与取消流程。

@@ -22,10 +22,13 @@ export class Channel {
       if (this.socket.readyState !== WebSocket.OPEN || this.pending.size >= 128)
         throw Error(tr("Failed"));
       const rpc = ++this.id;
-      const timer = window.setTimeout(() => {
-        this.pending.delete(rpc);
-        reject(Error(tr("Failed")));
-      }, 12000);
+      const timer = window.setTimeout(
+        () => {
+          this.pending.delete(rpc);
+          reject(Error(tr("Failed")));
+        },
+        op === "ai" ? 125000 : 12000,
+      );
       this.pending.set(rpc, { resolve, reject, timer });
       this.socket.send(JSON.stringify({ rpc, request: { op, ...params } }));
     });

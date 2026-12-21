@@ -242,7 +242,7 @@ fn billing(dir: &Path, op: &str, name: &str, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn generate(model: &str, prompt: &str, port: u16) -> Result<String> {
+pub fn generate(model: &str, prompt: &str, port: u16) -> Result<String> {
     ensure!(
         model.len() <= 128
             && !model.is_empty()

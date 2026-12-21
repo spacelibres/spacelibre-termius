@@ -19,6 +19,7 @@ import {
   X,
   LockKeyhole,
 } from "lucide";
+import { Assistant, type Model } from "./assistant";
 import { Support } from "./support";
 import { Workspace } from "./team";
 import { Channel, type Teams } from "./channel";
@@ -46,6 +47,7 @@ interface Target {
   address: string;
 }
 interface Access {
+  ai?: Model;
   teams: Teams;
   account: string;
   targets: Target[];
@@ -316,6 +318,13 @@ function App() {
               <p>{filter ? tr("No matching hosts") : w.empty}</p>
             )}
             <div class="grow" />
+            {access.ai && (
+              <Assistant
+                channel={channel.current!}
+                model={access.ai}
+                active={active}
+              />
+            )}
             <Support channel={channel.current!} />
             <small>WASM · v{__VERSION__}</small>
           </section>
