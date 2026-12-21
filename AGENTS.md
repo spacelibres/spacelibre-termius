@@ -4,6 +4,10 @@
 
 Apply these rules to every commit. Check the Git status, version, relevant implementation, tests and documentation first. Preserve unrelated uncommitted work.
 
+## Implementation language
+
+Write new code in Rust. Limit non-Rust application code to browser bindings and rendering required by the WASM client. Keep the desktop engine, SSH, SFTP, account administration, MCP, webhook, deployment logic and updater in Rust. Existing WebView, mobile launcher, test and build files are migration work. Do not expand them into new services or package an interpreter. Review changes inside existing files as well as the source policy check. See the [maintenance guide](docs/maintenance.md).
+
 ## Before each commit
 
 1. Document actual behavior, configuration, arguments, limits and tests for every affected module using the [maintenance guide](docs/maintenance.md). Keep English as the default and update the matching `.zh-CN.md` version. Updating only the patch, generated references or changelogs is insufficient.

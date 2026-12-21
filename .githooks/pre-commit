@@ -3,3 +3,6 @@ set -eu
 git diff --cached --check
 git cat-file -e :scripts/docs.mjs
 git show :scripts/docs.mjs | node --input-type=module - --staged
+mkdir -p output
+git show :scripts/rust-policy.rs | rustc --edition 2024 --crate-name rust_policy -o output/rust-policy.exe -
+./output/rust-policy.exe

@@ -4,6 +4,17 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.44] - 2026-12-22
+
+### Rust website updates and Windows cache activation
+
+- Run the website release receiver and managed gateway directly in Rust. Replace both Python services and their webhook test. Keep separate credentials and use active WebSocket permits to prevent a restart during a session. See the [migration steps](docs/updates.md).
+- Check the Rust source policy in the commit hook and CI. Document remaining WebView, WASM, mobile and toolchain dependencies. Retry temporary Windows file locks only during final activation.
+
+### Verification
+
+- The previous Windows channel check failed twice with error 5 during activation. The retry change passed that live check and API fallback against 0.0.43. Rust policy, deployment and retry tests, full Windows release checks, SSH and SFTP, WebView, WASM, mobile HTTPS, MCP and isolated install, launch and removal passed. Hosted CI, Linux migration and 0.0.44 live checks await push and publication. No Windows publisher signature, Apple notarization or mobile hardware acceptance.
+
 ## [0.0.43] - 2026-12-22
 
 ### Web host and team setup, dedicated Linux gateway updates

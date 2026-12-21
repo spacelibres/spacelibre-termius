@@ -274,6 +274,24 @@ fn dedicated_gateway_always_probes_the_gateway() {
     assert_eq!(startup_targets(&names, true, true), &names[1..2]);
 }
 
+// Windows can hold the freshly probed executables briefly after process exit.
+// Retry the same atomic rename only, never download or verification errors.
+fn retry_rename(
+    mut rename: impl FnMut() -> io::Result<()>,
+    windows: bool,
+    sleep: impl Fn(Duration),
+) -> io::Result<()> {
+    for millis in [50, 100, 200, 400, 800, 1200] {
+        match rename() {
+            Err(e) if windows && matches!(e.raw_os_error(), Some(5 | 32 | 33)) => {
+                sleep(Duration::from_millis(millis));
+            }
+            result => return result,
+        }
+    }
+    rename()
+}
+
 fn stage(
     dir: &Path,
     release: &Release,
@@ -333,7 +351,12 @@ fn stage(
         let broken = tempfile::tempdir_in(dir)?;
         fs::rename(&dest, broken.path().join("damaged"))?;
     }
-    fs::rename(temp.path(), &dest).context(Phase("cache-activate"))?;
+    retry_rename(
+        || fs::rename(temp.path(), &dest),
+        cfg!(windows),
+        thread::sleep,
+    )
+    .context(Phase("cache-activate"))?;
     Ok(dest)
 }
 
@@ -541,7 +564,7 @@ fn atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
     f.persist(dir.join(name))?;
     Ok(())
 }
-fn enabled(dir: &Path) -> bool {
+pub(super) fn enabled(dir: &Path) -> bool {
     matches!(dir.join("disabled").try_exists(), Ok(false))
 }
 fn record(dir: &Path, stage: &str, version: &str) -> Result<()> {

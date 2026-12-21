@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: rustc --edition 2024 scripts/rust-policy.rs -o /tmp/rust-policy && /tmp/rust-policy
+      - run: rustc --test --edition 2024 scripts/rust-policy.rs -o /tmp/rust-policy-test && /tmp/rust-policy-test
       - run: node scripts/docs.mjs --history
       - run: node scripts/docs.mjs
       - run: node tests/docs.mjs

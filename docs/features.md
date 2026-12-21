@@ -6,6 +6,10 @@ The Windows reference was Microsoft Store package `Crystalnix.Termius` 10.4.1.0 
 
 The 2026-12-21 review used [Termius workspaces](https://termius.com/blog/workspaces-focus-without-losing-context), [Windows Terminal panes](https://learn.microsoft.com/en-us/windows/terminal/panes), [prompt integration](https://learn.microsoft.com/en-us/windows/terminal/tutorials/shell-integration) and [iTerm2](https://iterm2.com/documentation-shell-integration.html) as references for layouts, duplication and prompt navigation. See [desktop usage](../README.md#first-connection).
 
+## Rust website services
+
+Two Linux systemd units run the Rust gateway. The release receiver verifies the unparsed event, repository and stable tag. Tests cover replay, malformed tags, oversized payloads and reconnects during idle detection. Windows retries transient rename errors during activation. Tests cover bounded retries and non-retryable errors. See [updates](updates.md).
+
 ## Hosted workspace
 
 [Web access](web.md) includes invitation-only registration, role-controlled user and cluster membership management, web host and team creation, member access lookup, per-host grants and one-hour MCP access. Browser checks also exercise fresh sign-in after catalog changes, duplicate team denial and refusal to delete a delegated host. The mobile launcher suggests the hosted HTTPS origin. The browser tests exercise registration, replay denial, delegation, unauthorized calls, MCP headers, revocation and audit redaction. This is a single gateway. It does not orchestrate a high-availability fleet. Web SFTP remains unavailable.

@@ -10,6 +10,8 @@ Git 标签触发构建。已有客户端从 [GitHub 最新正式版](https://git
 
 管理员可为网关手工授权的目标[绑定专用 SSH 密钥](docs/web.zh-CN.md#网关受管-ssh-密钥)，并严格核对预先验证的主机密钥。浏览器不能选择密钥路径，默认仍使用交互认证。
 
+Linux [网站服务](docs/updates.zh-CN.md)直接运行 Rust 网关，GitHub 通知与 SSH 服务各用独立账号。生产网关无需 Python。WebView、WASM、移动端与开发工具的语言范围见[维护指南](docs/maintenance.zh-CN.md)。
+
 ## 网站与操作技能
 
 访问 [termius.spacelibre.cn](https://termius.spacelibre.cn) 办理邀请注册、SSH 登录、团队和主机授权以及 MCP 接入。管理员可通过「用户管理」添加主机、创建团队和检查成员权限，修改管理员目录后需重新登录。移动启动页预填此 HTTPS 地址，可自行更换。网关运维人员可接触终端内容，请只使用可信的网关。桌面连接仍在本机处理。详见[注册与 MCP](docs/web.zh-CN.md)。

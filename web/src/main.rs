@@ -3,6 +3,7 @@ mod api;
 mod assistant;
 mod billing;
 mod cloud;
+mod deployment;
 #[path = "../../src/engine.rs"]
 mod engine;
 mod federation;
@@ -89,7 +90,9 @@ const USAGE: &str = "spacelibre-gateway [command] [arguments...]
   billing-watch DIR account
   billing-sync DIR account sub_id
   billing-off DIR account
-  serve DIR [port] [https://external-origin]";
+  serve DIR [port] [https://external-origin]
+  serve-managed DIR [port] [https://external-origin]    (Linux systemd)
+  release-hook    (Linux systemd, loopback port 18788)";
 #[derive(Clone)]
 struct Service {
     dir: PathBuf,
@@ -303,6 +306,16 @@ async fn session(
 }
 
 fn main() -> Result<()> {
+    // The credential reader must never load the gateway user's update cache.
+    if std::env::args_os()
+        .skip(1)
+        .eq([std::ffi::OsString::from("release-hook")])
+    {
+        return tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?
+            .block_on(deployment::receive());
+    }
     updates::bootstrap(false);
     if let [action] = std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
         let action = match action.as_str() {
@@ -389,7 +402,13 @@ async fn run() -> Result<()> {
     ) {
         return services::dispatch(&dir, op, rest);
     }
-    if op != "serve" {
+    let managed = op == "serve-managed";
+    if managed {
+        ensure!(
+            cfg!(target_os = "linux") && !cfg!(debug_assertions),
+            "Use a release build on Linux"
+        );
+    } else if op != "serve" {
         return accounts::change(&dir, op, rest);
     }
     ensure!(
@@ -415,10 +434,11 @@ async fn run() -> Result<()> {
         dir,
         origin: origin.clone(),
         hub: Default::default(),
-        capacity: Arc::new(Semaphore::new(64)),
+        capacity: Arc::new(Semaphore::new(deployment::SESSIONS as usize)),
         ai_slots: Arc::new(Semaphore::new(4)),
         limits: Default::default(),
     };
+    let sessions = service.capacity.clone();
     let app = Router::new()
         .route("/session", get(upgrade))
         .route("/api/v1/version", get(version))
@@ -444,7 +464,13 @@ async fn run() -> Result<()> {
         "spacelibre SSH Web {} · {origin}",
         env!("CARGO_PKG_VERSION")
     );
-    updates::background();
-    axum::serve(listener, app).await?;
+    if managed {
+        axum::serve(listener, app)
+            .with_graceful_shutdown(deployment::wait_for_update(sessions))
+            .await?;
+    } else {
+        updates::background();
+        axum::serve(listener, app).await?;
+    }
     Ok(())
 }

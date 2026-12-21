@@ -4,9 +4,15 @@
 
 Check `git status -sb` and `node scripts/version.mjs` before work. Each small, verified milestone gets a single commit, patch increment and annotated tag. Follow the [repository rules](../AGENTS.md).
 
+## Rust source policy
+
+The commit hook compiles the staged `scripts/rust-policy.rs` with rustc. CI repeats the index check and tests its rules. The finite list of existing files comes from `v0.0.43`. Remove entries when replacing those files. New source files must use Rust except TypeScript and TSX for browser-side WASM integration under web/ outside web/src/. Each service must invoke its designated Rust command directly. Keep configuration declarative. Test locally with `rustc --edition 2024 scripts/rust-policy.rs -o output/rust-policy.exe` and run that binary after staging.
+
+The guard checks paths and systemd entry points. Review the actual code too. Pre-existing TypeScript and Preact for the desktop WebView, xterm.js, Java and Swift launchers, build and signing tools, Git hooks and test harnesses remain. Python and Paramiko only serve a disposable SSH/SFTP test fixture. No application service may depend on them. Move reusable logic into Rust when changing these areas.
+
 ## Integration checks
 
-The web suite includes offline webhook checks and a disposable browser registration and MCP test. Use Python 3.13 as on CI. The SFTP fixture normalizes its virtual POSIX paths independently of Windows drive semantics. Maintain the four bilingual skills under `skills/` with each relevant feature. Validate their SKILL.md frontmatter, linked guides and credential handling. Review site changes at desktop and mobile widths and test the live webhook separately.
+Rust gateway tests include offline webhook checks. The browser suite covers disposable registration and MCP access. Use Python 3.13 as on CI for the SSH fixture. The SFTP fixture normalizes its virtual POSIX paths independently of Windows drive semantics. Maintain the four bilingual skills under `skills/` with each relevant feature. Validate their SKILL.md frontmatter, linked guides and credential handling. Review site changes at desktop and mobile widths and test the live webhook separately.
 
 The Windows job verifies the SHA-256 of the Windows x64 wasm-bindgen CLI archive before extraction. Update the pinned digest and version together. The SSH fixture allows up to 180 seconds between connections in CI. The Windows job installs the Chromium build matched to the locked Playwright version. To reproduce it, run `npx playwright install chromium`, set `CI=true` and `BROWSER_CHANNEL=chromium`, then run the UI and gateway suites. Hosted UI actions get 20 seconds and the gateway suite gets 180 seconds. Local defaults remain 4 seconds for desktop actions, 8 seconds for web actions and 80 seconds overall for web. Check prompt navigation after rendering and queue recovery after cancellation. Hold publication if integration fails, even if installers are available.
 

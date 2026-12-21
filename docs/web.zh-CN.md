@@ -6,6 +6,8 @@
 
 运行 `spacelibre-gateway --help` 查看命令和参数，用 `spacelibre-gateway --version` 查看实际生效版本。[命令和接口速查](reference.zh-CN.md)列出命令、网关路由和配置变量。[更新指南](updates.zh-CN.md)说明如何检查更新与安排重启。管理菜单和一次性管理命令不会启动后台下载。
 
+[Linux 部署](updates.zh-CN.md)通过 `spacelibre-gateway release-hook` 接收签名通知，使用 `spacelibre-gateway serve-managed DIR [port] [https://external-origin]` 提供可自动重启的网页与 MCP 网关。使用正式构建并由 systemd 管理。仅独立接收进程在回环端口 18788 上提供 `POST /hooks/github`。原 `serve` 仍需手动重启切换。
+
 ## 托管登录与注册
 
 打开[网页门户](https://termius.spacelibre.cn)。移动端预填该地址，连接前可以修改。网站不读取桌面保险库。使用小写账号及管理员签发的 15 分钟邀请码注册，离开结果页前请私密保存访问令牌。邀请码限指定名称单次使用，签发人的权限也必须保持一致。使用账号、令牌及可选 TOTP 登录。新用户默认没有主机或团队授权。

@@ -2,7 +2,7 @@
 
 [English](reference.md) · **简体中文**
 
-源码版本 `0.0.43`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
+源码版本 `0.0.44`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
 
 ## 桌面端与更新
 
@@ -64,6 +64,8 @@ spacelibre-gateway [command] [arguments...]
   billing-sync DIR account sub_id
   billing-off DIR account
   serve DIR [port] [https://external-origin]
+  serve-managed DIR [port] [https://external-origin]    (Linux systemd)
+  release-hook    (Linux systemd, loopback port 18788)
 ```
 
 ## 网关路由
@@ -126,4 +128,4 @@ spacelibre-gateway [command] [arguments...]
 | `npm run test` | `node tests/profiles.mjs && node tests/ui.mjs` |
 | `npm run build:web` | `cargo build --locked --release --lib --target wasm32-unknown-unknown --manifest-path web/Cargo.toml --target-dir web/target && wasm-bindgen --target web --out-dir web/pkg web/target/wasm32-unknown-unknown/release/spacelibre_web.wasm && tsc --noEmit -p web && vite build --config web/vite.config.ts && node web/icons.mjs` |
 | `npm run gateway` | `npm run build:web && cargo build --manifest-path web/Cargo.toml --target-dir web/target --release --locked --bin spacelibre-gateway` |
-| `npm run test:web` | `python -B tests/webhook.py && node tests/mcp.mjs && node tests/portal.mjs && node tests/web.mjs` |
+| `npm run test:web` | `node tests/mcp.mjs && node tests/portal.mjs && node tests/web.mjs` |

@@ -8,6 +8,8 @@ Manage SSH connections, keep several terminals visible and copy files between se
 
 Administrators can [bind a dedicated SSH key](docs/web.md#managed-ssh-identities) to a manual gateway grant with a verified host key. The browser cannot choose a key path. Interactive SSH remains the default.
 
+The Linux [website services](docs/updates.md) run directly from the Rust gateway. The GitHub hook and the SSH service have separate accounts. No Python runtime is required on the gateway. See [implementation boundaries](docs/maintenance.md) for WebView, WASM, mobile and development tools.
+
 ## Website and operator skills
 
 Open [termius.spacelibre.cn](https://termius.spacelibre.cn) for invited registration, SSH login, team and host grants and MCP access. Administrators can add a host, create a team and inspect a member’s grants from **User management**. Catalog changes require signing in again. The mobile launcher starts with this editable HTTPS address. A person with access to the gateway can see terminal data. Use only gateways you trust. Desktop connections remain local. See [registration and MCP](docs/web.md).

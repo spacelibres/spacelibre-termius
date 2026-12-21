@@ -6,6 +6,8 @@ The Rust WebAssembly client manages sessions and messages in your browser. A nat
 
 Run `spacelibre-gateway --help` for syntax or `spacelibre-gateway --version` for the active version. See the [command and API reference](reference.md) and [update guide](updates.md). One-shot commands and the management menu do not start automatic downloads.
 
+The [Linux deployment](updates.md) uses `spacelibre-gateway release-hook` for signed release notifications and `spacelibre-gateway serve-managed DIR [port] [https://external-origin]` for the supervised web and MCP gateway. Use the release build with systemd. Only the separate notification process serves `POST /hooks/github` on loopback port 18788. Regular `serve` keeps its existing manual restart behavior.
+
 ## Hosted access and registration
 
 Open [the web portal](https://termius.spacelibre.cn). Mobile launchers prefill that address. You can change it before connecting. The link opens no local vault. Register with a lowercase account ID and an operator's 15-minute invitation. Save your access token privately before leaving the result screen. The invitation only works once, for the exact name and original issuer permissions. Sign in with your account, token and optional TOTP. A new user has no hosts or teams.

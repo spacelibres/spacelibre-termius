@@ -6,9 +6,15 @@
 
 网页界面和 WASM 内嵌于签名更新渠道中的 Linux 网关。GitHub 仓库 Webhook 启用 TLS 验证，通过 `https://termius.spacelibre.cn/hooks/github` 发送 Release JSON。此通知与校验发布渠道的 Actions 任务相互独立。解析前先验证 GitHub 的 [HMAC 签名](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)，只接受指定仓库公开发布的正式标签。仅记录递增的补丁号，不接收下载地址或命令。
 
-Linux 需安装 systemd、Caddy、Python 3、OpenSSH 与 iproute2，使用版本化[部署文件](https://github.com/spacelibres/spacelibre-termius/tree/main/deploy)。将已验证的网关、serve.py 和 webhook.py 安装到 `/opt/slssh`。单独创建低权限用户 slssh 和 slssh-hook。由 slssh 持有私有目录 `/var/lib/slssh/accounts`。共享密钥仅保存在 GitHub 和 root 专属的 `/etc/slssh/github.secret`。启用两个服务，只导入新增的 Caddy 站点，验证配置后再重载，并检查 HTTPS 与签名 ping。两个回环端口均不可直接对外开放。
+Linux 需安装 systemd、Caddy 与 OpenSSH，使用版本化[部署文件](https://github.com/spacelibres/spacelibre-termius/tree/main/deploy)。将已验证的 0.0.44 或更新版本网关安装到 `/opt/slssh/spacelibre-gateway`，属主为 root。单独创建低权限用户 slssh 和 slssh-hook。由 slssh 持有私有目录 `/var/lib/slssh/accounts`。共享密钥仅保存在 GitHub 和 root 专属的 `/etc/slssh/github.secret`。启用两个服务，只导入新增的 Caddy 站点，验证配置后再重载，并检查 HTTPS 与签名 ping。两个回环端口均不可直接对外开放。
 
-接收器监听 18788，通过 `/var/lib/slssh-release/published` 通知监控程序。监控程序以 slssh 身份检查签名更新，清单未到时重试，每小时另做兜底检查。18787 端口连续两次间隔四秒没有活动连接才重启。单机重启仍可能短暂影响新连接。分别核对投递、服务日志与 `GET /api/v1/version`，202 仅代表收到通知。恢复时先停监控，保留账号目录，隔离异常更新缓存，再使用经过验证的旧版程序启动。
+Rust 的 `release-hook` 在回环端口 18788 接收事件，服务管理器通过 `CREDENTIALS_DIRECTORY` 提供密钥。接收器不使用网关升级缓存，只向 `/var/lib/slssh-release/published` 原子写入补丁号。运维时通过已验证的安装包更新 root 持有的程序。
+
+Rust 的 `serve-managed` 正式构建启动时检查签名渠道，每六秒查看是否有新的发布通知，每小时另做兜底检查。清单未到或检查失败时两分钟后重试。禁用自动更新会阻止自动切换。网关空闲等待四秒后复核签名候选版本，一次性获取全部 64 个会话名额，拒绝新会话并等待 HTTP 请求结束。systemd 两秒后重启。单机切换会短暂影响新连接。分别核对投递、服务日志和 `GET /api/v1/version`。HTTP 202 仅代表接收成功。
+
+迁移时先完成现有会话，保留旧版程序，替换两个服务单元和已验证的引导程序，重载 systemd 并重启两个服务。从 0.0.42 升级后移除临时图形库配置。恢复时先停止网关，保留账号目录，隔离异常更新缓存，恢复已验证的上个版本与配套服务单元。
+
+Windows 试启动结束后可能短暂占用可执行文件。仅最终目录改名遇到错误码 5、32 或 33 时，在 2.75 秒内最多重试六次。签名或完整性校验失败会直接停止切换。
 
 ## 排查更新失败
 

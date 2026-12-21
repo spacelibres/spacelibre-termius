@@ -9,10 +9,10 @@ Group=slssh
 StateDirectory=slssh
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/slssh
-Environment=HOME=/var/lib/slssh XDG_DATA_HOME=/var/lib/slssh/data PYTHONDONTWRITEBYTECODE=1 SPACELIBRE_HEADLESS_GATEWAY=1
-ExecStart=/usr/bin/python3 -u /opt/slssh/serve.py
+Environment=HOME=/var/lib/slssh XDG_DATA_HOME=/var/lib/slssh/data SPACELIBRE_HEADLESS_GATEWAY=1
+ExecStart=/opt/slssh/spacelibre-gateway serve-managed /var/lib/slssh/accounts 18787 https://termius.spacelibre.cn
 Restart=always
-RestartSec=10
+RestartSec=2
 KillMode=control-group
 UMask=0077
 NoNewPrivileges=yes

@@ -149,6 +149,43 @@ fn failure_summary_excludes_raw_errors() {
     assert_eq!(failure(&e)["kind"], "io");
 }
 
+#[test]
+fn activation_retries_only_transient_windows_locks() {
+    for (windows, code, attempts) in [
+        (true, 5, 7),
+        (true, 32, 7),
+        (true, 33, 7),
+        (false, 5, 1),
+        (true, 3, 1),
+    ] {
+        let mut count = 0;
+        let result = retry_rename(
+            || {
+                count += 1;
+                Err(io::Error::from_raw_os_error(code))
+            },
+            windows,
+            |_| {},
+        );
+        assert_eq!(result.unwrap_err().raw_os_error(), Some(code));
+        assert_eq!(count, attempts);
+    }
+    let mut calls = 0;
+    retry_rename(
+        || {
+            calls += 1;
+            if calls < 3 {
+                return Err(io::Error::from_raw_os_error(5));
+            }
+            Ok(())
+        },
+        true,
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(calls, 3);
+}
+
 // Explicit release smoke run only. Uses production trust, URLs and probes but a
 // disposable cache, never the user's installed programs or vault.
 #[test]
