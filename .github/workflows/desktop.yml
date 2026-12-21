@@ -135,6 +135,8 @@ jobs:
             $install=Start-Process -FilePath $bootstrapper -ArgumentList '/silent /install' -WindowStyle Hidden -Wait -PassThru
             if ($install.ExitCode -ne 0) {throw "WebView2 bootstrapper failed with $($install.ExitCode)"}
           }
+          node tests/update-channel.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Windows artifact verification failed' }
           ./tests/windows-signing.ps1 -Unsigned 'target/release/spacelibre-termius.exe'
           ./scripts/installer.ps1 -Compiler $compiler -Smoke
           $v = (Get-Content -Raw package.json | ConvertFrom-Json).version

@@ -46,7 +46,7 @@
 npm run publish:update
 ```
 
-1. [发布脚本](../scripts/release-update.mjs)核对本地 HEAD、远端 main、注释标签、版本历史和文档，要求目标版本高于 Latest。构建和发布检查按事件中的提交 SHA 检出完整历史，验证注释标签仍指向同一提交。脚本最多等待对应标签的构建约 60 分钟，逐个核对 GitHub Actions 构建来源和 SHA-256。仅需本地准备时使用 `node scripts/release-update.mjs`，不会上传或发布。
+1. [发布脚本](../scripts/release-update.mjs)核对本地 HEAD、远端 main、注释标签、版本历史和文档，要求目标版本高于 Latest。构建和发布检查按事件中的提交 SHA 检出完整历史，验证注释标签仍指向同一提交。脚本最多等待对应标签的构建约 60 分钟，并行下载五份构建产物，逐个核对 GitHub Actions 构建来源和 SHA-256。ZIP 经校验后保存在 `output/channel-版本号`，使用 Windows 系统 tar 从磁盘按文件名读取，拒绝缺失或重复的目标。单份下载超时为 15 分钟。网络中断且还未创建草稿时，可重试同一命令。重试只复用摘要与本次构建一致的完整归档。仅需本地准备时使用 `node scripts/release-update.mjs`，不会上传或发布。
 2. 使用 `node scripts/build-updates.mjs --in-app-only` 从已核对的构建中按[固定文件列表](../updates/files.json)提取三个桌面平台的更新，保留完整 macOS 应用包。签名清单内明确标记 `in-app-only`，覆盖三个更新包、各个文件、DEB、PKG、Android 预览包与 iOS 模拟器包。Windows 构建仅用作更新输入，禁止将独立 Windows 下载加入此类 Release。
 3. 在草稿中一起上传以上七个附件、`.signed` 和内容相同的 `spacelibre-update-v1.json`。切换 Latest 前核对签名、版本、附件名单、字节数和 [GitHub 提供的 SHA-256](https://docs.github.com/en/rest/releases/assets)。失败时检查草稿和构建来源，不手工发布不完整的草稿。脚本不会覆盖同名 Release。
 4. 发布后由 GitHub 的发布事件再次验证历史、签名、所有附件及线上清单。核对 [Latest](https://github.com/spacelibres/spacelibre-termius/releases/latest) 版本和 [Actions 结果](https://github.com/spacelibres/spacelibre-termius/actions/workflows/update.yml)。在目标平台设置 `SPACELIBRE_TEST_PUBLISHED_UPDATE=1` 后执行 `cargo test --release --locked --bin spacelibre-termius published_channel`，在临时缓存验证真实下载和试启动。用旧版网关执行 `spacelibre-gateway --check-update`，再从相同入口运行 `spacelibre-gateway --version` 确认升级生效。

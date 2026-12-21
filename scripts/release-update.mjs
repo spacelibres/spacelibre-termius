@@ -1,7 +1,8 @@
 // Run on the maintainer's Windows signing host. No release secrets travel to CI.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+import { readArtifact } from "./update-artifact.mjs";
 import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -66,41 +67,40 @@ assert.equal(build?.conclusion, "success", "No successful build for this tag");
 const { artifacts } = api("actions/runs/" + build.id + "/artifacts");
 mkdirSync(dir, { recursive: true });
 const downloads = [];
-for (const [name, suffix] of Object.entries({
-  "desktop-Linux": "linux-amd64.deb",
-  "desktop-macOS": "macos-universal.pkg",
-  "mobile-android": "android-preview.apk",
-  "mobile-ios": "ios-simulator-arm64.zip",
-  "desktop-Windows": "windows-x64.zip",
-})) {
-  const choices = artifacts.filter(
-    (a) => a.name === name && !a.expired && a.workflow_run?.head_sha === sha,
-  );
-  assert.equal(choices.length, 1, name);
-  const [artifact] = choices;
-  const bytes = execFileSync(
-    "gh",
-    apiArgs("actions/artifacts/" + artifact.id + "/zip"),
-    options,
-  );
-  assert.equal(
-    "sha256:" + createHash("sha256").update(bytes).digest("hex"),
-    artifact.digest,
-    name,
-  );
-  const tar = (...args) =>
-    execFileSync("tar.exe", args, { ...options, input: bytes });
-  const file = prefix + suffix;
-  const candidates = tar("-tf", "-")
-    .toString()
-    .split(/\r?\n/)
-    .filter((p) => p === file || p === "unsigned/" + file);
-  assert.equal(candidates.length, 1, file);
-  const path = join(dir, file);
-  writeFileSync(path, tar("-xOf", "-", candidates[0]));
-  if (name !== "desktop-Windows") downloads.push(path);
-  console.log("已核对构建产物", name, artifact.digest);
-}
+const fetchArchive = promisify(execFile);
+await Promise.all(
+  Object.entries({
+    "desktop-Linux": "linux-amd64.deb",
+    "desktop-macOS": "macos-universal.pkg",
+    "mobile-android": "android-preview.apk",
+    "mobile-ios": "ios-simulator-arm64.zip",
+    "desktop-Windows": "windows-x64.zip",
+  }).map(async ([name, suffix]) => {
+    const choices = artifacts.filter(
+      (a) => a.name === name && !a.expired && a.workflow_run?.head_sha === sha,
+    );
+    assert.equal(choices.length, 1, name);
+    const [artifact] = choices;
+    const file = prefix + suffix;
+    const path = join(dir, file);
+    const contents = await readArtifact(
+      join(dir, name + ".zip"),
+      artifact.digest,
+      file,
+      async () => {
+        const { stdout } = await fetchArchive(
+          "gh",
+          apiArgs("actions/artifacts/" + artifact.id + "/zip"),
+          { ...options, encoding: "buffer", timeout: 900000 },
+        );
+        return stdout;
+      },
+    );
+    writeFileSync(path, contents);
+    if (name !== "desktop-Windows") downloads.push(path);
+    console.log("已核对构建产物", name, artifact.digest);
+  }),
+);
 checkSource();
 node("scripts/build-updates.mjs", "--in-app-only");
 const sealed = join(dir, prefix + "update.signed");

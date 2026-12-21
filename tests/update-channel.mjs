@@ -1,5 +1,6 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import {
+  existsSync,
   mkdtempSync,
   readFileSync,
   writeFileSync,
@@ -7,7 +8,8 @@ import {
   copyFileSync,
   rmSync,
 } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { readArtifact } from "../scripts/update-artifact.mjs";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
@@ -169,6 +171,62 @@ try {
   const published = run(info, auth);
   assert.equal(published.status, 0, published.stderr);
   assert.deepEqual(JSON.parse(readFileSync(output)), auth);
+  if (process.platform === "win32") {
+    const file = prefix + "windows-x64.zip";
+    const original = join(root, "source.zip");
+    const cached = join(root, "cached.zip");
+    const nested = join(root, "unsigned");
+    mkdirSync(nested);
+    const bytes = Buffer.from([0, 255, 13, 10, 27, 0]);
+    writeFileSync(join(nested, file), bytes);
+    writeFileSync(join(root, file), bytes);
+    const store = (names) => {
+      if (existsSync(original)) rmSync(original);
+      execFileSync("tar.exe", ["-a", "-cf", original, ...names], {
+        cwd: root,
+        windowsHide: true,
+      });
+      const data = readFileSync(original);
+      return {
+        data,
+        digest: "sha256:" + createHash("sha256").update(data).digest("hex"),
+      };
+    };
+    for (const path of [file, "unsigned/" + file]) {
+      const archive = store([path]);
+      writeFileSync(cached, "stale cache");
+      await assert.rejects(
+        readArtifact(cached, archive.digest, file, () =>
+          Buffer.from("damaged"),
+        ),
+      );
+      assert.deepEqual(
+        await readArtifact(cached, archive.digest, file, () => archive.data),
+        bytes,
+      );
+      assert.deepEqual(
+        await readArtifact(cached, archive.digest, file, () =>
+          assert.fail("unexpected download"),
+        ),
+        bytes,
+      );
+      await assert.rejects(
+        readArtifact(
+          cached,
+          archive.digest,
+          prefix + "missing.zip",
+          () => archive.data,
+        ),
+      );
+    }
+    const both = store([file, "unsigned/" + file]);
+    await assert.rejects(
+      readArtifact(cached, both.digest, file, () => both.data),
+    );
+    console.log(
+      "Windows ZIP files, digest mismatch, cache, missing and duplicate members verified",
+    );
+  }
   console.log("Full release and in-app-only draft/webhook validation passed");
 } finally {
   rmSync(root, { recursive: true, force: true });

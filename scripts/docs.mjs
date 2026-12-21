@@ -76,7 +76,7 @@ function snapshot(rev) {
 
 const mappings = [
   [
-    /^(updates\/|src\/activate\.rs|ui\/updates\.tsx|scripts\/(build-updates|publish-update|release-update|update-key)\.|tests\/update-channel\.|\.github\/workflows\/update\.)/,
+    /^(updates\/|src\/activate\.rs|ui\/updates\.tsx|scripts\/(build-updates|publish-update|release-update|update-artifact|update-key)\.|tests\/update-channel\.|\.github\/workflows\/update\.)/,
     ["docs/updates.md"],
   ],
   [

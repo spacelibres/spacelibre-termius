@@ -9,7 +9,7 @@
 | 桌面 Rust、界面、VI、语言、桌面测试 | [功能表](features.md)或[使用说明](../README.md) |
 | Web 网关、WASM、浏览器、网关测试 | [网关指南](web.md) |
 | Android、iOS、移动入口及移动测试 | [网关指南](web.md)或[功能表](features.md) |
-| 更新内核、旧版启用工具、更新界面、更新发布和校验 | [更新指南](updates.md) |
+| 更新内核、旧版启用工具、更新界面、更新发布、构建归档提取和校验 | [更新指南](updates.md) |
 | Windows 签名、运行库、安装器与签名测试 | [签名说明](windows-signing.md)或[使用说明](../README.md) |
 | 版本、文档检查、Git 钩子、验证脚本和文档工作流 | 本指南或[工程规则](../AGENTS.md) |
 | 构建、依赖、其他打包和新增未分类文件 | [使用说明](../README.md)或本指南 |
@@ -42,7 +42,7 @@ npm run test:docs
 
 ## 发布验收
 
-推送后核对文档检查和跨平台构建。在授权发布时使用持有本地更新密钥的 Windows 账户运行 `npm run publish:update`。完整签名安装包另走[发布者签名流程](windows-signing.md)。按[更新指南](updates.md)核对 GitHub Latest 与源码版本、事件工作流、清单签名、实际下载、试启动和重启后的版本。发布失败时记录卡住的步骤和仍可用的版本，不把成功构建当作用户已收到更新。
+推送后核对文档检查和跨平台构建。在授权发布时使用持有本地更新密钥的 Windows 账户运行 `npm run publish:update`。完整签名安装包另走[发布者签名流程](windows-signing.md)。在 Windows 使用 `node tests/update-channel.mjs` 验证发布归档、签名和附件限制。按[更新指南](updates.md)核对 GitHub Latest 与源码版本、事件工作流、清单签名、实际下载、试启动和重启后的版本。发布失败时记录卡住的步骤和仍可用的版本，不把成功构建当作用户已收到更新。
 
 ## 检查范围和限制
 
