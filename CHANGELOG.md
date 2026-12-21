@@ -4,6 +4,18 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.41] - 2026-12-21
+
+### MCP server and client, managed SSH keys and recoverable SFTP
+
+- This version includes the stdio MCP server and client, recoverable folder transfers, certificate inspection and audit archiving from the two source-only tags. Windows hosted UI checks held back both earlier downloads. See [MCP and gateway setup](docs/web.md).
+- Bind a dedicated SSH key and pinned host to a manual gateway grant. Reject a changed host key without a password fallback. Revoking a grant clears its binding.
+- Apply desktop palette and icon updates in the same paint and ignore stale certificate inspection results. Verify two SFTP server processes, denied reads, reconnection and restoration. Pin and verify the CI wasm-bindgen CLI archive.
+
+### Verification
+
+- Three local Chromium UI runs passed. Loopback managed login, mismatched pin, revoke and regrant, two-server SFTP recovery and the Windows CLI digest check passed. Windows release verification, docs, Rust, MCP, WASM, mobile HTTPS flows, runtime checks and isolated install, launch and removal passed. Hosted build and integration await push. Two live updater tests require publication. No tests on separate physical servers, mobile devices or hardware tokens. No trusted Windows publisher or Apple notarization.
+
 ## [0.0.40] - 2026-12-21
 
 ### Two-way MCP, recoverable folder transfers and SSH certificates

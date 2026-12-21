@@ -2,7 +2,7 @@
 
 [English](reference.md) · **简体中文**
 
-源码版本 `0.0.40`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
+源码版本 `0.0.41`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
 
 ## 桌面端与更新
 
@@ -27,6 +27,7 @@ spacelibre-gateway [command] [arguments...]
   disable DIR account
   grant DIR account id label hostname port ssh-username
   revoke DIR account id
+  managed-key DIR account id on|off
   team DIR account team-name read|write|remove
   totp-enable DIR account
   totp-disable DIR account

@@ -142,6 +142,8 @@ class Files(ssh.SFTPServerInterface):
     lstat = stat
 
     def open(self, name, flags, attr):
+        if name.endswith("/nested/a") and (root / ".deny-read").exists():
+            return ssh.SFTP_PERMISSION_DENIED
         marker = root / ".simulate-edit"
         if name.endswith(".tmp") and marker.exists():
             marker.unlink()
@@ -268,7 +270,7 @@ def serve(client):
 with socket.socket() as listener:
     listener.bind(("127.0.0.1", 0))
     listener.listen()
-    listener.settimeout(60)
+    listener.settimeout(180 if os.environ.get("CI") else 60)
     port = listener.getsockname()[1]
     (base / "known").write_text(f"[127.0.0.1]:{port} {host.get_name()} {host.get_base64()}\n")
     if sys.argv[2:3] == ["auth"]:

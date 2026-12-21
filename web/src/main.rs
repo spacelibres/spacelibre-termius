@@ -6,6 +6,7 @@ mod cloud;
 #[path = "../../src/engine.rs"]
 mod engine;
 mod federation;
+mod managed;
 mod mcp;
 mod menu;
 mod services;
@@ -51,6 +52,7 @@ const USAGE: &str = "spacelibre-gateway [command] [arguments...]
   disable DIR account
   grant DIR account id label hostname port ssh-username
   revoke DIR account id
+  managed-key DIR account id on|off
   team DIR account team-name read|write|remove
   totp-enable DIR account
   totp-disable DIR account
@@ -209,6 +211,7 @@ async fn session(
     .await?;
     let (tx, mut output) = mpsc::channel(48);
     let (events, mut incoming) = mpsc::channel(64);
+    let keys = account_data.managed_keys.clone();
     let mut peer = team::Peer {
         name: account.clone(),
         account: account_data,
@@ -217,7 +220,7 @@ async fn session(
         tx: events,
         hub: service.hub,
     };
-    let mut pool = terminal::Pool::new(service.dir.clone(), access, tx);
+    let mut pool = terminal::Pool::new(service.dir.clone(), access, tx, keys);
     let check_account = |start: Option<String>| {
         let dir = service.dir.clone();
         let user = account.clone();
@@ -227,7 +230,12 @@ async fn session(
             let fresh = accounts::read(&dir, &user)?;
             ensure!(fresh.enabled() && fresh.fingerprint()? == fingerprint);
             if let Some(target) = start {
-                store::audit(&dir, &user, "terminal.request", &target)?;
+                if fresh.managed_keys.contains(&target) {
+                    managed::validate(&dir, &user, &fresh, &target)?;
+                    store::audit(&dir, &user, "terminal.managed", &target)?;
+                } else {
+                    store::audit(&dir, &user, "terminal.request", &target)?;
+                }
             }
             Ok(())
         })

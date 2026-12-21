@@ -1031,6 +1031,67 @@ async fn loopback_ssh_sftp() -> Result<()> {
     let tree_copy = json!({"action":"copy","local":"/other","remote":"/","name":"tree","folder":true,"toPeer":true,"verify":true});
     assert_eq!(pair.run(&tree_copy, &mut ctrl, |_| {}).await?, 7);
     assert_eq!(fs::read(other.join("tree/nested/a")).await?, b"payload");
+    // Separate server process, namespace, port, host key and login identity.
+    let second = tempfile::tempdir()?;
+    let mut server2 = Command::new("python")
+        .arg("tests/ssh_fixture.py")
+        .arg(second.path())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()?;
+    let mut port = String::new();
+    io::BufReader::new(server2.stdout.take().unwrap())
+        .read_line(&mut port)
+        .await?;
+    let target = Host {
+        port: port.trim().parse()?,
+        address: "127.0.0.1".into(),
+        user: "test".into(),
+        key: second
+            .path()
+            .join("identity")
+            .to_string_lossy()
+            .into_owned(),
+        strict_host_key: true,
+        ..Host::default()
+    };
+    assert_ne!(target.port, host.port);
+    let peer = || -> Result<Command> {
+        let mut c = Command::new(ssh("ssh.exe"));
+        c.current_dir(second.path()).args([
+            "-F",
+            "NUL",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "UserKnownHostsFile=known",
+            "-o",
+            "GlobalKnownHostsFile=NUL",
+        ]);
+        c.args(target.args("sftp", None)?);
+        Ok(c)
+    };
+    let same = pair.peer.take();
+    pair.peer = Some(Browser::open(peer()?).await?);
+    let root2 = second.path().join("remote");
+    fs::create_dir(root2.join("other")).await?;
+    let denied = base.join("remote/.deny-read");
+    fs::write(&denied, "").await?;
+    assert!(pair.run(&tree_copy, &mut ctrl, |_| {}).await.is_err());
+    assert!(!root2.join("other/tree/nested/a").exists());
+    fs::remove_file(denied).await?;
+    drop(pair.peer.take());
+    pair.peer = Some(Browser::open(peer()?).await?);
+    let mut recovery = tree_copy.clone();
+    recovery["recover"] = json!(true);
+    assert_eq!(pair.run(&recovery, &mut ctrl, |_| {}).await?, 7);
+    assert_eq!(
+        fs::read(root2.join("other/tree/nested/a")).await?,
+        b"payload"
+    );
+    assert!(root2.join("other/tree/nested/empty").is_dir());
+    pair.peer = same;
+    server2.kill().await?;
     fs::remove_dir_all(other.join("tree")).await?;
     fs::remove_dir_all(base.join("remote/tree")).await?;
     assert!(

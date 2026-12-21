@@ -6,6 +6,8 @@ Manage SSH connections, keep several terminals visible and copy files between se
 
 [Install](#installation) · [First connection](#first-connection) · [Web and mobile](docs/web.md) · [Troubleshooting](docs/troubleshooting.md) · [Feature coverage](docs/features.md) · [Command reference](docs/reference.md) · [Changelog](CHANGELOG.md)
 
+Administrators can [bind a dedicated SSH key](docs/web.md#managed-ssh-identities) to a manual gateway grant with a verified host key. The browser cannot choose a key path. Interactive SSH remains the default.
+
 ## Local MCP tools
 
 The native gateway includes an MCP server and client. Run `spacelibre-gateway --ssh-info` to check the installed SSH engine. See [MCP setup](docs/web.md) for an account-free stdio server, opt-in host inventory and client commands. Desktop settings offer the same diagnostics. [Transfer controls](docs/features.md) include optional byte comparison and a second check before publishing remote edits.

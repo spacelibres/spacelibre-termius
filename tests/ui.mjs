@@ -572,8 +572,10 @@ try {
       await page.evaluate(
         (color) =>
           decodeURIComponent(document.querySelector("#favicon").href).includes(
+            'stroke="' + color + '"',
+          ) &&
+          document.documentElement.style.getPropertyValue("--planetOnLight") ===
             color,
-          ),
         palettes[i].colors.planetOnLight,
       ),
     );

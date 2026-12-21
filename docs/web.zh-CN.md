@@ -82,6 +82,15 @@ spacelibre-gateway rotate "$dir" bob
 spacelibre-gateway disable "$dir" alice
 ```
 
+## 网关受管 SSH 密钥
+
+管理员可以为手工授权的目标启用非交互式 OpenSSH 密钥。该网关账号的所有有效会话都能使用对应的远端身份。请使用专用、最小权限的远端账号，保护网关目录和备份。不要通过浏览器、MCP 或剪贴板上传私钥。以下假设已有账号 `alice` 和目标 `dev` 的手工授权，两者的标识必须全小写。云同步目标不能启用。
+
+1. 在网关私有目录直接部署 `managed.alice.dev.key` 和 `managed.alice.dev.known`。前者为 OpenSSH 批处理模式可直接使用的专用密钥，不依赖代理或交互口令。Windows 仅授权服务身份读取，Unix 仅所有者可访问。两者均为最多 256 KiB 的普通文件，不能使用链接，不能放置配套的 `.key.pub` 或 `.key-cert.pub` 文件。
+2. 第二个文件仅写入一行已经独立核验的 known_hosts 记录，22 端口用 `hostname`，其他端口用 `[hostname]:port`。请通过独立渠道向主机所有者核对密钥。网关检查格式，连接时由 OpenSSH 验证主机密钥。
+3. 运行 `spacelibre-gateway managed-key "$dir" alice dev on` 后重新登录。OpenSSH 严格验证指定的主机密钥，只允许公钥认证。变更或删除文件不会退回交互认证。计划轮换时先停用绑定，等待现有会话断开，替换两个文件后再启用。
+4. `spacelibre-gateway managed-key "$dir" alice dev off` 恢复交互认证。要取消整项授权及绑定，请用 `revoke`。配置变更会在下次核对时使原会话失效。命令均不删除文件。请在远端注销废弃密钥，并妥善保管或清理本地文件。审计记录包含 `managed-key` 和 `terminal.managed`，终端请求不代表已成功认证。
+
 ## 使用边界
 
 - 网关和 HTTPS 代理可接触终端输入和远程口令，必须由可信管理员维护。SSH 连接从网关发起。使用独立远端账号及主机侧权限控制。授权列表只限制首个 SSH 目标，不限制远端 Shell 内的操作。

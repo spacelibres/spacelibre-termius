@@ -35,6 +35,8 @@ fn otp(name: &str, secret: Vec<u8>) -> Result<TOTP> {
 pub struct Account {
     token_hash: String,
     pub targets: Vec<Target>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub managed_keys: std::collections::BTreeSet<String>,
     #[serde(default)]
     pub teams: BTreeMap<String, Role>,
     #[serde(default)]
@@ -197,7 +199,19 @@ pub fn change(dir: &Path, op: &str, args: &[String]) -> Result<()> {
             );
             account.targets.push(t);
         }
+        "managed-key" if args.len() == 3 => {
+            let id = &args[1];
+            match args[2].as_str() {
+                "on" => {
+                    crate::managed::validate(dir, name, &account, id)?;
+                    ensure!(account.managed_keys.insert(id.clone()), "Already enabled");
+                }
+                "off" => ensure!(account.managed_keys.remove(id), "No managed key"),
+                _ => bail!("Use on or off"),
+            }
+        }
         "revoke" if args.len() == 2 => {
+            account.managed_keys.remove(&args[1]);
             ensure!(
                 account.targets.iter().any(|v| v.id == args[1]),
                 "Unknown target"
@@ -219,6 +233,7 @@ pub fn change(dir: &Path, op: &str, args: &[String]) -> Result<()> {
     }
     let resource = match op {
         "team" => format!("{name}/{}/{}", args[1], args[2]),
+        "managed-key" => format!("{name}/{}/{}", args[1], args[2]),
         "grant" | "revoke" => format!("{name}/{}", args[1]),
         _ => name.to_string(),
     };

@@ -82,6 +82,15 @@ spacelibre-gateway rotate "$dir" bob
 spacelibre-gateway disable "$dir" alice
 ```
 
+## Managed SSH identities
+
+An administrator can enable a noninteractive OpenSSH key for a manual target grant. This authorizes every valid session for that gateway account to use the remote account. Use a dedicated, least-privileged remote identity and protect the gateway directory and backups. Never upload a private key through a browser, MCP or the clipboard. Start with an existing manual grant, for example `alice` and `dev`. Both IDs must be lowercase. Cloud-synced targets are excluded.
+
+1. Provision `managed.alice.dev.key` and `managed.alice.dev.known` directly in the private gateway directory. The first is a dedicated key usable by OpenSSH in batch mode without an agent or password prompt. Restrict its Windows ACL to the service identity or use owner-only permissions on Unix. Both must be regular files up to 256 KiB, without links or adjacent `.key.pub` or `.key-cert.pub` files.
+2. The second file must contain one independently verified known_hosts line for the exact destination. Use `hostname` at port 22 or `[hostname]:port` otherwise. Check the host key with the owner over a separate channel. The gateway checks the file shape and OpenSSH verifies the key on connection.
+3. Run `spacelibre-gateway managed-key "$dir" alice dev on`. Sign in again. OpenSSH requires this host pin and uses public-key authentication only. Changing or deleting the files cannot enable interactive fallback. For planned rotation disable the binding, wait for existing sessions to disconnect, then replace both files and re-enable it.
+4. Use `spacelibre-gateway managed-key "$dir" alice dev off` to return to interactive SSH. Use `revoke` instead to remove the entire grant and its binding. Changes invalidate active sessions at the next check. Neither command deletes files. Remove unused keys from the remote account and secure or retire the local files. Audit records include `managed-key` and `terminal.managed`. A terminal request does not prove successful authentication.
+
 ## Access limits and trust
 
 - The gateway and HTTPS proxy can see terminal input and remote passwords. Use trusted administrators. SSH originates at the gateway. Grants limit the initial destination only. Use separate remote accounts and server-side controls to restrict shell activity.

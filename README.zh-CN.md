@@ -8,6 +8,8 @@
 
 Git 标签触发构建。已有客户端从 [GitHub 最新正式版](https://github.com/spacelibres/spacelibre-termius/releases/latest)获取经过 Ed25519 签名的更新清单。从 v0.0.36 起，发布页顶部提供 Windows x64 安装包、便携版和各自的 SHA-256。当前 Windows 版本没有 Authenticode 发布者签名。旧版启用工具仍需可信的发布者签名。
 
+管理员可为网关手工授权的目标[绑定专用 SSH 密钥](docs/web.zh-CN.md#网关受管-ssh-密钥)，并严格核对预先验证的主机密钥。浏览器不能选择密钥路径，默认仍使用交互认证。
+
 ## 本机 MCP 工具
 
 原生网关同时提供 MCP 服务端和客户端。运行 `spacelibre-gateway --ssh-info` 可查看本机 SSH 引擎。详见 [MCP 配置](docs/web.zh-CN.md)，包括免账户的 stdio 服务端、可选主机清单和客户端命令。桌面设置提供相同的诊断报告。[文件传输](docs/features.zh-CN.md) 可选逐字节比对，远端编辑提交前也会再次检查原文。

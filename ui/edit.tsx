@@ -1,6 +1,6 @@
 import { windows, platform } from "./bridge";
 import { tr } from "./i18n";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { ComponentChildren, TargetedSubmitEvent } from "preact";
 import { Dialog, Field, PathField, actions } from "./controls";
 import {
@@ -90,6 +90,7 @@ export function Editor({
   const group = edit.type === "group" ? edit.item : undefined;
   const rule = edit.type === "rule" ? edit.item : undefined;
   const [certificate, showCertificate] = useState("");
+  const inspection = useRef(0);
   const [proto, setProto] = useState<Protocol>(host?.protocol || "ssh");
   const [mode, setMode] = useState(rule?.mode || "local");
   const identity = edit.type === "identity" ? edit.item : host;
@@ -442,7 +443,10 @@ export function Editor({
                 label={tr("SSH certificate")}
                 name="cert"
                 value={identity?.cert}
-                onEdit={() => showCertificate("")}
+                onEdit={() => {
+                  inspection.current++;
+                  showCertificate("");
+                }}
               />
               <button
                 type="button"
@@ -451,9 +455,14 @@ export function Editor({
                     new FormData(e.currentTarget.form!).get("cert") || "",
                   );
                   showCertificate("");
+                  const request = ++inspection.current;
                   call<string>("certificate", path)
-                    .then(showCertificate)
-                    .catch(report);
+                    .then((text) => {
+                      if (inspection.current === request) showCertificate(text);
+                    })
+                    .catch((e) => {
+                      if (inspection.current === request) report(e);
+                    });
                 }}
               >
                 {tr("Inspect certificate")}

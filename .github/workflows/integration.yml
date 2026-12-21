@@ -40,7 +40,16 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked -- --include-ignored --skip published_channel --skip release_asset_api_fallback
       - run: rustup target add wasm32-unknown-unknown
-      - run: cargo install --locked wasm-bindgen-cli --version 0.2.129
+      - name: Verify Windows wasm-bindgen CLI
+        shell: pwsh
+        run: |
+          $bundle = "wasm-bindgen-0.2.129-x86_64-pc-windows-msvc"
+          $archive = Join-Path $env:RUNNER_TEMP "$bundle.tar.gz"
+          curl.exe -fsSL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/$bundle.tar.gz" -o $archive
+          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $archive).Hash -ne "79e348c169d0c10c0b287647f1e753d0985353ca96800bc29be8f4261baf13e6") { throw "Invalid wasm-bindgen archive" }
+          tar.exe -xzf $archive -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE) { throw "Extraction failed" }
+          Join-Path $env:RUNNER_TEMP $bundle | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - run: npm run gateway
       - run: cargo test --locked --release --manifest-path web/Cargo.toml --target-dir web/target
       - run: npm run test:web

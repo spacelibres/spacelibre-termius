@@ -3,6 +3,7 @@ import { randomBytes, createHmac } from "node:crypto";
 import { chromium } from "playwright";
 import {
   mkdtempSync,
+  renameSync,
   readFileSync,
   existsSync,
   mkdirSync,
@@ -673,7 +674,91 @@ try {
   await a.locator("form").waitFor();
   assert.equal(await a.locator(".xterm").count(), 0);
   await b.locator(".team-terminal").waitFor({ state: "detached" });
+  // Only a local admin can bind a key. Exercise a real OpenSSH process on
+  // loopback, with a deliberately mismatched test fixture pin first.
+  const managed = admin("add-user", "managed");
+  const grant = () =>
+    admin("grant", "managed", "db", "DB", "127.0.0.1", port, "test");
+  grant();
+  const keyPath = join(temp, "managed.managed.db.key");
+  const pins = join(temp, "managed.managed.db.known");
+  renameSync(join(temp, "identity"), keyPath);
+  writeFileSync(pins, readFileSync(join(temp, "changed")));
+  admin("managed-key", "managed", "db", "on");
+  assert.equal((await fetch(url + "/managed.managed.db.key")).status, 404);
+  const connectManaged = () =>
+    a.evaluate(
+      (token) =>
+        new Promise((resolve, reject) => {
+          const socket = new WebSocket("ws://" + location.host + "/session");
+          const timer = setTimeout(() => {
+            socket.close();
+            reject(Error("Managed SSH timeout"));
+          }, 15000);
+          let output = "";
+          let done = false;
+          const finish = (status) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            socket.close();
+            resolve(status);
+          };
+          socket.onopen = () =>
+            socket.send(JSON.stringify({ account: "managed", token }));
+          socket.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+            if (msg.account) {
+              if (
+                event.data.includes("managed_keys") ||
+                event.data.includes(".key")
+              )
+                return finish("metadata");
+              socket.send(
+                JSON.stringify({
+                  session: "managed",
+                  epoch: 1,
+                  action: { op: "start", target: "db", cols: 80, rows: 24 },
+                }),
+              );
+            }
+            if (msg.chunk) {
+              const part = atob(msg.chunk);
+              output += part;
+              // Respond to the Windows console cursor query just as xterm does.
+              if (part.includes("\x1b[6n"))
+                socket.send(
+                  JSON.stringify({
+                    session: "managed",
+                    epoch: 1,
+                    action: { op: "input", text: "\x1b[1;1R" },
+                  }),
+                );
+            }
+            if (/password:|yes\/no|passphrase/i.test(output))
+              return finish("interactive");
+            if (output.includes("loopback shell ready"))
+              return finish("authenticated");
+            if (msg.ended !== undefined) finish("ended");
+          };
+          socket.onclose = () => finish("closed");
+        }),
+      managed,
+    );
+  assert.equal(await connectManaged(), "ended");
+  writeFileSync(pins, readFileSync(join(temp, "known")));
+  assert.equal(await connectManaged(), "authenticated");
+  admin("managed-key", "managed", "db", "off");
+  admin("managed-key", "managed", "db", "on");
+  admin("revoke", "managed", "db");
+  grant();
+  assert.ok(
+    !JSON.parse(readFileSync(join(temp, "account-managed.json"), "utf8"))
+      .managed_keys,
+  );
   const log = admin("audit");
+  assert.ok(log.includes("terminal.managed"));
+  assert.ok(!log.includes("managed.managed.db.key") && !log.includes(managed));
   for (const secret of [
     alice,
     bob,
@@ -707,7 +792,7 @@ try {
   await b.locator("[role=alert]").waitFor();
   assert.deepEqual(errors, []);
   console.log(
-    "WASM, 23 locales, TOTP, trusted proxy, inventory, vault sync, conflicts, team ACL, shared SSH, revocation and audit OK",
+    "WASM, 23 locales, TOTP, trusted proxy, inventory, vault sync, conflicts, team ACL, shared SSH, pinned managed key, revocation and audit OK",
   );
 } finally {
   clearTimeout(guard);

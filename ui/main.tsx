@@ -220,7 +220,7 @@ function App({ vault }: { vault: Vault }) {
   const openPanes = tabs
     .flatMap((t) => t.panes)
     .filter((p) => !["forward", "keygen"].includes(p.kind));
-  useEffect(() => {
+  useLayoutEffect(() => {
     theme(v);
   }, [v.palette, v.dark]);
   useEffect(() => {

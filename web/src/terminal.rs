@@ -36,7 +36,7 @@ fn size(cols: u16, rows: u16) -> PtySize {
     }
 }
 
-fn command(dir: &Path, account: &str, t: &Target) -> CommandBuilder {
+fn command(dir: &Path, account: &str, t: &Target, managed: bool) -> Result<CommandBuilder> {
     let mut c = CommandBuilder::new(crate::engine::program());
     c.cwd(dir);
     // Use only the target held by the server. No local shell escapes, proxy
@@ -54,18 +54,40 @@ fn command(dir: &Path, account: &str, t: &Target) -> CommandBuilder {
         "PermitLocalCommand=no",
         "ClearAllForwardings=yes",
         "IdentityAgent=none",
-        "PubkeyAuthentication=no",
-        "PasswordAuthentication=yes",
         "GSSAPIAuthentication=no",
-        "PreferredAuthentications=keyboard-interactive,password",
-        "StrictHostKeyChecking=ask",
         "UpdateHostKeys=no",
         "ConnectTimeout=20",
         "ServerAliveInterval=30",
         "ServerAliveCountMax=3",
-        &format!("UserKnownHostsFile=known-{account}"),
     ] {
         c.args(["-o", option]);
+    }
+    if managed {
+        let base = crate::managed::basename(account, &t.id)?;
+        c.args(["-i", &format!("{base}.key")]);
+        for option in [
+            "BatchMode=yes",
+            "IdentitiesOnly=yes",
+            "PubkeyAuthentication=yes",
+            "PasswordAuthentication=no",
+            "KbdInteractiveAuthentication=no",
+            "PreferredAuthentications=publickey",
+            "StrictHostKeyChecking=yes",
+            &format!("UserKnownHostsFile={base}.known"),
+            &format!("GlobalKnownHostsFile={base}.known"),
+        ] {
+            c.args(["-o", option]);
+        }
+    } else {
+        for option in [
+            "PubkeyAuthentication=no",
+            "PasswordAuthentication=yes",
+            "PreferredAuthentications=keyboard-interactive,password",
+            "StrictHostKeyChecking=ask",
+            &format!("UserKnownHostsFile=known-{account}"),
+        ] {
+            c.args(["-o", option]);
+        }
     }
     c.args(["-l", &t.user, "-p", &t.port.to_string(), &t.address]);
     for var in crate::services::CREDENTIALS {
@@ -73,7 +95,7 @@ fn command(dir: &Path, account: &str, t: &Target) -> CommandBuilder {
     }
     c.env("TERM", "xterm-256color");
     c.env("SSH_ASKPASS_REQUIRE", "never");
-    c
+    Ok(c)
 }
 
 impl Terminal {
@@ -179,15 +201,22 @@ pub struct Pool {
     dir: PathBuf,
     user: String,
     targets: Vec<Target>,
+    keys: std::collections::BTreeSet<String>,
     last_epoch: u32,
     starts: std::collections::VecDeque<std::time::Instant>,
 }
 impl Pool {
-    pub fn new(dir: PathBuf, access: spacelibre_web::Access, output: Sender<Output>) -> Self {
+    pub fn new(
+        dir: PathBuf,
+        access: spacelibre_web::Access,
+        output: Sender<Output>,
+        keys: std::collections::BTreeSet<String>,
+    ) -> Self {
         Self {
             dir,
             user: access.account,
             targets: access.targets,
+            keys,
             active: Default::default(),
             output,
             last_epoch: 0,
@@ -213,7 +242,7 @@ impl Pool {
                 .retain(|time| time.elapsed() < Duration::from_secs(5));
             ensure!(self.starts.len() < 16, "Too many connection attempts");
             self.starts.push_back(std::time::Instant::now());
-            let cmd = command(&self.dir, &self.user, t);
+            let cmd = command(&self.dir, &self.user, t, self.keys.contains(&t.id))?;
             let worker = Terminal::start(
                 cmd,
                 t.clone(),
