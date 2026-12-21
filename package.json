@@ -1,6 +1,6 @@
 {
   "name": "spacelibre-termius",
-  "version": "0.0.41",
+  "version": "0.0.42",
   "private": true,
   "type": "module",
   "scripts": {
@@ -19,7 +19,7 @@
     "test": "node tests/profiles.mjs && node tests/ui.mjs",
     "build:web": "cargo build --locked --release --lib --target wasm32-unknown-unknown --manifest-path web/Cargo.toml --target-dir web/target && wasm-bindgen --target web --out-dir web/pkg web/target/wasm32-unknown-unknown/release/spacelibre_web.wasm && tsc --noEmit -p web && vite build --config web/vite.config.ts && node web/icons.mjs",
     "gateway": "npm run build:web && cargo build --manifest-path web/Cargo.toml --target-dir web/target --release --locked --bin spacelibre-gateway",
-    "test:web": "node tests/mcp.mjs && node tests/web.mjs"
+    "test:web": "python -B tests/webhook.py && node tests/mcp.mjs && node tests/portal.mjs && node tests/web.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",

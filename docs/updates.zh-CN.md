@@ -2,6 +2,14 @@
 
 [English](updates.md) · **简体中文** · [中文 Wiki](https://github.com/spacelibres/spacelibre-termius/wiki/Home-zh-CN) · [下载](https://github.com/spacelibres/spacelibre-termius/releases/latest)
 
+## 网站发布 Webhook
+
+网页界面和 WASM 内嵌于签名更新渠道中的 Linux 网关。GitHub 仓库 Webhook 启用 TLS 验证，通过 `https://termius.spacelibre.cn/hooks/github` 发送 Release JSON。此通知与校验发布渠道的 Actions 任务相互独立。解析前先验证 GitHub 的 [HMAC 签名](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)，只接受指定仓库公开发布的正式标签。仅记录递增的补丁号，不接收下载地址或命令。
+
+Linux 需安装 systemd、Caddy、Python 3、OpenSSH 与 iproute2，使用版本化[部署文件](https://github.com/spacelibres/spacelibre-termius/tree/main/deploy)。将已验证的网关、serve.py 和 webhook.py 安装到 `/opt/slssh`。单独创建低权限用户 slssh 和 slssh-hook。由 slssh 持有私有目录 `/var/lib/slssh/accounts`。共享密钥仅保存在 GitHub 和 root 专属的 `/etc/slssh/github.secret`。启用两个服务，只导入新增的 Caddy 站点，验证配置后再重载，并检查 HTTPS 与签名 ping。两个回环端口均不可直接对外开放。
+
+接收器监听 18788，通过 `/var/lib/slssh-release/published` 通知监控程序。监控程序以 slssh 身份检查签名更新，清单未到时重试，每小时另做兜底检查。18787 端口连续两次间隔四秒没有活动连接才重启。单机重启仍可能短暂影响新连接。分别核对投递、服务日志与 `GET /api/v1/version`，202 仅代表收到通知。恢复时先停监控，保留账号目录，隔离异常更新缓存，再使用经过验证的旧版程序启动。
+
 ## 排查更新失败
 
 查看设置或运行 `spacelibre-gateway --update-status`。更新检查失败时保留已知候选版本。可选的 `failure` 对象记录阶段、类别、可取得的系统错误码、Unix 时间，以及备用 API 也失败时的直连错误类别。不会写入原始路径、网址、凭据和原始错误文本。缓存锁冲突直接返回调用方，不覆盖正在写入的状态。中止的下载标为中断。备用 API 遇到暂时连接故障、DNS、超时或服务器错误时只重试一次。Windows 更新器优先使用显式代理环境变量，否则读取当前用户已启用的手动 HTTP 代理中适用于 HTTPS 目标的设置，并应用简单主机和域名排除项。不执行 PAC 脚本，不从 Windows 导入代理凭据。此项与主机 SSH 代理设置独立。每次请求升级包最多 30 分钟，单次网络读取最多 60 秒。数据流超时或连接被重置时，可在全新暂存目录通过 API 从头重试一次。此设置在升级到 0.0.39 之后生效，旧程序首次升级前仍有原超时限制。签名、摘要或试启动异常不会触发网络重试。

@@ -1,5 +1,4 @@
-//! Native stdio only. No web route or shell. The process owner selects the
-//! account and executable, never a model-supplied tool parameter.
+//! Local stdio client and server, with shared read-only tools for the authenticated HTTP endpoint.
 use anyhow::{Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -15,9 +14,9 @@ use tokio::{
 };
 
 const LIMIT: u64 = 1024 * 1024;
-const MODERN: &str = "2026-07-28";
-const LEGACY: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
-const VERSION: &str = "io.modelcontextprotocol/protocolVersion";
+pub(super) const MODERN: &str = "2026-07-28";
+pub(super) const LEGACY: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
+pub(super) const VERSION: &str = "io.modelcontextprotocol/protocolVersion";
 const CAPS: &str = "io.modelcontextprotocol/clientCapabilities";
 type Scope<'a> = Option<(&'a Path, &'a str)>;
 
@@ -48,7 +47,7 @@ fn invoke(name: &str, scope: Scope<'_>) -> Result<Value> {
         _ => bail!("Unavailable"),
     }
 }
-fn reply(r: Value, scope: Scope<'_>, legacy: &mut bool) -> Option<Value> {
+pub(super) fn reply(r: Value, scope: Scope<'_>, legacy: &mut bool) -> Option<Value> {
     let id = &r["id"];
     let invalid = || Some(error(id, -32602, "Invalid params"));
     let method = r["method"].as_str()?;

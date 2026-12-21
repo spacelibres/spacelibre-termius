@@ -1,0 +1,24 @@
+[Unit]
+Description=spacelibre SSH GitHub release hook
+After=network.target
+[Service]
+User=slssh-hook
+Group=slssh-hook
+StateDirectory=slssh-release
+StateDirectoryMode=0755
+LoadCredential=hook:/etc/slssh/github.secret
+ExecStart=/usr/bin/python3 -u /opt/slssh/webhook.py
+Restart=always
+RestartSec=10
+UMask=0022
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+[Install]
+WantedBy=multi-user.target

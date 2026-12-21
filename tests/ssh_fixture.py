@@ -1,5 +1,6 @@
 """Disposable loopback-only SSH/SFTP server for the Rust integration test."""
 import os
+import posixpath
 import logging
 import secrets
 import socket
@@ -114,6 +115,10 @@ class Files(ssh.SFTPServerInterface):
     def __init__(self, server):
         super().__init__(server)
         self.modes = {}
+
+    def canonicalize(self, name):
+        # The virtual root is POSIX, regardless of the Windows Python version.
+        return posixpath.normpath("/" + name.lstrip("/"))
 
     def attributes(self, file):
         attrs = ssh.SFTPAttributes.from_stat(file.stat(), file.name)

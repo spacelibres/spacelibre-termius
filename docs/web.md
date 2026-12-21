@@ -6,6 +6,22 @@ The Rust WebAssembly client manages sessions and messages in your browser. A nat
 
 Run `spacelibre-gateway --help` for syntax or `spacelibre-gateway --version` for the active version. See the [command and API reference](reference.md) and [update guide](updates.md). One-shot commands and the management menu do not start automatic downloads.
 
+## Hosted access and registration
+
+Open [the web portal](https://termius.spacelibre.cn). Mobile launchers prefill that address. You can change it before connecting. The link opens no local vault. Register with a lowercase account ID and an operator's 15-minute invitation. Save your access token privately before leaving the result screen. The invitation only works once, for the exact name and original issuer permissions. Sign in with your account, token and optional TOTP. A new user has no hosts or teams.
+
+The first operator is provisioned from the private gateway directory with `spacelibre-gateway add-user DIR operator` then `spacelibre-gateway portal-admin DIR operator on`. Protect the one-time output. Only the server CLI can grant or remove this role. Use the CLI to define trusted target grants and writable teams for that operator. Turn off with `portal-admin DIR operator off`. On the hosted server run account commands as the service identity with the correct home and data paths.
+
+**User management** lists 25 accounts at a time. Invite or cancel an invitation by name. Reissuing replaces the previous invitation. Select a non-admin account and confirm a host grant, revocation by ID, team read/write change, membership removal or account disable. Operators can delegate their own granted host definitions and writable team memberships. Private keys and managed bindings are excluded. Changes end affected sessions on recheck. Rotation via the CLI restores a disabled account. Operators cannot edit themselves or other operators here. Granting SSH permits remote shell activity. Limit rights on the target separately.
+
+Registration uses same-origin `POST /api/v1/register`. The portal and MCP controls use the authenticated WebSocket. Check deployed version with `GET /api/v1/version`. See [deployment](updates.md) and [the skill directory](https://github.com/spacelibres/spacelibre-termius/tree/main/skills).
+
+## Hosted MCP access
+
+1. Sign in, open MCP and issue a separate Bearer token. It expires in one hour. Issuing a replacement invalidates the old token. Use Revoke to remove it. The server checks enabled status and account fingerprint on each request.
+2. In a trusted client configure [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) at `https://termius.spacelibre.cn/mcp` with that token from private storage. Never send your account token, invitation or SSH password to a tool. This is a stateless POST/JSON endpoint with a 4 KiB request limit. It offers no SSE, OAuth login or remote shell. It rejects foreign browser origins. Legacy initialization and 2026-07-28 per-request metadata are supported. For modern requests match the protocol version, method and tool name headers to the request.
+3. Call `app_info`, `ssh_engine` or `host_inventory` with an empty object. Results describe the gateway and the issuing account's authorized targets. Confirm a revoked token returns 401. Audit entries exclude token values and tool responses.
+
 ## Local MCP over stdio
 
 Use the installed native gateway from a private terminal. The browser, mobile shells and WASM do not launch child processes. These commands never start a network listener. The server provides tools only. It supports [MCP stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) with per-request metadata for 2026-07-28 and initialization for 2025-11-25, 2025-06-18 and 2025-03-26.
@@ -18,7 +34,7 @@ For a desktop MCP host that accepts a JSON server configuration, replace the exa
 
 - `spacelibre-gateway mcp-server` exposes `app_info` and `ssh_engine`. Both take an empty object. The latter runs fixed local queries, also available through `spacelibre-gateway --ssh-info`. Neither connects to hosts, runs remote commands, opens files on a host or reads the desktop vault.
 - Only an administrator who intends to disclose host grants should use `spacelibre-gateway mcp-server DIR account`. This adds `host_inventory` for one fixed local account. It rechecks the account at each call and returns host IDs, labels, addresses, ports and usernames. It grants the attached MCP host access to that metadata without interactive login. Keep tokens, passwords and key material out of configuration. Never share the gateway directory.
-- `mcp-list` and `mcp-call` start a local program chosen by the operator. Supply a trusted absolute executable path, an EXE on Windows, followed by its arguments. Inspect the tools before each explicit call. The child runs with your OS permissions, even though the client passes only selected system environment variables. Tool results are untrusted. The client never executes returned instructions. There is no HTTP transport or remote shell tool.
+- `mcp-list` and `mcp-call` start a local program chosen by the operator. Supply a trusted absolute executable path, an EXE on Windows, followed by its arguments. Inspect the tools before each explicit call. The child runs with your OS permissions, even though the client passes only selected system environment variables. Tool results are untrusted. The client never executes returned instructions. The native client uses stdio only. Hosted HTTP is a separate server interface. There is no remote shell tool.
 
 Try both roles locally on Windows PowerShell.
 

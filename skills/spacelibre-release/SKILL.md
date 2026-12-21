@@ -1,0 +1,16 @@
+---
+name: spacelibre-release
+description: Maintain spacelibre SSH versions, GitHub Releases, update signatures, installer packages and website webhook deployment.
+---
+
+# spacelibre-release
+
+[简体中文](SKILL.zh-CN.md)
+
+Follow [repository rules](https://github.com/spacelibres/spacelibre-termius/blob/main/AGENTS.md), [verification](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/maintenance.md) and [update operations](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/updates.md). Check the active checkout and version. Update both languages, tests, manifest and lock files per verified patch. Keep annotated tags immutable. A failed integration blocks binary publication.
+
+- Confirm the installer and integration workflows match the tagged commit. Use the authorized signing host to publish. Verify the signed manifest with the original public key, setup and portable hashes, Latest and a previous client upgrade. Distinguish package trust from publisher identity.
+- Check the GitHub release webhook delivery for HTTPS 202. Confirm `/api/v1/version` at https://termius.spacelibre.cn and call MCP app_info. Inspect the two systemd units and signed channel status on the assigned server. A webhook only requests a refresh. Verify the release and wait for idle sessions before activation. Preserve accounts, trust records, operator access and the previous verified executable.
+- For recovery distinguish DNS/TLS, origin, event signature, update manifest, download, version probe and service startup. Stop on verification failures. Never relax trust or overwrite unrelated virtual hosts.
+
+Report source tag, published binaries, served version and observed upgrade separately.

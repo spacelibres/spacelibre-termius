@@ -2,7 +2,7 @@
 
 [English](reference.md) · **简体中文**
 
-源码版本 `0.0.41`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
+源码版本 `0.0.42`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
 
 ## 桌面端与更新
 
@@ -28,6 +28,7 @@ spacelibre-gateway [command] [arguments...]
   grant DIR account id label hostname port ssh-username
   revoke DIR account id
   managed-key DIR account id on|off
+  portal-admin DIR account on|off
   team DIR account team-name read|write|remove
   totp-enable DIR account
   totp-disable DIR account
@@ -72,6 +73,9 @@ spacelibre-gateway [command] [arguments...]
 | HTTP 方法 | 路径 | Rust 处理函数 |
 | --- | --- | --- |
 | GET | `/session` | `upgrade` |
+| GET | `/api/v1/version` | `version` |
+| POST | `/api/v1/register` | `portal::register` |
+| POST | `/mcp` | `portal::http` |
 | POST | `/api/v1/hosts` | `api::hosts` |
 | POST | `/api/v1/inventory` | `api::inventory` |
 | POST | `/api/v1/stripe/webhook` | `billing::webhook` |
@@ -122,4 +126,4 @@ spacelibre-gateway [command] [arguments...]
 | `npm run test` | `node tests/profiles.mjs && node tests/ui.mjs` |
 | `npm run build:web` | `cargo build --locked --release --lib --target wasm32-unknown-unknown --manifest-path web/Cargo.toml --target-dir web/target && wasm-bindgen --target web --out-dir web/pkg web/target/wasm32-unknown-unknown/release/spacelibre_web.wasm && tsc --noEmit -p web && vite build --config web/vite.config.ts && node web/icons.mjs` |
 | `npm run gateway` | `npm run build:web && cargo build --manifest-path web/Cargo.toml --target-dir web/target --release --locked --bin spacelibre-gateway` |
-| `npm run test:web` | `node tests/mcp.mjs && node tests/web.mjs` |
+| `npm run test:web` | `python -B tests/webhook.py && node tests/mcp.mjs && node tests/portal.mjs && node tests/web.mjs` |

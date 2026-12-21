@@ -31,7 +31,7 @@ small { display:block; margin-top:1.5rem; text-align:center; font-variant-numeri
   <form novalidate autocomplete="off">
     <picture><source media="(prefers-color-scheme:dark)" srcset="LOGO_DARK"><img alt="spacelibre" src="LOGO_LIGHT"></picture>
     <h1><label for="address"></label></h1>
-    <input id="address" type="url" inputmode="url" autocapitalize="none" autocomplete="off" autocorrect="off" enterkeyhint="go" spellcheck="false" dir="ltr" maxlength="270" placeholder="https://ssh.example.org" aria-describedby="notice" required>
+    <input id="address" type="url" inputmode="url" autocapitalize="none" autocomplete="off" autocorrect="off" enterkeyhint="go" spellcheck="false" dir="ltr" maxlength="270" value="https://termius.spacelibre.cn" placeholder="https://termius.spacelibre.cn" aria-describedby="notice" required>
     <p id="notice" role="status"></p>
     <button type="submit"></button>
     <small dir="ltr">SSH · VERSION_NUMBER</small>
@@ -64,7 +64,7 @@ document.querySelector("form").onsubmit=e=>{
   }
   field.setAttribute("aria-invalid","true");
   field.focus();
-  hint.textContent=retry+" · https://ssh.example.org";
+  hint.textContent=retry+" · https://termius.spacelibre.cn";
 };
 </script>
 </body>

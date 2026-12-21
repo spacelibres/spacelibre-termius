@@ -33,7 +33,9 @@ fn otp(name: &str, secret: Vec<u8>) -> Result<TOTP> {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Account {
-    token_hash: String,
+    pub(super) token_hash: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub portal_admin: bool,
     pub targets: Vec<Target>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub managed_keys: std::collections::BTreeSet<String>,
@@ -91,6 +93,12 @@ pub fn hash(token: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(token))
 }
 impl Account {
+    pub fn new_token(token: &str) -> Self {
+        Self {
+            token_hash: hash(token),
+            ..Default::default()
+        }
+    }
     pub fn fingerprint(&self) -> Result<String> {
         Ok(hash(&serde_json::to_string(self)?))
     }
@@ -163,6 +171,13 @@ pub fn change(dir: &Path, op: &str, args: &[String]) -> Result<()> {
             account.email = Some(email)
         }
         "sso-unlink" if args.len() == 1 => account.email = None,
+        "portal-admin" if args.len() == 2 => {
+            account.portal_admin = match args[1].as_str() {
+                "on" if account.enabled() => true,
+                "off" => false,
+                _ => bail!("Expected active account and on or off"),
+            };
+        }
         "support-agent" if args.len() == 2 => {
             account.support_agent = match args[1].as_str() {
                 "on" => true,

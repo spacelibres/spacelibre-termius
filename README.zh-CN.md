@@ -10,6 +10,12 @@ Git 标签触发构建。已有客户端从 [GitHub 最新正式版](https://git
 
 管理员可为网关手工授权的目标[绑定专用 SSH 密钥](docs/web.zh-CN.md#网关受管-ssh-密钥)，并严格核对预先验证的主机密钥。浏览器不能选择密钥路径，默认仍使用交互认证。
 
+## 网站与操作技能
+
+访问 [termius.spacelibre.cn](https://termius.spacelibre.cn) 办理邀请注册、SSH 登录、团队和主机授权以及 MCP 接入。移动启动页预填此 HTTPS 地址，可自行更换。网关运维人员可接触终端内容，请只使用可信的网关。桌面连接仍在本机处理。详见[注册与 MCP](docs/web.zh-CN.md)。
+
+[技能目录](https://github.com/spacelibres/spacelibre-termius/tree/main/skills)包含桌面与 SFTP、网关运维、MCP、发布部署四套中英文 Skill。将需要的技能文件夹复制到技能目录即可。技能只包含操作说明，不保存凭据。
+
 ## 本机 MCP 工具
 
 原生网关同时提供 MCP 服务端和客户端。运行 `spacelibre-gateway --ssh-info` 可查看本机 SSH 引擎。详见 [MCP 配置](docs/web.zh-CN.md)，包括免账户的 stdio 服务端、可选主机清单和客户端命令。桌面设置提供相同的诊断报告。[文件传输](docs/features.zh-CN.md) 可选逐字节比对，远端编辑提交前也会再次检查原文。

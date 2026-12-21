@@ -6,6 +6,10 @@ The Windows reference was Microsoft Store package `Crystalnix.Termius` 10.4.1.0 
 
 The 2026-12-21 review used [Termius workspaces](https://termius.com/blog/workspaces-focus-without-losing-context), [Windows Terminal panes](https://learn.microsoft.com/en-us/windows/terminal/panes), [prompt integration](https://learn.microsoft.com/en-us/windows/terminal/tutorials/shell-integration) and [iTerm2](https://iterm2.com/documentation-shell-integration.html) as references for layouts, duplication and prompt navigation. See [desktop usage](../README.md#first-connection).
 
+## Hosted workspace
+
+[Web access](web.md) includes invitation-only registration, role-controlled user and cluster membership management, per-host grants and one-hour MCP access. The mobile launcher suggests the hosted HTTPS origin. The browser tests exercise registration, replay denial, delegation, unauthorized calls, MCP headers, revocation and audit redaction. This is a single gateway. It does not orchestrate a high-availability fleet. Web SFTP remains unavailable.
+
 ## Desktop reliability
 
 Palette changes update the wordmark, theme colors and favicon before the same paint. The UI suite checks the exact planet stroke in all six palettes.

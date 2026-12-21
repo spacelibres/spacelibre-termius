@@ -4,6 +4,17 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.42] - 2026-12-21
+
+### Web portal, SSH user management and hosted MCP
+
+- Open [termius.spacelibre.cn](https://termius.spacelibre.cn) to register by invitation, sign in to authorized hosts, manage users and team access or issue scoped MCP tokens. Mobile users can change the suggested gateway. Include four bilingual operating skills and an authenticated GitHub release webhook for the web gateway.
+- Also includes the native MCP server and client, SFTP recovery and folder copying, SSH diagnostics, certificate inspection, managed identities and audit archives from the source-only v0.0.39–41 tags. Fix Windows Python 3.13 SFTP fixture path handling without weakening the root path assertion.
+
+### Verification
+
+- Earlier hosted tests found UI timing and virtual-root issues. Local Python 3.13 SFTP, webhook authentication, operator permissions, registration, token revocation and four skill validations passed. Windows release checks, Clippy, SSH and SFTP, MCP over stdio and HTTP, multi-user WASM, mobile HTTPS, runtime checks and isolated NSIS launch and removal passed. GitHub webhook ping returned 202, unsigned requests 403. Hosted CI, public-site activation and two live update tests await push and publication. No Windows publisher certificate, Apple notarization, physical mobile or hardware-key tests.
+
 ## [0.0.41] - 2026-12-21
 
 ### MCP server and client, managed SSH keys and recoverable SFTP

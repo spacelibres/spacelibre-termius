@@ -66,6 +66,9 @@ fn vault(
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
+    Portal {
+        change: crate::portal::Change,
+    },
     Ai {
         prompt: String,
     },
@@ -208,6 +211,9 @@ impl Peer {
         let audit =
             |event: &str, resource: &str| store::audit(&self.dir, &self.name, event, resource);
         match request {
+            Request::Portal { change } => {
+                return crate::portal::command(&self.dir, &self.name, user, change);
+            }
             Request::Tickets { page } => {
                 return crate::support::user(&self.dir, &self.name, None, page);
             }

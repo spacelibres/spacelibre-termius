@@ -9,6 +9,7 @@ mod federation;
 mod managed;
 mod mcp;
 mod menu;
+mod portal;
 mod services;
 mod store;
 mod support;
@@ -53,6 +54,7 @@ const USAGE: &str = "spacelibre-gateway [command] [arguments...]
   grant DIR account id label hostname port ssh-username
   revoke DIR account id
   managed-key DIR account id on|off
+  portal-admin DIR account on|off
   team DIR account team-name read|write|remove
   totp-enable DIR account
   totp-disable DIR account
@@ -97,6 +99,9 @@ struct Service {
     capacity: Arc<Semaphore>,
     ai_slots: Arc<Semaphore>,
     limits: Arc<Mutex<HashMap<String, Arc<Semaphore>>>>,
+}
+async fn version() -> impl IntoResponse {
+    ([("cache-control", "no-store")], env!("CARGO_PKG_VERSION"))
 }
 async fn resource(uri: Uri) -> Response {
     let Some((mime, body)) = asset(if uri.path() == "/" {
@@ -206,7 +211,7 @@ async fn session(
     };
     send(
         &mut ws,
-        serde_json::json!({"account":account,"targets":access.targets,"teams":account_data.teams,"agent":account_data.support_agent,"ai":assistant.as_ref().map(assistant::Config::public)}),
+        serde_json::json!({"account":account,"targets":access.targets,"teams":account_data.teams,"agent":account_data.support_agent,"admin":account_data.portal_admin,"ai":assistant.as_ref().map(assistant::Config::public)}),
     )
     .await?;
     let (tx, mut output) = mpsc::channel(48);
@@ -416,6 +421,9 @@ async fn run() -> Result<()> {
     };
     let app = Router::new()
         .route("/session", get(upgrade))
+        .route("/api/v1/version", get(version))
+        .route("/api/v1/register", post(portal::register))
+        .route("/mcp", post(portal::http))
         .route("/api/v1/hosts", post(api::hosts))
         .route("/api/v1/inventory", post(api::inventory))
         .layer(axum::extract::DefaultBodyLimit::max(4096))

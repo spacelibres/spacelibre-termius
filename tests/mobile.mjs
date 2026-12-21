@@ -35,6 +35,7 @@ try {
     if (locale === "en") {
       const field = page.locator("input"),
         go = page.locator("button");
+      assert.equal(await field.inputValue(), "https://termius.spacelibre.cn");
       for (const bad of [
         "http://ssh.test",
         "https://a@ssh.test",

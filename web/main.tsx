@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { useState, useRef, useEffect } from "preact/hooks";
+import { useState, useRef, useEffect, useLayoutEffect } from "preact/hooks";
 import init, { Client } from "./pkg/spacelibre_web";
 import { languages, tr, setLanguage, type Preference } from "../ui/i18n";
 import { theme, names } from "../ui/theme";
@@ -25,6 +25,8 @@ import { Workspace } from "./team";
 import { Channel, type Teams } from "./channel";
 import { send, focus } from "../ui/terminal";
 import { words } from "./words";
+import { Portal, Register, Links } from "./portal";
+import { portalWords } from "./portal-words";
 import "../ui/style.css";
 import "./style.css";
 declare const __VERSION__: string;
@@ -47,6 +49,7 @@ interface Target {
   address: string;
 }
 interface Access {
+  admin: boolean;
   ai?: Model;
   agent: boolean;
   teams: Teams;
@@ -90,6 +93,7 @@ function bridge(socket: WebSocket, core: Client, channel: Channel) {
 }
 function App() {
   const channel = useRef<Channel | undefined>(undefined);
+  const [register, registration] = useState(false);
   const [archive, setArchive] = useState<{ title: string; body: string }>();
   const [access, setAccess] = useState<Access>();
   const [tabs, setTabs] = useState<Tab[]>([]);
@@ -112,7 +116,7 @@ function App() {
       .then(setSSO)
       .catch(() => {});
   }, []);
-  useEffect(
+  useLayoutEffect(
     () =>
       theme(
         v,
@@ -326,6 +330,12 @@ function App() {
                 active={active}
               />
             )}
+            <Portal
+              channel={channel.current!}
+              admin={access.admin}
+              teams={access.teams}
+              targets={access.targets}
+            />
             <Support
               channel={channel.current!}
               account={access.account}
@@ -412,7 +422,11 @@ function App() {
     </div>
   ) : (
     <div class="web-login">
-      <div class="web-top">{options}</div>
+      <div class="web-top">
+        <Links />
+        <div class="grow" />
+        {options}
+      </div>
       <div class="signin">
         <div class="brand-panel">
           <img alt="spacelibre" src={mark(v.palette, true)} />
@@ -422,63 +436,75 @@ function App() {
             <b>SSH</b>
             <span>Web · WASM</span>
           </div>
-          <code>v{__VERSION__}</code>
+          <code>v{__VERSION__} · MCP</code>
         </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            login(e.currentTarget);
-          }}
-        >
-          <h1>{w.login}</h1>
-          {sso.enabled && (
-            <a class="saml-link" href="/saml/login">
-              SAML SSO · {sso.ready ? "✓" : w.login}
-            </a>
-          )}
-          <label>
-            {w.account}
-            <input
-              dir="ltr"
-              name="account"
-              autoComplete="username"
-              pattern={"[a-z0-9_\\-]{1,64}"}
-              required
-            />
-          </label>
-          {!sso.ready && (
+        {register ? (
+          <Register close={() => registration(false)} />
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              login(e.currentTarget);
+            }}
+          >
+            <h1>{w.login}</h1>
+            {sso.enabled && (
+              <a class="saml-link" href="/saml/login">
+                SAML SSO · {sso.ready ? "✓" : w.login}
+              </a>
+            )}
             <label>
-              {w.token}
+              {w.account}
               <input
                 dir="ltr"
-                name="token"
-                type="password"
-                autoComplete="current-password"
+                name="account"
+                autoComplete="username"
+                pattern={"[a-z0-9_\\-]{1,64}"}
+                required
               />
             </label>
-          )}
-          <label>
-            TOTP · 2FA
-            <input
-              name="otp"
-              dir="ltr"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              placeholder="000000"
-            />
-          </label>
-          <button disabled={busy} class="primary">
-            {busy ? tr("Connecting…") : w.login}
-            <I icon={ArrowRight} />
-          </button>
-          {error && <span role="alert">{w[error]}</span>}
-          <div class="row">
-            <I icon={LockKeyhole} size={14} />
-            <code>{location.host}</code>
-          </div>
-        </form>
+            {!sso.ready && (
+              <label>
+                {w.token}
+                <input
+                  dir="ltr"
+                  name="token"
+                  type="password"
+                  autoComplete="current-password"
+                />
+              </label>
+            )}
+            <label>
+              TOTP · 2FA
+              <input
+                name="otp"
+                dir="ltr"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                placeholder="000000"
+              />
+            </label>
+            <button disabled={busy} class="primary">
+              {busy ? tr("Connecting…") : w.login}
+              <I icon={ArrowRight} />
+            </button>
+            {error && <span role="alert">{w[error]}</span>}
+            <button
+              class="portal-register"
+              type="button"
+              disabled={busy}
+              onClick={() => registration(true)}
+            >
+              {portalWords().register} · {portalWords().invitation}
+            </button>
+            <div class="row">
+              <I icon={LockKeyhole} size={14} />
+              <code>{location.host}</code>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

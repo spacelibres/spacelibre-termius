@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { resolve, join } from "node:path";
+import { tmpdir } from "node:os";
+import { chromium } from "playwright";
+process.env.SPACELIBRE_DISABLE_UPDATES = "1";
+mkdirSync("output/playwright", { recursive: true });
+const exe = resolve(
+  "web/target/release/spacelibre-gateway" +
+    (process.platform === "win32" ? ".exe" : ""),
+);
+const cliVersion = () =>
+  execFileSync(exe, ["--version"], {
+    encoding: "utf8",
+    windowsHide: true,
+  }).trim();
+const dir = mkdtempSync(join(tmpdir(), "sl-portal-"));
+const cli = (op, ...args) =>
+  execFileSync(exe, [op, dir, ...args], {
+    encoding: "utf8",
+    windowsHide: true,
+  }).trim();
+const service = spawn(exe, ["serve", dir, "0"], {
+  stdio: ["ignore", "pipe", "inherit"],
+  windowsHide: true,
+});
+let browser;
+try {
+  const url = (
+    await createInterface({ input: service.stdout })
+      [Symbol.asyncIterator]()
+      .next()
+  ).value
+    .split(" · ")
+    .at(-1);
+  const admin = cli("add-user", "operator");
+  cli("portal-admin", "operator", "on");
+  cli("grant", "operator", "dev", "Development", "dev.invalid", "22", "worker");
+  cli("team", "operator", "ops", "write");
+  browser = await chromium.launch({
+    channel: process.env.BROWSER_CHANNEL || "chrome",
+  });
+  const page = await browser.newPage({
+    locale: "en-US",
+    viewport: { width: 1366, height: 830 },
+  });
+  page.setDefaultTimeout(15000);
+  await page.goto(url);
+  const signIn = async (user, token) => {
+    await page.locator("input[name=account]").fill(user);
+    await page.locator("input[name=token]").fill(token);
+    await page.locator("form button.primary").click();
+    await page.locator(".portal-mcp").waitFor();
+  };
+  await page.locator(".signin img").evaluate((i) => i.decode());
+  await page.waitForTimeout(350);
+  assert.equal(
+    await (await fetch(url + "/api/v1/version")).text(),
+    cliVersion(),
+  );
+  await page.screenshot({ path: "output/playwright/portal-login.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: "output/playwright/portal-mobile.png" });
+  await page.setViewportSize({ width: 1366, height: 830 });
+  await signIn("operator", admin);
+  await page.locator(".portal-admin").click();
+  page.on("dialog", (d) => d.accept());
+  await page.locator(".portal-content input[name=account]").fill("member");
+  await page.locator(".portal-content button.primary").click();
+  const invite = await page.locator("[name=issued]").inputValue();
+  assert.equal(invite.length, 43);
+  const signup = await browser.newPage({ locale: "en-US" });
+  await signup.goto(url);
+  await signup.locator(".portal-register").click();
+  await signup.locator("input[name=account]").fill("member");
+  await signup.locator("input[name=invitation]").fill(invite);
+  await signup.locator("form button.primary").click();
+  const member = await signup.locator("[name=issued]").inputValue();
+  assert.equal(member.length, 43);
+  const replay = await fetch(url + "/api/v1/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: url },
+    body: JSON.stringify({ account: "member", invitation: invite }),
+  });
+  assert.equal(replay.status, 403);
+  await signup.close();
+  await page.locator("select[name=change]").selectOption("grant");
+  await page.locator("select[name=resource]").selectOption("dev");
+  await page.locator(".portal-content button.primary").click();
+  await page.locator("[role=status]").waitFor();
+  await page.locator("select[name=change]").selectOption("read");
+  await page.locator("select[name=resource]").selectOption("ops");
+  await page.locator(".portal-content button.primary").click();
+  await page.locator("[role=status]").waitFor();
+  await page.locator(".portal-user").filter({ hasText: "member" }).waitFor();
+  assert.equal(
+    JSON.parse(readFileSync(join(dir, "account-member.json"))).teams.ops,
+    "read",
+  );
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await signIn("member", member);
+  assert.equal(await page.locator(".portal-admin").count(), 0);
+  const denied = await page.evaluate(
+    (token) =>
+      new Promise((resolve) => {
+        const s = new WebSocket("ws://" + location.host + "/session");
+        s.onopen = () => s.send(JSON.stringify({ account: "member", token }));
+        s.onmessage = (e) => {
+          const m = JSON.parse(e.data);
+          if (m.account)
+            s.send(
+              JSON.stringify({
+                rpc: 73,
+                request: { op: "portal", change: { action: "directory" } },
+              }),
+            );
+          else if (m.rpc === 73) {
+            s.close();
+            resolve(m.error);
+          }
+        };
+      }),
+    member,
+  );
+  assert.equal(denied, true);
+  await page.locator(".portal-mcp").click();
+  await page.locator(".portal-actions .primary").click();
+  const mcp = await page.locator("[name=issued]").inputValue();
+  const call = (token, extra = {}) =>
+    fetch(url + "/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        Authorization: "Bearer " + token,
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "host_inventory",
+        "MCP-Protocol-Version": "2026-07-28",
+        ...extra,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "host_inventory",
+          arguments: {},
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+        },
+      }),
+    });
+  assert.equal((await call(member)).status, 401);
+  assert.equal(
+    (await call(mcp, { Origin: "https://evil.invalid" })).status,
+    403,
+  );
+  assert.equal((await call(mcp, { "Mcp-Name": "other" })).status, 400);
+  assert.deepEqual(
+    (await (await call(mcp)).json()).result.structuredContent.hosts.map(
+      (v) => v.id,
+    ),
+    ["dev"],
+  );
+  await page.locator(".portal-actions button:not(.primary)").click();
+  await page.locator("[name=issued]").waitFor({ state: "detached" });
+  await page.locator("[role=status]").waitFor();
+  assert.equal((await call(mcp)).status, 401);
+  const log = cli("audit");
+  for (const s of [admin, invite, member, mcp]) assert.ok(!log.includes(s));
+  console.log(
+    "Operator, one-time registration, scoped host and team grants, denial, MCP HTTP, revocation and audit redaction passed",
+  );
+} finally {
+  await browser?.close();
+  service.kill();
+  if (service.exitCode === null && service.signalCode === null)
+    await new Promise((done) => service.once("exit", done));
+  rmSync(dir, { recursive: true, force: true });
+}

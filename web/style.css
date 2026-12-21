@@ -492,3 +492,120 @@ body {
     width: 100%;
   }
 }
+
+.portal-links,
+.portal-actions,
+.portal-launch,
+.portal-links a,
+.portal-token span,
+.portal-content [role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.portal-links a {
+  font-size: 14px;
+  color: var(--ink);
+  text-decoration: none;
+  padding: 7px 8px;
+  gap: 6px;
+}
+.portal-links a:hover,
+.portal-links a:focus-visible {
+  text-decoration: underline;
+}
+.portal-content,
+.portal-content form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  min-width: 0;
+}
+.portal-content {
+  padding: 20px;
+  max-height: 72dvh;
+  overflow: auto;
+}
+.portal-content :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.portal-content :is(small, code),
+.portal-token small {
+  overflow-wrap: anywhere;
+  color: var(--dim);
+}
+.portal-content [role="alert"] {
+  color: var(--bad);
+}
+.portal-actions {
+  justify-content: space-between;
+}
+.portal-user {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+.portal-token input,
+.portal-content code {
+  font:
+    14px/1.55 Consolas,
+    monospace;
+  user-select: text;
+}
+.portal-token {
+  gap: 9px;
+}
+.portal-register,
+.portal-launch button {
+  height: auto;
+  white-space: normal;
+  min-height: 34px;
+}
+.portal-launch button {
+  flex: 1;
+}
+.portal-links {
+  flex: none;
+  flex-direction: row;
+  overflow: visible;
+  align-content: center;
+}
+.portal-links a {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.web-login .web-top {
+  max-width: 1080px;
+  width: 100%;
+  margin-inline: auto;
+}
+@media (max-width: 720px) {
+  .web-login .web-top {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .web-login .web-top .grow {
+    display: none;
+  }
+  .portal-links a {
+    font-size: 12px;
+    padding: 4px 2px;
+  }
+  .web-login .web-top .portal-links {
+    width: 100%;
+    justify-content: center;
+    order: 2;
+  }
+  .web-login .web-options {
+    width: 100%;
+    justify-content: center;
+    margin-inline-start: auto;
+  }
+  .web-login .signin form {
+    padding: 24px;
+    gap: 14px;
+  }
+}

@@ -6,6 +6,22 @@
 
 运行 `spacelibre-gateway --help` 查看命令和参数，用 `spacelibre-gateway --version` 查看实际生效版本。[命令和接口速查](reference.zh-CN.md)列出命令、网关路由和配置变量。[更新指南](updates.zh-CN.md)说明如何检查更新与安排重启。管理菜单和一次性管理命令不会启动后台下载。
 
+## 托管登录与注册
+
+打开[网页门户](https://termius.spacelibre.cn)。移动端预填该地址，连接前可以修改。网站不读取桌面保险库。使用小写账号及管理员签发的 15 分钟邀请码注册，离开结果页前请私密保存访问令牌。邀请码限指定名称单次使用，签发人的权限也必须保持一致。使用账号、令牌及可选 TOTP 登录。新用户默认没有主机或团队授权。
+
+首位管理员通过私有网关目录下的 `spacelibre-gateway add-user DIR operator` 和 `spacelibre-gateway portal-admin DIR operator on` 建立。保护一次性输出。只有服务端命令行可以授予和移除该角色。请先通过命令行配置管理员可用的可信主机和可写团队。使用 `portal-admin DIR operator off` 取消管理权限。托管环境下使用服务身份并设置正确的家目录和数据目录后执行账号命令。
+
+「用户管理」每页列出 25 个账号。按名称邀请或取消邀请，重新签发会替换旧邀请码。选择非管理员账号后，确认主机授权、按 ID 撤权、团队只读或读写权限、移除成员或停用账号。管理员可分配自己有权使用的主机定义和可写团队，不复制私钥和受管密钥绑定。受影响的连接在复核时结束。命令行轮换令牌可重新启用账号。不能在此修改自己或其他管理员。SSH 授权允许操作远端终端，还应在远端配置最小权限。
+
+注册使用同源 `POST /api/v1/register`。管理和 MCP 操作使用已认证 WebSocket。通过 `GET /api/v1/version` 查看部署版本。详见[部署说明](updates.zh-CN.md)和[技能目录](https://github.com/spacelibres/spacelibre-termius/tree/main/skills)。
+
+## 托管 MCP 接入
+
+1. 登录后打开 MCP，签发独立的 Bearer 令牌，有效期一小时。重新签发会替换旧令牌，选择撤销可以移除。每次请求均核对账号启用状态与账号指纹。
+2. 在可信客户端配置 [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) 地址 `https://termius.spacelibre.cn/mcp`，令牌从私有存储读取。不要将登录令牌、邀请码或 SSH 口令交给工具。接口为无状态 POST/JSON，请求上限 4 KiB，拒绝跨站浏览器来源，不提供 SSE、OAuth 登录或远程命令工具。支持旧版初始化和 2026-07-28 逐请求元数据。新协议须让版本、方法和工具名请求头与正文一致。
+3. 以空对象调用 `app_info`、`ssh_engine` 或 `host_inventory`，结果仅反映网关和签发账号可用的主机。撤销后确认旧令牌返回 401。审计不记录令牌值或工具返回的内容。
+
 ## 本机 MCP 标准输入输出
 
 在私密终端使用原生网关。浏览器、移动壳和 WASM 不启动子进程。这些命令不开启网络监听。服务端仅提供工具，支持 [MCP stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) 的 2026-07-28 逐请求元数据，以及 2025-11-25、2025-06-18 和 2025-03-26 初始化握手。
@@ -18,7 +34,7 @@
 
 - `spacelibre-gateway mcp-server` 提供 `app_info` 和 `ssh_engine`，参数均为空对象。后者执行固定的本机诊断，也可使用 `spacelibre-gateway --ssh-info`。两者均不连接主机、不执行远端命令、不访问远端文件、不读取桌面保险库。
 - 只有打算披露主机授权清单的管理员才应使用 `spacelibre-gateway mcp-server DIR account`。该模式增加单一固定本地账户的 `host_inventory`。每次调用都重新核对账户，返回主机 ID、名称、地址、端口和用户名。所连接的 MCP 宿主无需交互登录即可读取这些元数据。配置中不要放令牌、口令或密钥。请勿共享网关目录。
-- `mcp-list` 和 `mcp-call` 启动操作者指定的本地程序。必须使用可信可执行文件的绝对路径，Windows 需使用 EXE，路径后可传入参数。每次调用前先检查工具。即使客户端只传递选定的系统环境变量，子进程仍有当前系统账户的权限。工具返回内容不可信，客户端不会自动执行返回的指令。不提供 HTTP 传输和远端 Shell 工具。
+- `mcp-list` 和 `mcp-call` 启动操作者指定的本地程序。必须使用可信可执行文件的绝对路径，Windows 需使用 EXE，路径后可传入参数。每次调用前先检查工具。即使客户端只传递选定的系统环境变量，子进程仍有当前系统账户的权限。工具返回内容不可信，客户端不会自动执行返回的指令。本机客户端只支持 stdio，托管 HTTP 服务端单独提供。没有远端 Shell 工具。
 
 在 Windows PowerShell 本机联调两端。
 

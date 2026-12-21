@@ -4,6 +4,8 @@
 
 ## 集成检查
 
+网页测试包含离线 Webhook 验证和隔离的浏览器注册与 MCP 测试。使用与 CI 相同的 Python 3.13。SFTP 测试服务独立规范化虚拟 POSIX 路径，不依赖 Windows 盘符语义。按功能同步维护 `skills/` 中四套双语技能，验证 SKILL.md 元数据、指南链接和凭据处理。网站变更检查桌面和移动宽度，并单独验证真实 Webhook。
+
 Windows 工作流在解压前验证 Windows x64 wasm-bindgen CLI 归档的 SHA-256，版本和摘要须一起更新。CI 中的 SSH 测试服务允许两次连接间隔最多 180 秒。Windows 工作流安装与锁定的 Playwright 版本匹配的 Chromium。复现时运行 `npx playwright install chromium`，设置 `CI=true` 与 `BROWSER_CHANNEL=chromium`，再跑界面与网关测试。托管环境单项界面操作限时 20 秒，网关流程总计 180 秒。本地默认桌面操作 4 秒、网页操作 8 秒、网页总计 80 秒。核对渲染后提示符跳转和取消后恢复队列。集成失败时即使已有安装包也要暂停发布。
 
 主分支推送和拉取请求通过只读仓库权限运行[集成工作流](../.github/workflows/integration.yml)。Windows 覆盖界面、类型、桌面 Rust、回环 SSH/SFTP、WASM、网关、MCP 和浏览器流程。RustSec 与 npm 依赖检查另有每周定时任务。停止维护的包和已知漏洞应分别评估。在隔离的 Linux 目标依赖解析中，使用本项目锁定的 keyring 3.6.3 功能组合实际选中 dbus-secret-service 4.2.1。可选的异步后端和 zbus 相关包仍可能出现在锁文件。迁移系统密钥环后端前，请保持原密钥标识并验证已有保险库可读。

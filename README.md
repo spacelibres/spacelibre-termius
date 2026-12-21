@@ -8,6 +8,12 @@ Manage SSH connections, keep several terminals visible and copy files between se
 
 Administrators can [bind a dedicated SSH key](docs/web.md#managed-ssh-identities) to a manual gateway grant with a verified host key. The browser cannot choose a key path. Interactive SSH remains the default.
 
+## Website and operator skills
+
+Open [termius.spacelibre.cn](https://termius.spacelibre.cn) for invited registration, SSH login, team and host grants and MCP access. The mobile launcher starts with this editable HTTPS address. A person with access to the gateway can see terminal data. Use only gateways you trust. Desktop connections remain local. See [registration and MCP](docs/web.md).
+
+The [skill directory](https://github.com/spacelibres/spacelibre-termius/tree/main/skills) contains four bilingual skills for desktop and SFTP, gateway operations, MCP and release deployment. Copy the desired skill folder to your skill directory. Skills contain instructions, never credentials.
+
 ## Local MCP tools
 
 The native gateway includes an MCP server and client. Run `spacelibre-gateway --ssh-info` to check the installed SSH engine. See [MCP setup](docs/web.md) for an account-free stdio server, opt-in host inventory and client commands. Desktop settings offer the same diagnostics. [Transfer controls](docs/features.md) include optional byte comparison and a second check before publishing remote edits.
