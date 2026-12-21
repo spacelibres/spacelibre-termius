@@ -30,6 +30,7 @@ if ($Release) {
     Invoke-CheckedStep cargo @('test','--manifest-path','web/Cargo.toml','--target-dir','web/target','--release','--locked')
     Invoke-CheckedStep npm.cmd @('run','test:web')
     Invoke-CheckedStep node @('tests/mobile.mjs')
+    Invoke-CheckedStep node @('tests/mobile-https.mjs')
     Invoke-CheckedStep cargo @('build','--locked','--release')
     Invoke-CheckedStep cargo @('test','--locked','--release','--','--include-ignored')
     $exe = Get-Item -LiteralPath (Join-Path $target 'release/spacelibre-termius.exe')

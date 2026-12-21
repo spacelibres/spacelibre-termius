@@ -104,7 +104,7 @@ ansible-inventory -i /usr/bin/spacelibre-gateway --list
 
 Android 和 iOS 客户端启动时输入完整地址，例如 `https://ssh.example.org`。使用 ASCII 域名或标准 IPv4，可指定 HTTPS 端口。部署在根路径，证书须受设备信任。不能在地址中携带账号、授权参数、路径或片段。进入后在顶部核对主机名，点击顶部的 × 断开当前网关并返回。断开之前请先保存改动。主页面限制在选择的网关，跨站跳转和文件下载受限。通过终端工具栏把日志归档到加密保险库，可在电脑上查看。
 
-在仓库根目录执行 `npm ci` 和 `node tests/mobile.mjs` 可用 Chrome 检查多语言地址输入页。Android 构建使用 JDK 17、Android SDK 35 和 Build Tools 35.0.0，运行 `bash mobile/android/build.sh`。iOS 模拟器版本在 Apple Silicon Mac 上使用 Xcode，运行 `bash mobile/ios/build.sh`。
+在仓库根目录执行 `npm ci` 和 `node tests/mobile.mjs` 可用 Chrome 检查多语言地址输入页。构建网关并生成移动入口后，可用 `node tests/mobile-https.mjs` 在回环地址验证 HTTPS、WSS 和保险库入口，此测试需 OpenSSL。Android 构建使用 JDK 17、Android SDK 35 和 Build Tools 35.0.0，运行 `bash mobile/android/build.sh`。iOS 模拟器版本在 Apple Silicon Mac 上使用 Xcode，运行 `bash mobile/ios/build.sh`。
 
 ## 可选外部服务
 
