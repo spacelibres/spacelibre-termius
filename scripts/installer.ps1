@@ -15,6 +15,8 @@ $gateway=Get-Item -LiteralPath 'web/target/release/spacelibre-gateway.exe'
 & "$PSScriptRoot/check-runtime.ps1" -Path @($exe.FullName,$gateway.FullName)
 & $gateway.FullName --update-probe $version
 if ($LASTEXITCODE -ne 0) { throw 'Rebuild the gateway with npm run gateway' }
+node scripts/docs.mjs --package
+if ($LASTEXITCODE -ne 0) { throw 'Failed to prepare the bundled guides' }
 # Build a standalone uninstaller first, including on NSIS 3.04. Only sign copies.
 $stage=New-Item -ItemType Directory -Path ("output/windows-stage-"+[guid]::NewGuid().ToString('N'))
 $generator=Join-Path $stage.FullName 'make-uninstaller.exe'
@@ -102,7 +104,7 @@ if ($Sign) {
     $enable=Copy-Item -LiteralPath $exe.FullName -Destination (Join-Path $stage.FullName "$prefix-enable-updates.exe") -PassThru
     & $signer -Mode Verify -Path $enable.FullName
     $zip=Join-Path $stage.FullName "$prefix.zip"
-    Compress-Archive -LiteralPath @($exe.FullName,'README.md','CHANGELOG.md','docs/features.md','docs/web.md',$gateway.FullName,'output/THIRD-PARTY-NOTICES.txt') -DestinationPath $zip
+    Compress-Archive -LiteralPath @($exe.FullName,'output/manual/README.md','output/manual/CHANGELOG.md','output/manual/features.md','output/manual/web.md',$gateway.FullName,'output/THIRD-PARTY-NOTICES.txt') -DestinationPath $zip
     Copy-Item -LiteralPath $enable.FullName,$zip -Destination $out.FullName -Force
 }
 $published=Copy-Item -LiteralPath $setup.FullName -Destination $out.FullName -Force -PassThru

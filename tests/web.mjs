@@ -19,6 +19,17 @@ const gateway = resolve(
   "web/target/release/spacelibre-gateway" +
     (process.platform === "win32" ? ".exe" : ""),
 );
+const usage = execFileSync(gateway, ["--help"], { encoding: "utf8" }).trim();
+assert(
+  readFileSync("docs/reference.md", "utf8")
+    .replaceAll("\r\n", "\n")
+    .includes(usage.replaceAll("\r\n", "\n")),
+  "Gateway help and documentation disagree",
+);
+assert.equal(
+  execFileSync(gateway, ["--version"], { encoding: "utf8" }).trim(),
+  JSON.parse(readFileSync("package.json")).version,
+);
 const admin = (op, ...args) =>
   execFileSync(gateway, [op, temp, ...args], { encoding: "utf8" }).trim();
 const bg = (exe, args) =>

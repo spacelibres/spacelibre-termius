@@ -2,6 +2,8 @@
 
 浏览器使用 Rust WebAssembly 管理会话和消息，原生网关提供网页、WebSocket 和系统 OpenSSH。网关运行在能访问目标主机的电脑上。客户端只需支持 WebAssembly 与 WebSocket 的现代浏览器。桌面端可独立运行。
 
+运行 `spacelibre-gateway --help` 查看命令和参数，用 `spacelibre-gateway --version` 查看实际生效版本。[命令和接口速查](reference.md)列出命令、网关路由和配置变量。[更新指南](updates.md)说明如何检查更新与安排重启。管理菜单和一次性管理命令不会启动后台下载。
+
 ## 本机快速开始
 
 1. 确认网关电脑已安装系统 OpenSSH 客户端。Windows 在开始菜单打开 **spacelibre SSH Web**，或双击便携包中的 `spacelibre-gateway.exe`。Ubuntu 在终端运行 `spacelibre-gateway`。macOS 在终端运行 `"/Applications/spacelibre SSH.app/Contents/Helpers/spacelibre-gateway"`。
@@ -45,7 +47,7 @@ spacelibre-gateway disable "$dir" alice
 ## 使用边界
 
 - 网关和 HTTPS 代理可接触终端输入和远程口令，必须由可信管理员维护。SSH 连接从网关发起。使用独立远端账号及主机侧权限控制。授权列表只限制首个 SSH 目标，不限制远端 Shell 内的操作。
-- 每个账号最多同时登录 4 个浏览器连接，每个连接最多 8 个终端，整个服务最多 64 个 WebSocket 连接。连续 30 分钟没有终端操作或连接满 8 小时会退出。约每 3 秒重新检查授权。断线关闭终端，长任务请在远端使用终端复用器。
+- 每个账号最多同时登录 4 个浏览器连接，每个连接最多 8 个终端，整个服务最多 64 个 WebSocket 连接。连续 30 分钟没有终端操作或有效交互请求，或连接满 8 小时会退出。终端输出、心跳、团队列表和保险库同步不会重置空闲计时。每条 WebSocket 消息或帧上限为 100000 字节。约每 3 秒重新检查授权。断线关闭终端，长任务请在远端使用终端复用器。
 - 浏览器支持密码与键盘交互认证、终端查找、复制粘贴和 ANSI 导出。导出的明文可能含有敏感信息。浏览器不开放网关本机 Shell、桌面保险库、私钥、代理转发、端口转发、串口或 SFTP。网关账号与操作系统账号相互独立。协作权限和加密保险库仅适用于同一网关的用户。
 - 桌面和浏览器界面提供 22 种语言、23 个选项。管理菜单为中英双语。浏览器中显示的系统 SSH 提示使用网关的语言。远程部署前请验证 HTTPS、来源限制、网络访问控制、日志脱敏和撤权行为。
 
@@ -78,7 +80,7 @@ spacelibre-gateway team "$dir" charlie ops remove
 - 在本机受保护的终端选择菜单 `9` 或运行 `spacelibre-gateway totp-enable "$dir" alice`。将输出的私密 otpauth URI 导入验证器。登录时输入 6 位 TOTP。每 30 秒仅接受当前时间步的验证码，每步最多 5 次，成功后不能重用。需要校准系统时间。丢失设备由本机管理员用菜单 `10` 停用并重新绑定。账号文件含可恢复的验证器种子，需限制文件访问权限。
 - 菜单 `11`、`spacelibre-gateway audit "$dir"` 或 `spacelibre-gateway audit "$dir" alice` 可查看全局或单一账号作为操作人的记录。管理员操作显示为 `@admin`。私有目录中的 `audit.jsonl` 记录 Unix 秒、操作人、操作和资源，涵盖登录、授权、打开终端请求、共享、API 和保险库读写。记录请求不代表远端认证成功。不会记录终端内容、访问令牌或密钥。存储管理员可改写文件，生产环境需独立转存和轮转。
 - 已部署 SAML 服务提供方的环境可采用受信反向代理。使用独立 HTTPS 域名，在网关私有目录中新建 `sso.json`，包含字符串 `proxy_secret`（至少 32 个字符，使用随机生成的独立秘密）和 `domains`（例如 `["example.org"]`，精确匹配）。用 `spacelibre-gateway sso-link "$dir" alice alice@example.org` 绑定已有账号。绑定后拒绝该账号的令牌登录。通过代理后在登录页填账号、留空令牌，若启用了 TOTP 则照常填写。用 `sso-unlink` 恢复令牌登录并轮换令牌。
-- **代理负责验证身份**。由可信服务提供方验证 SAML 签名、接收方、时效、重放及已验证邮箱。代理必须删除用户传入的 `X-Spacelibre-Proxy`、`X-Spacelibre-Email`，并且只在通过验证后向 WebSocket 升级及 API 请求注入网关共享秘密和真实邮箱。禁止将秘密返回浏览器或写入日志。普通的转发配置不会启用此功能。网关不直接解析 SAML XML。身份提供方注销后，已有连接需要在网关撤权或断开。
+- **代理负责验证身份**。由可信服务提供方验证 SAML 签名、接收方、时效、重放及已验证邮箱。代理必须删除用户传入的 `X-Spacelibre-Proxy`、`X-Spacelibre-Email`，并且只在通过验证后向 WebSocket 升级及 API 请求注入网关共享秘密和真实邮箱。禁止将秘密返回浏览器或写入日志。普通的转发配置不会启用此功能。此代理模式下由代理处理 SAML XML。启用下节的直接登录模式时，网关会自行处理 SAML 响应。身份提供方注销后，已有连接需要在网关撤权或断开。
 
 ## 网关直接登录 SAML 2.0
 
@@ -91,7 +93,7 @@ spacelibre-gateway team "$dir" charlie ops remove
 
 ## API Bridge 和 Ansible
 
-在网关站点对 `/api/v1/hosts` 或 `/api/v1/inventory` 发送 JSON POST，字段为 `account`、`token`、可选的 `otp`。仅返回当前账号可访问的目标及其 SSH 用户名、端口。SSO 需要经过同一受信代理。避免将凭据写入 URL、脚本、日志。接口不执行远程命令。
+在网关站点对 `/api/v1/hosts` 或 `/api/v1/inventory` 发送 JSON POST，字段为 `account`、`token`、可选的 `otp`。仅返回当前账号可访问的目标及其 SSH 用户名、端口。这两个接口的 SSO 仅支持受信代理，不能使用浏览器直连 SAML 的一次性票据。JSON 请求体上限为 4096 字节。避免将凭据写入 URL、脚本、日志。接口不执行远程命令。
 
 管理员可运行 `spacelibre-gateway inventory "$dir" alice > inventory.json` 生成 Ansible 动态清单脚本的 JSON 输出。Ansible 通过控制节点自身的 SSH 凭据连接。不要将此 JSON 当成带密钥的配置文件分发给他人。
 
@@ -117,7 +119,7 @@ Android 和 iOS 客户端启动时输入完整地址，例如 `https://ssh.examp
 
 ## 可选外部服务
 
-这些命令只能从网关电脑的本机终端执行。在对应命令的环境中单独提供所需设置，勿在长期运行的 `serve` 进程内设置云端 API 密钥。下文的 `"$dir"` 是网关私有目录。先在测试环境核对目标，再对生产主机授权。示例中的账号、主机、域名和计划均需替换。
+下列管理命令在网关电脑的本机终端执行。网页用户使用另行授权的 AI 助手及工单界面。在对应命令的环境中单独提供所需设置，勿在长期运行的 `serve` 进程内设置云端 API 密钥。下文的 `"$dir"` 是网关私有目录。先在测试环境核对目标，再对生产主机授权。示例中的账号、主机、域名和计划均需替换。
 
 ### 云主机
 
@@ -156,7 +158,7 @@ spacelibre-gateway cloud-watch "$dir" aws alice operator i-abcdef,i-123456
 
 - 本机模式使用 [Ollama](https://docs.ollama.com/api/generate) 的回环地址，默认端口 11434，可配置数字字段 `port`。请选择已安装且可信的本地模型。
 - 云端模式设置 `provider` 为 `openai`，指定账号可使用的文本模型，在网关进程的密钥管理环境中配置 `OPENAI_API_KEY`。请求会把草稿传给 [OpenAI Responses API](https://developers.openai.com/api/docs/guides/text)，使用 `store=false`，可能产生费用。仍需核对服务提供商的数据保留和合规条款。未授权账号默认关闭。
-- 每个账号按 UTC 日期存储请求次数，失败请求也计入；每个网关最多四个并发请求。审计记录账号和服务名，不记录问题和回答。更换模型或名单后用户需重新登录。请求在等待时不会阻塞终端数据收发。
+- 每日限额 `daily_limit` 允许 1 至 10000 次。每个账号按 UTC 日期记录次数，扣除配额后模型请求失败仍计入。问题最多 16 KiB，回答最多 32 KiB，网关最多同时处理四个请求。审计记录账号和服务名，不记录问题和回答。更换模型或名单后用户需重新登录。请求在等待时不会阻塞终端数据收发。
 
 ### 订阅与企业工单
 
@@ -202,4 +204,4 @@ npm run gateway
 npm run test:web
 ```
 
-构建将 `web/dist` 嵌入 `web/target/release/spacelibre-gateway`（Windows 带 .exe）。仅部署静态文件无法建立 SSH。自动验证需要 Chrome、Python 和 Paramiko，使用临时目录和回环 SSH 服务。
+构建将 `web/dist` 嵌入 `web/target/release/spacelibre-gateway`（Windows 带 .exe）。仅部署静态文件无法建立 SSH。自动验证需要 Chrome、Python 和 Paramiko。网关测试还会核对实际二进制的帮助和版本输出与仓库文档。SSH 测试使用临时目录和回环 SSH 服务。

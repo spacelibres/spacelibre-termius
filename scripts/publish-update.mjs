@@ -1,10 +1,13 @@
 // The published-release webhook supplies metadata, never code or URLs to execute.
 import { readFileSync, writeFileSync } from "node:fs";
-import { verify } from "node:crypto";
+import { createHash, verify } from "node:crypto";
 import assert from "node:assert/strict";
 const release = JSON.parse(readFileSync(process.argv[2]));
 const version = JSON.parse(readFileSync("package.json")).version;
-assert(!release.draft && !release.prerelease);
+const draft = process.argv[4] === "--check-draft";
+assert.equal(process.argv.length, draft ? 5 : 4);
+assert.equal(release.draft, draft);
+assert.equal(release.prerelease, false);
 assert.equal(release.tag_name, "v" + version);
 const prefix = "spacelibre-ssh-" + version + "-";
 const sealed = readFileSync(process.argv[3]);
@@ -27,18 +30,38 @@ assert(
 const data = JSON.parse(bytes);
 assert.equal(data.schema, "spacelibre-ssh/1");
 assert.equal(data.version, version);
-function checkAsset(suffix, signed) {
-  const asset = release.assets.find((a) => a.name === prefix + suffix);
+const expected = new Set();
+function checkAsset(suffix, signed, name = prefix + suffix) {
+  expected.add(name);
+  const asset = release.assets.find((a) => a.name === name);
   assert(asset && asset.state === "uploaded", suffix);
   assert.equal(asset.size, signed.bytes);
   assert.equal(asset.digest, "sha256:" + signed.sha256);
 }
-checkAsset("windows-x64-setup.exe", data.windowsArtifacts.setup);
-checkAsset("windows-x64.zip", data.windowsArtifacts.portable);
-checkAsset(
-  "windows-x64-enable-updates.exe",
-  data.targets["windows-x64"].files[0],
-);
+if (data.distribution === "in-app-only") {
+  assert(!data.windowsArtifacts);
+  for (const suffix of [
+    "linux-amd64.deb",
+    "macos-universal.pkg",
+    "android-preview.apk",
+    "ios-simulator-arm64.zip",
+  ])
+    checkAsset(suffix, data.downloads[suffix]);
+  const identity = {
+    bytes: sealed.length,
+    sha256: createHash("sha256").update(sealed).digest("hex"),
+  };
+  checkAsset("update.signed", identity);
+  checkAsset("index", identity, "spacelibre-update-v1.json");
+} else {
+  assert.equal(data.distribution, undefined);
+  checkAsset("windows-x64-setup.exe", data.windowsArtifacts.setup);
+  checkAsset("windows-x64.zip", data.windowsArtifacts.portable);
+  checkAsset(
+    "windows-x64-enable-updates.exe",
+    data.targets["windows-x64"].files[0],
+  );
+}
 for (const [platform, files] of Object.entries(
   JSON.parse(readFileSync("updates/files.json")),
 )) {
@@ -46,4 +69,9 @@ for (const [platform, files] of Object.entries(
   checkAsset(platform + ".update", signed);
   assert.equal(signed.files.length, files.length);
 }
-writeFileSync("spacelibre-update-v1.json", sealed);
+if (data.distribution === "in-app-only") {
+  // No standalone Windows installer, migration tool or portable archive in this channel.
+  assert.equal(release.assets.length, expected.size);
+  assert(release.assets.every((a) => expected.has(a.name)));
+}
+if (!draft) writeFileSync("spacelibre-update-v1.json", sealed);

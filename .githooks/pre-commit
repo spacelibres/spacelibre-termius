@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+git diff --cached --check
+git cat-file -e :scripts/docs.mjs
+git show :scripts/docs.mjs | node --input-type=module - --staged

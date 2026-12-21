@@ -1,4 +1,4 @@
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import {
   mkdtempSync,
   readFileSync,
@@ -68,12 +68,12 @@ const release = {
 const write = (path, obj) =>
   writeFileSync(join(root, path), JSON.stringify(obj));
 const output = join(root, "spacelibre-update-v1.json");
-function run(info, auth = sealed) {
+function run(info, auth = sealed, ...args) {
   write("release.json", info);
   write("signed", auth);
   return spawnSync(
     process.execPath,
-    [resolve("scripts/publish-update.mjs"), "release.json", "signed"],
+    [resolve("scripts/publish-update.mjs"), "release.json", "signed", ...args],
     { cwd: root, encoding: "utf8" },
   );
 }
@@ -94,13 +94,9 @@ try {
     { tag_name: "v0.0.0" },
     { assets: assets.slice(1) },
     { assets: assets.slice(0, -1) },
-    ...assets
-      .slice(-3)
-      .map((entry) => ({
-        assets: assets.map((a) =>
-          a === entry ? { ...a, digest: "wrong" } : a,
-        ),
-      })),
+    ...assets.slice(-3).map((entry) => ({
+      assets: assets.map((a) => (a === entry ? { ...a, digest: "wrong" } : a)),
+    })),
     { assets: assets.map((a) => ({ ...a, digest: "wrong" })) },
   ]) {
     assert.notEqual(run({ ...release, ...change }).status, 0);
@@ -110,7 +106,70 @@ try {
   const ok = run(release);
   assert.equal(ok.status, 0, ok.stderr);
   assert.deepEqual(JSON.parse(readFileSync(output)), sealed);
-  console.log("Release webhook validation passed");
+  // The update-only decision is inside the signature. A missing installer alone
+  // must never change the publishing policy.
+  const prefix = "spacelibre-ssh-" + version + "-";
+  const downloads = Object.fromEntries(
+    [
+      "linux-amd64.deb",
+      "macos-universal.pkg",
+      "android-preview.apk",
+      "ios-simulator-arm64.zip",
+    ].map((s) => [s, { bytes: 10, sha256: "c".repeat(64) }]),
+  );
+  function authorize(extra) {
+    const raw = Buffer.from(
+      JSON.stringify({
+        schema: "spacelibre-ssh/1",
+        version,
+        targets,
+        downloads,
+        ...extra,
+      }),
+    );
+    return {
+      payload: raw.toString("base64"),
+      signature: sign(null, raw, privateKey).toString("base64"),
+    };
+  }
+  const auth = authorize({ distribution: "in-app-only" });
+  const text = JSON.stringify(auth);
+  const index = {
+    state: "uploaded",
+    size: Buffer.byteLength(text),
+    digest: "sha256:" + createHash("sha256").update(text).digest("hex"),
+  };
+  const list = [
+    ...assets.slice(0, 3),
+    ...Object.keys(downloads).map((s) => ({ ...assets[0], name: prefix + s })),
+    { ...index, name: prefix + "update.signed" },
+    { ...index, name: "spacelibre-update-v1.json" },
+  ];
+  const info = { ...release, assets: list };
+  const draft = { ...info, draft: true };
+  rmSync(output);
+  assert.notEqual(run(info, authorize({})).status, 0);
+  assert.notEqual(run(info, authorize({ distribution: "unknown" })).status, 0);
+  assert.notEqual(run(draft, auth).status, 0);
+  assert.notEqual(run(info, auth, "--check-draft").status, 0);
+  const checked = run(draft, auth, "--check-draft");
+  assert.equal(checked.status, 0, checked.stderr);
+  for (const extra of assets.slice(-3))
+    assert.notEqual(run({ ...info, assets: [...list, extra] }, auth).status, 0);
+  for (const entry of list) {
+    const broken = list.map((a) =>
+      a === entry ? { ...a, digest: "wrong" } : a,
+    );
+    assert.notEqual(
+      run({ ...draft, assets: broken }, auth, "--check-draft").status,
+      0,
+    );
+  }
+  assert.throws(() => readFileSync(output), { code: "ENOENT" });
+  const published = run(info, auth);
+  assert.equal(published.status, 0, published.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(output)), auth);
+  console.log("Full release and in-app-only draft/webhook validation passed");
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

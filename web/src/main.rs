@@ -37,7 +37,8 @@ use tokio::{
     time::timeout,
 };
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
-const USAGE: &str = "spacelibre-gateway <command> <private-directory> ...
+const USAGE: &str = "spacelibre-gateway [command] [arguments...]
+  --help | --version
   --check-update | --update-status | --auto-update-on | --auto-update-off
   add-user DIR account    (prints a new access token once)
   rotate DIR account      (invalidates previous token)
@@ -274,6 +275,10 @@ async fn run() -> Result<()> {
     }
     if matches!(args.first().map(String::as_str), Some("--list" | "--host")) {
         return services::ansible(&args);
+    }
+    if args == ["--help"] {
+        println!("{USAGE}");
+        return Ok(());
     }
     if args == ["--version"] {
         println!("{}", env!("CARGO_PKG_VERSION"));

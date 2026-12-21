@@ -13,6 +13,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - run: node scripts/docs.mjs --history
+      - run: node scripts/history.mjs --committed
       - name: Verify release signature and all uploaded payloads
         env:
           GH_TOKEN: ${{ github.token }}

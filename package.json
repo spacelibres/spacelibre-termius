@@ -1,9 +1,16 @@
 {
   "name": "spacelibre-termius",
-  "version": "0.0.30",
+  "version": "0.0.31",
   "private": true,
   "type": "module",
   "scripts": {
+    "prepare": "node scripts/install-hooks.mjs",
+    "docs:sync": "node scripts/docs.mjs --write",
+    "docs:check": "node scripts/docs.mjs",
+    "docs:staged": "node scripts/docs.mjs --staged",
+    "docs:history": "node scripts/docs.mjs --history",
+    "publish:update": "node scripts/release-update.mjs --publish",
+    "test:docs": "node tests/docs.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && node scripts/icon.mjs",
     "desktop": "npm run build && cargo run --locked",

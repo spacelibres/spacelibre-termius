@@ -51,7 +51,11 @@ for (const [index, commit] of commits.entries()) {
   assert.equal(git("cat-file", "-t", tag), "tag", tag);
   assert.equal(git("rev-parse", tag + "^{}"), commit, tag);
 }
-const current = JSON.parse(readFileSync("package.json")).version;
+const current = JSON.parse(
+  process.argv.includes("--committed")
+    ? git("show", "HEAD:package.json")
+    : readFileSync("package.json"),
+).version;
 const expected =
   "0.0." + (commits.length + Number(process.argv.includes("--pending")));
 assert.equal(current, expected);

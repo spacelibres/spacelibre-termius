@@ -16,7 +16,7 @@ lipo -create web/target/{aarch64,x86_64}-apple-darwin/release/spacelibre-gateway
 lipo "$gateway" -verify_arch arm64 x86_64
 codesign --force --sign - "$gateway"
 test "$("$gateway" --version)" = "$version"
-cp README.md CHANGELOG.md docs/features.md docs/web.md output/THIRD-PARTY-NOTICES.txt "$app/Contents/Resources/"
+cp output/manual/{README,CHANGELOG,features,web}.md output/THIRD-PARTY-NOTICES.txt "$app/Contents/Resources/"
 icons=$(mktemp -d)/app.iconset
 mkdir "$icons"
 for n in 16 32 128 256 512; do

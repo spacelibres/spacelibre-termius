@@ -8,7 +8,7 @@ install -Dm755 web/target/release/spacelibre-gateway "$root/usr/bin/spacelibre-g
 install -Dm644 dist/app.png "$root/usr/share/icons/hicolor/256x256/apps/spacelibre-termius.png"
 install -Dm644 packaging/spacelibre-termius.desktop "$root/usr/share/applications/spacelibre-termius.desktop"
 mkdir -p "$root/DEBIAN" "$root/usr/share/doc/spacelibre-termius"
-cp README.md CHANGELOG.md docs/features.md docs/web.md output/THIRD-PARTY-NOTICES.txt "$root/usr/share/doc/spacelibre-termius/"
+cp output/manual/{README,CHANGELOG,features,web}.md output/THIRD-PARTY-NOTICES.txt "$root/usr/share/doc/spacelibre-termius/"
 cat > "$root/DEBIAN/control" <<EOF
 Package: spacelibre-termius
 Version: $version

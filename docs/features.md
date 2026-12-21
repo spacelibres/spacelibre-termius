@@ -7,20 +7,22 @@
 | 功能 | 本项目实现 | 验证与边界 |
 | --- | --- | --- |
 | 跨平台安装 | Windows x64 NSIS 和便携 ZIP、Ubuntu 24.04 amd64 DEB、macOS Intel / Apple Silicon 通用 PKG | Windows 验证安装、卸载和启动。Linux 和 macOS 通过 CI 构建和包内容检查，未实机逐项验收桌面交互 |
+| 应用内更新 | 桌面端和网关服务定时检查正式版，支持手动检查和停用下载。校验更新清单与程序，在下次启动时切换版本 | Windows 使用隔离测试程序验证线上下载、启动及损坏回退。网关重启后网页重新加载 WASM。移动原生外壳独立分发，详见[更新指南](updates.md) |
+| Windows 发布者签名 | 使用本机证书或 Microsoft Artifact Signing，测试包和正式包分开存放 | 已使用微软签名样本和未签名样本测试发布者校验，尚未完成本项目公开签名。应用内更新单独校验 Ed25519 签名，缺少发布者证书时不提供新的 Windows 独立下载。v0.0.29 历史附件仍未签名，详见[签名说明](windows-signing.md) |
 | 浏览器与多用户 | [Rust WASM 及网关](web.md)、账号令牌、逐主机授权、撤权、独立已知主机文件、SSH 标签页 | Chrome 双用户回环验证。网关可接触终端内容。仅密码与键盘交互认证。浏览器无 SFTP、端口转发或本机终端 |
-| SSH 交互终端 | Windows OpenSSH、ConPTY、xterm.js、重连、查找、复制粘贴 | 真实本机 SSH 子进程通过公钥、密码、HTTP 与 SOCKS5 代理登录。WebView2 的真实终端冒烟测试使用 CMD。未逐项验证远端全屏 TUI |
+| SSH 交互终端 | 系统 OpenSSH、Windows ConPTY 或 Unix PTY、xterm.js、重连、查找、复制粘贴 | 真实本机 SSH 子进程通过公钥、密码、HTTP 与 SOCKS5 代理登录。WebView2 的真实终端冒烟测试使用 CMD。未逐项验证远端全屏 TUI |
 | SFTP | 双栏、多选、上传下载队列、进度、暂停、继续、取消、双向断点续传、建目录、重命名、删除、chmod、文本编辑 | 回环测试覆盖传输、续传与内容冲突、中文、原子替换、目录操作和 chmod 报文。测试服务器模拟 POSIX 权限，队列交互使用模拟 IPC，暂停取消另用 Rust 字节流验证。暂不含递归、队列持久化和远端对远端 |
-| 本地终端、Telnet、串口、Mosh | PowerShell、CMD、WSL；Telnet 基础选项协商；COM 8N1；调用外部 mosh.exe | 已验证 CMD 和 Telnet 分包协商。WSL、真实串口和 Mosh 服务器未实测 |
+| 本地终端、Telnet、串口、Mosh | Windows 的 PowerShell、CMD、WSL，Unix 的系统 Shell，Telnet 基础选项协商，串口 8N1，外部 mosh 或 mosh.exe | 已验证 CMD 和 Telnet 分包协商。WSL、真实串口和 Mosh 服务器未实测 |
 | 端口转发 | 本地、远程、动态 SOCKS 的独立会话 | 三种模式均已通过 Windows OpenSSH 子进程的 IPv4 回环双向数据测试。IPv6 只验证参数格式，跨网络和长连接待实测 |
 | 连接选项 | 跳板链、Agent 和 X11 转发、保活、SetEnv、启动命令 | 主要验证参数。环境变量依赖服务端 AcceptEnv，启动命令面向 POSIX shell |
 | 代理 | HTTP CONNECT、SOCKS5 | 两者均已验证实际代理子进程和回环 SSH 登录。暂不支持代理认证 |
 | 主机、分组与身份 | 嵌套分组，端口、跳板和身份继承，标签、收藏、搜索、复制、导入配置 | 浏览器测试使用模拟 IPC，检查保存和继承。导入仅覆盖具体 Host 的常用字段 |
 | 密钥与认证 | 指定私钥路径、SSH 证书、系统 Agent、ssh-keygen、FIDO2 算法入口、绑定目标的可选密码 | 公钥与密码通过本机测试。证书、硬件密钥、交互式 Windows 凭据提示均未实测 |
 | 主机指纹 | OpenSSH 主机校验、只读 known_hosts、SHA256 指纹搜索与复制、CA 和吊销标记 | 已验证保存密码时首次拒绝、确认、可信重连以及密钥变更拒绝。未知指纹的非交互连接被拒绝。临时 Ed25519 密钥的指纹与 ssh-keygen 一致。暂不编辑信任记录，也不展开自定义路径或哈希主机名 |
-| 本地保险库和应用锁 | 单一 DPAPI 保险库，手动锁定及 Windows Hello 启动验证 | 已验证加密替换、损坏检测、验证开关与锁定状态机。真实 PIN 和生物识别需人工验收 |
+| 本地保险库和应用锁 | Windows 使用 DPAPI，可选 Windows Hello 启动验证和手动锁定。macOS 钥匙串与 Linux Secret Service 保存本地保险库的加密密钥 | 已验证加密替换、损坏检测、验证开关与锁定状态机。真实 PIN 和生物识别需人工验收 |
 | 窗口和工作区 | 多标签、分屏、切换方向、同组广播、批量连接 | 已测试模拟会话的标签和分屏。工作区只保存主机列表与方向 |
 | 命令片段 | 文件夹、参数、多会话发送、选择是否执行 | 已验证编辑和目标选择。暂不含共享库、远程调度与复杂自动化 |
-| 历史与补全 | 最近连接、显式保存的本地命令历史、Tab 补全 | 不抓取 Shell 全部历史，不含 AI 补全 |
+| 历史与补全 | 最近连接、显式保存的本地命令历史、Tab 补全 | 不抓取 Shell 全部历史，桌面端不提供模型补全。网页的 AI 面板仅处理用户主动发送的问题 |
 | 日志 | 手动存档回滚区、全文筛选、书签、明文或 ANSI 导出 | 已验证模拟终端存档、查看和书签。无自动跨设备录制、回放和团队保留策略 |
 | VI 外观 | 官方 SVG、六套预设、明暗主题、字号与光标设置 | 检查 1280×820 和 800×540，自动断言六套行星颜色与窄窗溢出 |
 | 界面语言 | 22 种语言，含简繁中文共 23 个本地化选项。阿拉伯语、波斯语和希伯来语使用从右至左的布局 | 自动检查词条、占位符、界面切换、重载、分屏和主机名称保留。部分译文尚待母语校对。系统和服务器输出沿用原文 |
@@ -39,6 +41,15 @@
 | 订阅与工单 | Stripe 订阅结账、验签回调、定期核对、客户门户和到期限制、多轮工单、客服队列、分派、回复时限和超时通知 | 已验证本地签名事件和双账号工单。未做生产支付或真实外部通知验收，未提供人工坐席或企业 SLA |
 
 详见[部署及协作说明](web.md)。外部集成需自行配置服务和权限。
+
+## 代码和验证入口
+
+| 模块 | 实现位置 | 验证入口 |
+| --- | --- | --- |
+| 桌面会话、认证和文件 | [Rust 核心](../src/lib.rs)、[桌面入口](../src/main.rs)、[界面](../ui/main.tsx) | `cargo test --locked -- --include-ignored`、`npm test`、Windows 的 `--smoke` |
+| 多用户服务与浏览器 | [网关](../web/src/main.rs)、[WASM](../web/src/lib.rs)、[网页](../web/main.tsx) | 构建网关后执行 `npm run test:web` 和网关 Cargo 测试 |
+| 移动客户端 | [入口生成](../mobile/prepare.mjs)、[Android](../mobile/android/MainActivity.java)、[iOS](../mobile/ios/Main.swift) | `node tests/mobile.mjs`、`node tests/mobile-https.mjs` 和各平台打包流程 |
+| 发布与更新 | [更新程序](../updates/mod.rs)、[安装器](../scripts/installer.ps1)、[发布检查](../scripts/publish-update.mjs) | `node tests/update-channel.mjs`、Windows 的签名样本及隔离安装测试 |
 
 ## 手工验收重点
 

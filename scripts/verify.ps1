@@ -9,6 +9,10 @@ function Invoke-CheckedStep {
     if ($LASTEXITCODE -ne 0) { throw "$Program failed with $LASTEXITCODE" }
 }
 Invoke-CheckedStep node @('scripts/version.mjs')
+$docs = @('scripts/docs.mjs')
+if ($Pending) { $docs += '--pending' }
+Invoke-CheckedStep node $docs
+Invoke-CheckedStep node @('tests/docs.mjs')
 $history = @('scripts/history.mjs')
 if ($Pending) { $history += '--pending' }
 Invoke-CheckedStep node $history
@@ -42,6 +46,6 @@ if ($Release) {
     Invoke-CheckedStep node @('scripts/notices.mjs')
     $out = New-Item -ItemType Directory -Path 'output/unsigned' -Force
     $zip = Join-Path $out.FullName "spacelibre-ssh-$version-windows-x64.zip"
-    Compress-Archive -LiteralPath @($exe.FullName,'README.md','CHANGELOG.md','docs/features.md','docs/web.md','web/target/release/spacelibre-gateway.exe','output/THIRD-PARTY-NOTICES.txt') -DestinationPath $zip -Force
+    Compress-Archive -LiteralPath @($exe.FullName,'output/manual/README.md','output/manual/CHANGELOG.md','output/manual/features.md','output/manual/web.md','web/target/release/spacelibre-gateway.exe','output/THIRD-PARTY-NOTICES.txt') -DestinationPath $zip -Force
     Get-FileHash -Algorithm SHA256 -LiteralPath $zip
 }

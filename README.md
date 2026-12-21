@@ -2,9 +2,13 @@
 
 支持 Windows、macOS、Linux 和浏览器 WASM 模式的 SSH 工具。Rust 负责会话、代理、SFTP、凭据与本地存储。Preact、TypeScript 和 xterm.js 界面嵌入可执行文件，使用 Wry 与系统 WebView 渲染。SSH 传输与主机密钥校验由系统 OpenSSH 执行。
 
+[命令与接口速查](docs/reference.md) · [维护与提交检查](docs/maintenance.md) · [正式版下载](https://github.com/spacelibres/spacelibre-termius/releases/latest)
+
+Git 标签触发构建。已有客户端从 [GitHub 最新正式版](https://github.com/spacelibres/spacelibre-termius/releases/latest)获取经过 Ed25519 签名的更新清单。Windows 独立安装包、便携包和启用工具另需可信的发布者签名，目前尚未取得该证书。
+
 ## 自动升级
 
-从 v0.0.29 起，桌面端和网关在后台检查并下载通过签名校验的正式版。正常退出后下次启动即生效，使用原入口即可。桌面端可在 **设置 → 软件更新** 手动检查或关闭自动下载。
+从 v0.0.29 起，桌面发行版和运行 `serve` 的网关在后台检查并下载通过签名校验的正式版。正常退出后下次启动即生效，使用原入口即可。桌面端可在 **设置 → 软件更新** 手动检查或关闭自动下载。已有 Windows 客户端可接收仅供应用内使用的签名更新。这些版本中的 Windows 程序没有 Authenticode 签名。不要手动解包运行更新附件。
 
 **已在使用 v0.0.29 或更高版本的用户无需运行启用工具。** Windows v0.0.29 历史附件没有发布者签名。如果系统提示“发布者未知”，请选择“不运行”，保留 SmartScreen 防护。详见[Windows 发布者签名](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/windows-signing.md)。旧版过渡、发布和回退见[更新指南](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/updates.md)。
 
@@ -14,7 +18,7 @@
 | --- | --- |
 | Android 10 及以上 | 使用 `*-android-preview.apk` 预览包，打开后输入自己信任的 HTTPS 网关地址。需要较新的系统 WebView。 |
 | iPhone 和 iPad | 真机通过 Safari 打开 HTTPS 网关，可添加到主屏幕。另提供仅供 Apple Silicon 开发机使用的 iOS 模拟器包。 |
-| Windows x64 | 运行 `*-windows-x64-setup.exe`，安装到当前用户，开始菜单启动。需要 WebView2 和 OpenSSH。自 0.0.18 起，安装版和便携版均已静态链接 Visual C++ 运行库。卸载保留用户保险库。 |
+| Windows x64 | 首次安装请等待发布者签名通过验证的版本。运行 `*-windows-x64-setup.exe`，安装到当前用户，开始菜单启动。需要 WebView2 和 OpenSSH。自 0.0.18 起，安装版和便携版均已静态链接 Visual C++ 运行库。卸载保留用户保险库。 |
 | Ubuntu 24.04 x64 | 使用 `sudo apt install ./spacelibre-ssh-*-amd64.deb`。需要图形桌面、Secret Service 与 zenity。 |
 | macOS Intel 和 Apple Silicon | 双击 `*-macos-universal.pkg`，安装到「应用程序」。需要系统钥匙串。 |
 
@@ -22,7 +26,7 @@
 
 Windows 的公开签名需要已经验证的发布身份。macOS 构建尚未公证。Unix 下使用系统 Shell，凭据加密密钥保存在系统钥匙串，保险库位于 Linux 的 `$XDG_DATA_HOME/spacelibre/terminal`（默认 `~/.local/share`）或 macOS 的 `~/Library/Application Support/spacelibre/terminal`。Windows Hello 仅适用于 Windows。
 
-功能对照基线是 Windows 商店版 Termius 10.4.1.0。当前可用于本地工作流，**未达到全功能等价**。这是独立实现，无 Termius 账户、云同步、团队服务和商业授权依赖。详见[功能对照与验证范围](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/features.md)和 [Changelog](CHANGELOG.md)。
+功能对照基线是 Windows 商店版 Termius 10.4.1.0。当前可用于本地工作流，**未达到全功能等价**。这是独立实现，自托管的账号、同步和团队服务独立于 Termius。详见[功能对照与验证范围](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/features.md)和 [Changelog](CHANGELOG.md)。
 
 ## 浏览器协作
 
@@ -30,7 +34,7 @@ Windows 的公开签名需要已经验证的发布身份。macOS 构建尚未公
 
 ## 直接使用
 
-1. 在安装了 OpenSSH 客户端和 WebView2 Runtime 的 Windows 上，解压构建包，运行 `spacelibre-termius.exe`。应用无需启动本地 Web 服务。请先核对文件的数字签名和发布者。
+1. 在安装了 OpenSSH 客户端和 WebView2 Runtime 的 Windows 上，解压经过验证的便携包，运行 `spacelibre-termius.exe`。应用无需启动本地 Web 服务。请先核对文件的数字签名和发布者。
 2. 在快速连接框输入 `user@host:22`、`ssh://user@[::1]:2222` 或 `sftp://user@host`。首次登录前，请通过可信渠道核对服务器指纹。也可以点击 PowerShell 或命令提示符打开本机终端。
 3. 在「主机」中新建分组和主机。将端口留空，才能继承上级分组端口。手动设置的身份字段优先于分组默认值。导入 OpenSSH 配置时会先预览具体主机，跳过通配符、Match 作用域和执行指令。系统 OpenSSH 在实际连接时仍会使用适用的本机配置。
 4. 在「密钥与身份」中生成密钥对或选择已有文件。生成完成后把私钥路径关联到身份或主机。使用硬件密钥、WSL、X11 或 Mosh 需相应设备、组件和服务器支持。
@@ -42,10 +46,10 @@ Windows 的公开签名需要已经验证的发布身份。macOS 构建尚未公
 | 快捷键 | 操作 |
 | --- | --- |
 | Ctrl + K | 选择连接 |
-| Ctrl + T | 新建 PowerShell |
+| Ctrl + T | Windows 新建 PowerShell，macOS 与 Linux 使用绝对路径的 `$SHELL` 或 `/bin/sh` |
 | Ctrl + W | 关闭当前会话标签 |
 | Ctrl + Shift + F | 在终端查找 |
-| Ctrl + Shift + P | 从片段和手动保存的命令中补全 |
+| Ctrl + Shift + P | 活动终端未广播时，从片段和手动保存的命令中补全 |
 | Ctrl + Shift + C / V | 复制选区或粘贴 |
 
 在「已知主机」页查看当前用户默认 `known_hosts` 中的 SHA256 指纹。支持按主机、算法、标记和指纹搜索，指纹检索区分大小写。复制后可与管理员通过可信渠道提供的指纹比对。哈希主机字段按原文显示。此页面不会修改信任记录。
@@ -58,7 +62,7 @@ Windows 的公开签名需要已经验证的发布身份。macOS 构建尚未公
 
 ## 数据与安全边界
 
-- 配置存放在 `%LOCALAPPDATA%\spacelibre\terminal\vault.bin`，通过[当前用户的 Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)加密。它不能作为跨账户迁移格式。私钥仍保存在原路径。不会自动读取 Termius 保险库。
+- Windows 配置存放在 `%LOCALAPPDATA%\spacelibre\terminal\vault.bin`，通过[当前用户的 Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)加密。它不能作为跨账户迁移格式。私钥仍保存在原路径。不会自动读取 Termius 保险库。
 - 可选 Windows Hello 在打开应用或手动上锁后验证身份。启用前请确保系统 PIN 或生物识别持续可用。锁定不会结束已运行的连接，也不能防御已控制本机用户账户的进程。应用没有独立的解锁后门。
 - 使用保存的密码时，首次连接也会先显示 OpenSSH 的主机指纹。请通过独立可信渠道核对，一致后再确认。拒绝、取消或主机密钥变更时连接中止。密码自动登录仅限直连目标，限制为密码认证，与跳板链互斥。更改用户、地址或端口后请重新保存。代理目前支持无身份认证的 SOCKS5 或 HTTP CONNECT。
 - 标签页可分屏，广播会把输入发送给同组的所有会话。输入口令前关闭广播。Telnet 明文传输。只对可信主机开启 Agent 转发，使用前检查启动命令和片段。日志默认手动保存，回滚内容可能包含敏感信息，导出文件为明文。
@@ -76,7 +80,7 @@ npm run release
 
 先生成前端资源再编译 Rust。两个 npm 命令均已包含资源构建。Release 文件位于 `target\release\spacelibre-termius.exe`。仅运行 `npm run dev` 可预览界面，浏览器没有桌面 IPC，无法建立连接或保存配置。
 
-完整测试还需 Chrome、Python 3.11+、Paramiko、rustfmt、Clippy 和完整的 Git 标签历史。推荐在独立 Python 虚拟环境中安装测试依赖。
+完整测试还需 Chrome、Python 3.11+、Paramiko、rustfmt、Clippy、OpenSSL 和完整的 Git 标签历史。推荐在独立 Python 虚拟环境中安装测试依赖。
 
 ```powershell
 python -m pip install paramiko==5.1.0
@@ -90,15 +94,13 @@ git fetch --tags
 
 脚本检查版本、提交和标签，执行 TypeScript 构建、浏览器界面测试、Rust 测试、Clippy、WebView2 隔离启动、WASM 构建与双用户浏览器测试、Release 测试和 EXE 元数据校验。生成 `output\unsigned\spacelibre-ssh-版本-windows-x64.zip` 与第三方声明。回环测试只监听 127.0.0.1，使用临时账户数据、临时密钥与专用 known_hosts。测试覆盖 SFTP、两种代理登录，以及本地、远程和动态转发的双向数据收发。
 
-使用 NSIS 3 编译 Windows 测试安装器，运行 `./scripts/installer.ps1 -Smoke`。正式发布使用[签名流程](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/windows-signing.md)。Windows x64 的 Cargo 配置对桌面程序和网关启用 `+crt-static`。打包时通过 Visual Studio Build Tools 的 `dumpbin` 检查导入表。安装测试使用独立配置目录启动已安装的程序。Linux 和 macOS 的构建步骤见 [桌面打包工作流](.github/workflows/desktop.yml)。构建产物由 GitHub Actions 保存，不会提交二进制到源码目录。
+使用 NSIS 3 编译 Windows 测试安装器，运行 `./scripts/installer.ps1 -Smoke`。正式发布使用[签名流程](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/windows-signing.md)。Windows x64 的 Cargo 配置对桌面程序和网关启用 `+crt-static`。打包时通过 Visual Studio Build Tools 的 `dumpbin` 检查导入表。安装测试使用独立配置目录启动已安装的程序。Linux 和 macOS 的构建步骤见 [桌面打包工作流](.github/workflows/desktop.yml)。构建产物由 GitHub Actions 保存，不会提交二进制到源码目录。获得发布授权后在持有更新密钥的 Windows 发布机上运行 `npm run publish:update`，按[更新指南](docs/updates.md)验收应用内更新。
 
 ## Git 版本规则
 
-初始基线为 0.0.0。每个通过验证的里程碑只递增末位，同一提交包含代码、锁文件和 `CHANGELOG.md`。不改写已发布的带注释标签。
+从 0.0.0 开始，每个已验证的提交只递增一次补丁版本。先同步模块说明和 `CHANGELOG.md`，再提交代码、版本文件、锁文件、文档和测试。开发、验证、打包与发布的完整操作顺序见[维护指南](docs/maintenance.md)及[仓库规则](AGENTS.md)。
 
-1. 完成改动，运行针对性测试。在变更日志最上方添加新版本、北京时间日期、具体变化和验证范围。
-2. 执行 `node scripts/version.mjs --bump`，然后运行 `npm run build` 与 `cargo check`、`cargo check --manifest-path web/Cargo.toml` 同步两份 Cargo.lock。使用 `./scripts/verify.ps1 -Pending` 检查待提交版本。
-3. 审核差异后提交并创建对应的 `git tag -a v0.0.N`。执行 `node scripts/history.mjs`，用 `git push --atomic origin main --follow-tags` 一起推送分支和标签。
+执行 `npm ci` 会自动启用本仓库的 Git 钩子。运行 `npm run docs:sync` 更新命令速查，暂存后执行 `npm run docs:staged`。提交前检查读取暂存内容，未暂存的说明不会通过检查。实际行为、失败处理和未验证的限制仍需逐条审阅。
 
 ## 视觉资源
 

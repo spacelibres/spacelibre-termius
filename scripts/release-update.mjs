@@ -1,0 +1,165 @@
+// Run on the maintainer's Windows signing host. No release secrets travel to CI.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+const publish = process.argv[2] === "--publish";
+assert.equal(process.argv.length, publish ? 3 : 2);
+const repo = "spacelibres/spacelibre-termius";
+const version = JSON.parse(readFileSync("package.json")).version;
+assert.match(version, /^0\.0\.[1-9]\d*$/);
+const tag = "v" + version;
+const dir = "output/channel-" + version;
+const prefix = "spacelibre-ssh-" + version + "-";
+const options = { windowsHide: true, maxBuffer: 128 * 1024 * 1024 };
+const run = (exe, ...args) =>
+  execFileSync(exe, args, options).toString().trim();
+const git = (...args) => run("git", ...args);
+const gh = (...args) => run("gh", ...args, "-R", "github.com/" + repo);
+const apiArgs = (path) => [
+  "api",
+  "--hostname",
+  "github.com",
+  "repos/" + repo + "/" + path,
+];
+const api = (path) => JSON.parse(run("gh", ...apiArgs(path)));
+const node = (...args) =>
+  execFileSync(process.execPath, args, { ...options, stdio: "inherit" });
+const sha = git("rev-parse", "HEAD");
+function checkSource() {
+  assert.equal(git("status", "--porcelain"), "", "Commit all changes first");
+  assert.equal(git("rev-parse", "HEAD"), sha);
+  assert.equal(git("rev-parse", tag + "^{commit}"), sha);
+  assert.equal(api("git/ref/tags/" + tag).object.sha, git("rev-parse", tag));
+  assert.equal(
+    api("git/ref/heads/main").object.sha,
+    sha,
+    "Remote main has changed",
+  );
+  const latest = api("releases/latest").tag_name;
+  assert.match(latest, /^v0\.0\.[1-9]\d*$/);
+  assert(+latest.slice(5) < +tag.slice(5), "Latest must advance");
+}
+checkSource();
+node("scripts/docs.mjs", "--history");
+node("scripts/history.mjs", "--committed");
+const deadline = Date.now() + 60 * 60 * 1000;
+let build;
+do {
+  const { workflow_runs } = api(
+    "actions/workflows/desktop.yml/runs?event=push&head_sha=" + sha,
+  );
+  build = workflow_runs.find(
+    (r) =>
+      r.head_branch === tag &&
+      r.head_sha === sha &&
+      r.path === ".github/workflows/desktop.yml",
+  );
+  if (build?.status === "completed") break;
+  console.log("等待标签构建", tag, build?.html_url ?? "");
+  await delay(30000);
+} while (Date.now() < deadline);
+assert.equal(build?.conclusion, "success", "No successful build for this tag");
+const { artifacts } = api("actions/runs/" + build.id + "/artifacts");
+mkdirSync(dir, { recursive: true });
+const downloads = [];
+for (const [name, suffix] of Object.entries({
+  "desktop-Linux": "linux-amd64.deb",
+  "desktop-macOS": "macos-universal.pkg",
+  "mobile-android": "android-preview.apk",
+  "mobile-ios": "ios-simulator-arm64.zip",
+  "desktop-Windows": "windows-x64.zip",
+})) {
+  const choices = artifacts.filter(
+    (a) => a.name === name && !a.expired && a.workflow_run?.head_sha === sha,
+  );
+  assert.equal(choices.length, 1, name);
+  const [artifact] = choices;
+  const bytes = execFileSync(
+    "gh",
+    apiArgs("actions/artifacts/" + artifact.id + "/zip"),
+    options,
+  );
+  assert.equal(
+    "sha256:" + createHash("sha256").update(bytes).digest("hex"),
+    artifact.digest,
+    name,
+  );
+  const tar = (...args) =>
+    execFileSync("tar.exe", args, { ...options, input: bytes });
+  const file = prefix + suffix;
+  const candidates = tar("-tf", "-")
+    .toString()
+    .split(/\r?\n/)
+    .filter((p) => p === file || p === "unsigned/" + file);
+  assert.equal(candidates.length, 1, file);
+  const path = join(dir, file);
+  writeFileSync(path, tar("-xOf", "-", candidates[0]));
+  if (name !== "desktop-Windows") downloads.push(path);
+  console.log("已核对构建产物", name, artifact.digest);
+}
+checkSource();
+node("scripts/build-updates.mjs", "--in-app-only");
+const sealed = join(dir, prefix + "update.signed");
+const index = join(dir, "spacelibre-update-v1.json");
+copyFileSync(sealed, index);
+const targets = Object.keys(JSON.parse(readFileSync("updates/files.json")));
+const files = [
+  ...downloads,
+  ...targets.map((t) => join(dir, prefix + t + ".update")),
+  sealed,
+  index,
+];
+const notes = join(dir, "notes.md");
+const changes = readFileSync("CHANGELOG.md", "utf8")
+  .split(/^## /m)[1]
+  .split("### 验证")[0]
+  .trim();
+const url = "https://github.com/" + repo + "/blob/" + tag + "/";
+writeFileSync(
+  notes,
+  [
+    "## 应用内更新",
+    "已运行 v0.0.29 或更高版本的用户可在 **设置 → 软件更新** 检查更新。准备就绪后正常退出并重新打开。网关可运行 `spacelibre-gateway --check-update` 后在维护窗口重启。",
+    "本版通过 Ed25519 签名清单向已有客户端提供 Windows、Linux 和 macOS 更新。Windows 程序尚无 Authenticode 发布者签名，本版不提供 Windows 独立安装包、便携包和旧版启用工具。请勿手动运行更新附件或关闭 SmartScreen。",
+    "Linux 使用 DEB，macOS 通用 PKG 尚未公证。Android 为预览版，iOS 仅供 Apple Silicon 模拟器使用。详见[更新指南](" +
+      url +
+      "docs/updates.md)。",
+    "## " + changes.replace(/\]\((?!https?:)([^)]+)\)/g, "](" + url + "$1)"),
+    "[完整变更记录](" +
+      url +
+      "CHANGELOG.md) · [构建记录](" +
+      build.html_url +
+      ")",
+  ].join("\n\n") + "\n",
+);
+if (!publish) {
+  console.log("已在本地准备更新，未上传。", dir);
+} else {
+  gh(
+    "release",
+    "create",
+    tag,
+    "--draft",
+    "--verify-tag",
+    "--title",
+    "spacelibre SSH " + tag + " · 应用内更新",
+    "--notes-file",
+    notes,
+    ...files,
+  );
+  const { databaseId } = JSON.parse(
+    gh("release", "view", tag, "--json", "databaseId"),
+  );
+  const info = join(dir, "draft.json");
+  writeFileSync(info, JSON.stringify(api("releases/" + databaseId)));
+  node("scripts/publish-update.mjs", info, sealed, "--check-draft");
+  checkSource();
+  gh("release", "edit", tag, "--draft=false", "--latest");
+  const latest = api("releases/latest");
+  assert.equal(latest.id, databaseId);
+  console.log("已发布", latest.html_url);
+}

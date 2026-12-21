@@ -6,7 +6,23 @@ on:
 permissions:
   contents: read
 jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/docs.mjs --history
+      - run: node scripts/docs.mjs
+      - run: node tests/docs.mjs
+      - run: node tests/update-channel.mjs
+      - run: node scripts/history.mjs --committed
   mobile:
+    needs: docs
     strategy:
       fail-fast: false
       matrix:
@@ -41,6 +57,7 @@ jobs:
           path: output/${{ matrix.platform }}-screen.png
           if-no-files-found: error
   web:
+    needs: docs
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -118,6 +135,8 @@ jobs:
           }
           ./tests/windows-signing.ps1 -Unsigned 'target/release/spacelibre-termius.exe'
           ./scripts/installer.ps1 -Compiler $compiler -Smoke
+          $v = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          Compress-Archive -LiteralPath 'target/release/spacelibre-termius.exe','web/target/release/spacelibre-gateway.exe','output/THIRD-PARTY-NOTICES.txt' -DestinationPath "output/unsigned/spacelibre-ssh-$v-windows-x64.zip"
       - if: runner.os == 'Linux'
         run: bash packaging/linux.sh
       - if: runner.os == 'macOS'
@@ -130,3 +149,4 @@ jobs:
             output/*.deb
             output/*.pkg
             output/unsigned/*-setup.exe
+            output/unsigned/*-windows-x64.zip

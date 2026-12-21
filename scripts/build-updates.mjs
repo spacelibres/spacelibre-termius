@@ -7,7 +7,10 @@ import { join } from "node:path";
 import { seal } from "./update-key.mjs";
 import assert from "node:assert/strict";
 const version = JSON.parse(readFileSync("package.json")).version;
-const prefix = "output/spacelibre-ssh-" + version + "-";
+const inApp = process.argv[2] === "--in-app-only";
+assert(process.argv.length === (inApp ? 3 : 2), "Unexpected release option");
+const dir = inApp ? "output/channel-" + version : "output";
+const prefix = dir + "/spacelibre-ssh-" + version + "-";
 const paths = JSON.parse(readFileSync("updates/files.json"));
 const sources = {
   "windows-x64": [".zip"],
@@ -78,7 +81,7 @@ for (const [platform, [ext, inner]] of Object.entries(sources)) {
     assert(part.subarray(0, 4).toString("hex").startsWith(magic), platform);
   if (platform === "windows-x64") {
     assert(archive.equals(readFileSync(path)), "ZIP changed during extraction");
-    verifyWindows(parts, archive);
+    if (!inApp) verifyWindows(parts, archive);
   }
   const data = gzipSync(Buffer.concat(parts), { level: 9 });
   writeFileSync(prefix + platform + ".update", data);
@@ -88,6 +91,23 @@ for (const [platform, [ext, inner]] of Object.entries(sources)) {
 writeFileSync(
   prefix + "update.signed",
   JSON.stringify(
-    seal({ schema: "spacelibre-ssh/1", version, targets, windowsArtifacts }),
+    seal({
+      schema: "spacelibre-ssh/1",
+      version,
+      targets,
+      ...(inApp
+        ? {
+            distribution: "in-app-only",
+            downloads: Object.fromEntries(
+              [
+                "linux-amd64.deb",
+                "macos-universal.pkg",
+                "android-preview.apk",
+                "ios-simulator-arm64.zip",
+              ].map((suffix) => [suffix, entry(readFileSync(prefix + suffix))]),
+            ),
+          }
+        : { windowsArtifacts }),
+    }),
   ) + "\n",
 );

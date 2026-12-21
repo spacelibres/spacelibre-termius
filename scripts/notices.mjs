@@ -7,6 +7,7 @@ import {
   statSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+execFileSync(process.execPath, ["scripts/docs.mjs", "--package"], { stdio: "inherit" });
 const host =
   process.env.RUST_TARGET ||
   execFileSync("rustc", ["-vV"], { encoding: "utf8" })
