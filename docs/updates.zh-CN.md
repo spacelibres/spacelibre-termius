@@ -82,6 +82,6 @@ npm run publish:update
 
 按[签名说明](windows-signing.zh-CN.md)生成正式 Windows 附件，将同一标签且核对过来源和摘要的 DEB、PKG 放入 `output`。执行不带参数的 `node scripts/build-updates.mjs`，核验 Windows 发布者身份和时间戳，将独立安装包、便携包及启用工具纳入发布检查。使用维护者身份将这些文件、三个更新包和签名文件上传至草稿，核对后发布为 Latest。发布工作流验证通过后补齐缺少的清单，已有清单必须与签名文件逐字节一致。按上一节相同步骤验收。
 
-客户端始终使用内置公钥验签，限定仓库、平台、规范版本号、下载和解压大小，逐项核对 SHA-256。两个程序试启动通过后才将临时目录改名。下次启动复验缓存，遇到损坏的文件则跳过该版本。检查和安装不会读取或提交保险库内容。
+客户端始终使用内置公钥验签，限定仓库、平台、规范版本号、下载和解压大小，逐项核对 SHA-256。默认两个程序试启动通过后才将临时目录改名。自 0.0.43 起，专用 Linux 网关可在服务环境设置 `SPACELIBRE_HEADLESS_GATEWAY=1`，使用单独的私有 XDG_DATA_HOME。仍须验证签名、归档和包括桌面程序在内的所有文件，只试启动网关。不要和桌面端共享服务缓存。桌面程序忽略该设置。随附 slssh.service 已启用此模式。旧 Linux 更新器首次升级仍需 GTK 和 WebKit 完成探测。新服务器可从已验签的当前包中单独提取网关。下次启动复验缓存，遇到损坏的文件则跳过该版本。检查和安装不会读取或提交保险库内容。
 
 签名公钥保存在 `updates/public-key.txt`。发布私钥由 Windows [DPAPI CurrentUser](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.dataprotectionscope) 保护，文件位于发布账户的 `%LOCALAPPDATA%\spacelibre\release-keys\spacelibre-ssh-v1.dpapi`。需要妥善备份发布账户及其恢复材料，单独复制密钥文件不能保证在另一台机器上解密。不要在已有通道重新初始化密钥。轮换公钥前须用旧密钥签署过渡版本，并确保旧客户端仍有可信的升级路径。

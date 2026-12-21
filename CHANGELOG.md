@@ -4,6 +4,17 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.43] - 2026-12-22
+
+### Web host and team setup, dedicated Linux gateway updates
+
+- Operators can create a host or team in [User management](docs/web.md), list member grants and remove unused manual hosts. The operator signs in again after changing their own catalog. Protect existing team vaults and refuse deletion while matching delegated hosts remain.
+- The dedicated Linux gateway mode startup-tests the gateway without loading desktop libraries. Archive signatures, every file hash and desktop verification remain enforced. Use a private service cache. Update operations and gateway skills in English and Chinese.
+
+### Verification
+
+- The browser created a host and team, signed back in, rejected a duplicate team and checked grants and deletion denial. Both Clippy runs passed. Windows full release checks, verified SSH and SFTP, gateway-only startup selection, MCP, WASM, mobile HTTPS and isolated install, launch and removal passed. Hosted CI, site activation and both live channel tests await push and publication. No Windows publisher signature, Apple notarization or physical mobile acceptance.
+
 ## [0.0.42] - 2026-12-21
 
 ### Web portal, SSH user management and hosted MCP

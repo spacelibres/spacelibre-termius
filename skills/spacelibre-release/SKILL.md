@@ -11,6 +11,7 @@ Follow [repository rules](https://github.com/spacelibres/spacelibre-termius/blob
 
 - Confirm the installer and integration workflows match the tagged commit. Use the authorized signing host to publish. Verify the signed manifest with the original public key, setup and portable hashes, Latest and a previous client upgrade. Distinguish package trust from publisher identity.
 - Check the GitHub release webhook delivery for HTTPS 202. Confirm `/api/v1/version` at https://termius.spacelibre.cn and call MCP app_info. Inspect the two systemd units and signed channel status on the assigned server. A webhook only requests a refresh. Verify the release and wait for idle sessions before activation. Preserve accounts, trust records, operator access and the previous verified executable.
+- From 0.0.43 use SPACELIBRE_HEADLESS_GATEWAY=1 only for dedicated Linux gateways with private caches. Validate every signed file and the running gateway. Older updaters need GTK and WebKit during migration.
 - For recovery distinguish DNS/TLS, origin, event signature, update manifest, download, version probe and service startup. Stop on verification failures. Never relax trust or overwrite unrelated virtual hosts.
 
 Report source tag, published binaries, served version and observed upgrade separately.

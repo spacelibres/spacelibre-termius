@@ -37,8 +37,6 @@ try {
     .at(-1);
   const admin = cli("add-user", "operator");
   cli("portal-admin", "operator", "on");
-  cli("grant", "operator", "dev", "Development", "dev.invalid", "22", "worker");
-  cli("team", "operator", "ops", "write");
   browser = await chromium.launch({
     channel: process.env.BROWSER_CHANNEL || "chrome",
   });
@@ -67,6 +65,29 @@ try {
   await signIn("operator", admin);
   await page.locator(".portal-admin").click();
   page.on("dialog", (d) => d.accept());
+  const action = page.locator("select[name=change]");
+  const submit = page.locator(".portal-content button.primary");
+  for (const op of ["new_host", "new_team"]) {
+    await action.selectOption(op);
+    await page
+      .locator("input[name=resource]")
+      .fill(op === "new_host" ? "dev" : "ops");
+    if (op === "new_host") {
+      await page.locator("input[name=label]").fill("Development");
+      await page.locator("input[name=address]").fill("dev.invalid");
+      await page.locator("input[name=user]").fill("worker");
+      assert.equal(await page.locator("input[name=port]").inputValue(), "22");
+    }
+    await submit.click();
+    await page.locator(".portal-register").waitFor();
+    await signIn("operator", admin);
+    await page.locator(".portal-admin").click();
+  }
+  await action.selectOption("new_team");
+  await page.locator("input[name=resource]").fill("ops");
+  await submit.click();
+  await page.locator(".portal-content [role=alert]").waitFor();
+  await action.selectOption("invite");
   await page.locator(".portal-content input[name=account]").fill("member");
   await page.locator(".portal-content button.primary").click();
   const invite = await page.locator("[name=issued]").inputValue();
@@ -99,6 +120,16 @@ try {
     JSON.parse(readFileSync(join(dir, "account-member.json"))).teams.ops,
     "read",
   );
+  await action.selectOption("inspect");
+  await submit.click();
+  await page.locator(".portal-scope").filter({ hasText: "dev" }).waitFor();
+  assert.ok(
+    (await page.locator(".portal-scope").textContent()).includes("ops"),
+  );
+  await action.selectOption("remove_host");
+  await page.locator("select[name=resource]").selectOption("dev");
+  await submit.click();
+  await page.locator(".portal-content [role=alert]").waitFor();
   await page.keyboard.press("Escape");
   await page.reload();
   await signIn("member", member);

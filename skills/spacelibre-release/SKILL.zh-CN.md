@@ -11,6 +11,7 @@ description: 维护 spacelibre SSH 的版本、GitHub 发布、更新签名、�
 
 - 核对安装包工作流和集成测试对应的提交。使用授权签名机发布，按原公钥验签并检查安装包、便携版摘要、Latest 和旧版客户端升级。区分更新签名与系统发布者信任。
 - 确认 GitHub 发布事件通过 HTTPS 返回 202。核对 https://termius.spacelibre.cn 的 `/api/v1/version` 和 MCP app_info。在指定主机检查两个 systemd 服务与签名渠道状态。Webhook 只通知刷新。验签通过且会话空闲后才切换。保留账号、信任记录、管理员入口和上一版验证过的程序。
+- 0.0.43 起，SPACELIBRE_HEADLESS_GATEWAY=1 仅用于有专属缓存的独立 Linux 网关。核验所有签名文件和运行中的网关。旧版更新器迁移时需要 GTK 与 WebKit。
 - 异常时逐项排查 DNS、TLS、来源、事件签名、清单、下载、版本探测和启动。校验失败停止操作，不能降低信任策略或覆盖无关站点。
 
 分别报告源码、已发布附件、线上网站版本和实测升级结果。

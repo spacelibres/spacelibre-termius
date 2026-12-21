@@ -8,7 +8,7 @@ The 2026-12-21 review used [Termius workspaces](https://termius.com/blog/workspa
 
 ## Hosted workspace
 
-[Web access](web.md) includes invitation-only registration, role-controlled user and cluster membership management, per-host grants and one-hour MCP access. The mobile launcher suggests the hosted HTTPS origin. The browser tests exercise registration, replay denial, delegation, unauthorized calls, MCP headers, revocation and audit redaction. This is a single gateway. It does not orchestrate a high-availability fleet. Web SFTP remains unavailable.
+[Web access](web.md) includes invitation-only registration, role-controlled user and cluster membership management, web host and team creation, member access lookup, per-host grants and one-hour MCP access. Browser checks also exercise fresh sign-in after catalog changes, duplicate team denial and refusal to delete a delegated host. The mobile launcher suggests the hosted HTTPS origin. The browser tests exercise registration, replay denial, delegation, unauthorized calls, MCP headers, revocation and audit redaction. This is a single gateway. It does not orchestrate a high-availability fleet. Web SFTP remains unavailable.
 
 ## Desktop reliability
 

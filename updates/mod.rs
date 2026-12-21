@@ -251,6 +251,29 @@ pub(super) fn probe(path: &Path, version: &str) -> Result<()> {
     }
 }
 
+// In the dedicated Linux server cache all package and file hashes still
+// have to match. Only the gateway runs on this machine.
+fn startup_targets(names: &[String], linux_gateway: bool, dedicated: bool) -> &[String] {
+    if linux_gateway && dedicated {
+        &names[1..2]
+    } else {
+        &names[..2]
+    }
+}
+
+#[test]
+fn dedicated_gateway_always_probes_the_gateway() {
+    let names = [
+        "desktop".to_owned(),
+        "gateway".to_owned(),
+        "notices".to_owned(),
+    ];
+    for (server, dedicated) in [(false, true), (false, false), (true, false)] {
+        assert_eq!(startup_targets(&names, server, dedicated), &names[..2]);
+    }
+    assert_eq!(startup_targets(&names, true, true), &names[1..2]);
+}
+
 fn stage(
     dir: &Path,
     release: &Release,
@@ -297,7 +320,10 @@ fn stage(
         file.sync_all()?;
     }
     ensure!(decoder.read(&mut [0])? == 0, "Unexpected data in update");
-    for name in &release.names[..2] {
+    let linux_gateway = cfg!(target_os = "linux") && env!("CARGO_PKG_NAME") == "spacelibre-web";
+    let dedicated =
+        env::var_os("SPACELIBRE_HEADLESS_GATEWAY").as_deref() == Some(std::ffi::OsStr::new("1"));
+    for name in startup_targets(&release.names, linux_gateway, dedicated) {
         check(&temp.path().join(name), &release.version).context(Phase("startup-probe"))?;
     }
     fs::write(temp.path().join("signed.json"), raw)?;

@@ -10,7 +10,7 @@ Administrators can [bind a dedicated SSH key](docs/web.md#managed-ssh-identities
 
 ## Website and operator skills
 
-Open [termius.spacelibre.cn](https://termius.spacelibre.cn) for invited registration, SSH login, team and host grants and MCP access. The mobile launcher starts with this editable HTTPS address. A person with access to the gateway can see terminal data. Use only gateways you trust. Desktop connections remain local. See [registration and MCP](docs/web.md).
+Open [termius.spacelibre.cn](https://termius.spacelibre.cn) for invited registration, SSH login, team and host grants and MCP access. Administrators can add a host, create a team and inspect a member’s grants from **User management**. Catalog changes require signing in again. The mobile launcher starts with this editable HTTPS address. A person with access to the gateway can see terminal data. Use only gateways you trust. Desktop connections remain local. See [registration and MCP](docs/web.md).
 
 The [skill directory](https://github.com/spacelibres/spacelibre-termius/tree/main/skills) contains four bilingual skills for desktop and SFTP, gateway operations, MCP and release deployment. Copy the desired skill folder to your skill directory. Skills contain instructions, never credentials.
 

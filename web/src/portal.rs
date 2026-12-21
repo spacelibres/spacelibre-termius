@@ -28,6 +28,8 @@ pub struct Change {
     resource: String,
     #[serde(default)]
     offset: usize,
+    #[serde(default)]
+    target: Option<spacelibre_web::Target>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -77,7 +79,7 @@ fn redeem(dir: &Path, path: &Path, secret: &str) -> Result<(String, Account)> {
 
 pub fn command(dir: &Path, actor: &str, session: &Account, op: Change) -> Result<Value> {
     let _guard = store::lock(dir)?;
-    let admin = accounts::read(dir, actor)?;
+    let mut admin = accounts::read(dir, actor)?;
     ensure!(admin.enabled() && admin.fingerprint()? == session.fingerprint()?);
     let action = op.action.as_str();
     let key = dir.join(format!("mcp-{actor}.json"));
@@ -95,7 +97,10 @@ pub fn command(dir: &Path, actor: &str, session: &Account, op: Change) -> Result
         }
         _ => ensure!(admin.portal_admin, "Administrator required"),
     }
-    if action == "directory" {
+    if matches!(
+        action,
+        "directory" | "new_host" | "new_team" | "remove_host"
+    ) {
         let mut names = Vec::new();
         for entry in fs::read_dir(dir)? {
             let entry = entry?;
@@ -108,6 +113,61 @@ pub fn command(dir: &Path, actor: &str, session: &Account, op: Change) -> Result
             {
                 names.push(name.to_owned());
             }
+        }
+        // Catalog edits deliberately invalidate the operator session. Never
+        // revive a stale vault or silently orphan delegated host grants.
+        if action != "directory" {
+            let id = &op.resource;
+            ensure!(spacelibre_web::identifier(id) && op.account.is_empty());
+            match action {
+                "new_host" => {
+                    let t = op.target.context("Missing target")?;
+                    accounts::validate(&t)?;
+                    ensure!(t.id == *id && !admin.targets.iter().any(|x| x.id == *id));
+                    admin.targets.push(t);
+                }
+                "remove_host" => {
+                    let original = admin
+                        .targets
+                        .iter()
+                        .find(|x| x.id == *id)
+                        .context("Unknown host")?;
+                    ensure!(
+                        !admin.managed_keys.contains(id)
+                            && !admin.cloud.values().flatten().any(|i| i == id)
+                    );
+                    for other in names.iter().filter(|v| v.as_str() != actor) {
+                        ensure!(
+                            !accounts::read(dir, other)?
+                                .targets
+                                .iter()
+                                .any(|t| t.id == *id
+                                    && t.address == original.address
+                                    && t.port == original.port
+                                    && t.user == original.user),
+                            "Revoke delegated grants first"
+                        );
+                    }
+                    admin.targets.retain(|t| t.id != *id);
+                }
+                "new_team" => {
+                    ensure!(
+                        id == &id.to_ascii_lowercase()
+                            && !dir.join(format!("vault-team-{id}.json")).try_exists()?
+                    );
+                    for name in &names {
+                        ensure!(
+                            !accounts::read(dir, name)?.teams.contains_key(id),
+                            "Existing team"
+                        );
+                    }
+                    admin.teams.insert(id.clone(), Role::Write);
+                }
+                _ => unreachable!(),
+            }
+            store::audit(dir, actor, &format!("catalog.{action}"), id)?;
+            store::save(&accounts::account_file(dir, actor)?, &admin)?;
+            return Ok(json!({"signin":true}));
         }
         names.sort();
         let mut rows = Vec::new();
@@ -142,6 +202,12 @@ pub fn command(dir: &Path, actor: &str, session: &Account, op: Change) -> Result
     }
     let mut a = accounts::read(dir, name)?;
     ensure!(!a.portal_admin);
+    if action == "inspect" {
+        store::audit(dir, actor, "portal.inspect", name)?;
+        return Ok(
+            json!({"targets":a.targets.iter().map(|x|&x.id).collect::<Vec<_>>(),"teams":a.teams}),
+        );
+    }
     let id = &op.resource;
     if action == "disable" {
         a.token_hash.clear();

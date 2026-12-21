@@ -12,7 +12,7 @@ Git 标签触发构建。已有客户端从 [GitHub 最新正式版](https://git
 
 ## 网站与操作技能
 
-访问 [termius.spacelibre.cn](https://termius.spacelibre.cn) 办理邀请注册、SSH 登录、团队和主机授权以及 MCP 接入。移动启动页预填此 HTTPS 地址，可自行更换。网关运维人员可接触终端内容，请只使用可信的网关。桌面连接仍在本机处理。详见[注册与 MCP](docs/web.zh-CN.md)。
+访问 [termius.spacelibre.cn](https://termius.spacelibre.cn) 办理邀请注册、SSH 登录、团队和主机授权以及 MCP 接入。管理员可通过「用户管理」添加主机、创建团队和检查成员权限，修改管理员目录后需重新登录。移动启动页预填此 HTTPS 地址，可自行更换。网关运维人员可接触终端内容，请只使用可信的网关。桌面连接仍在本机处理。详见[注册与 MCP](docs/web.zh-CN.md)。
 
 [技能目录](https://github.com/spacelibres/spacelibre-termius/tree/main/skills)包含桌面与 SFTP、网关运维、MCP、发布部署四套中英文 Skill。将需要的技能文件夹复制到技能目录即可。技能只包含操作说明，不保存凭据。
 

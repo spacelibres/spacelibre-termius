@@ -166,6 +166,7 @@ export function Portal({
   const reset = () => {
     show("");
     save("");
+    describe(undefined);
   };
   const change = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -181,6 +182,10 @@ export function Portal({
   };
   const actions: Record<string, string> = {
     invite: p.invite,
+    inspect: w.hosts + " · " + t.team,
+    new_host: tr("New host"),
+    new_team: tr("New group") + " · " + t.team,
+    remove_host: tr("Delete host"),
     uninvite: p.revoke + " · " + p.invitation,
     grant: p.allow + " · " + tr("Hosts"),
     revoke: p.revoke + " · " + tr("Hosts"),
@@ -189,7 +194,10 @@ export function Portal({
     remove: t.team + " · " + p.revoke,
     disable: p.disable,
   };
-  const host = action === "grant" || action === "revoke";
+  const own = ["new_host", "new_team", "remove_host"].includes(action);
+  const host =
+    action === "grant" || action === "revoke" || action === "remove_host";
+  const [scope, describe] = useState<{ targets: string[]; teams: Teams }>();
   const team = ["read", "write", "remove"].includes(action);
   return (
     <div class="portal-launch">
@@ -261,37 +269,68 @@ export function Portal({
                     e.preventDefault();
                     const data = new FormData(e.currentTarget);
                     const resource = String(data.get("resource") || "");
+                    const target =
+                      action === "new_host"
+                        ? {
+                            id: resource,
+                            name: data.get("label"),
+                            address: data.get("address"),
+                            port: Number(data.get("port")),
+                            user: data.get("user"),
+                          }
+                        : undefined;
                     if (
                       !confirm(
-                        [actions[action], name, resource]
+                        [
+                          actions[action],
+                          own ? w.disconnected : name,
+                          resource,
+                          target &&
+                            target.user +
+                              "@" +
+                              target.address +
+                              ":" +
+                              target.port,
+                        ]
                           .filter(Boolean)
                           .join(" · ") + "?",
                       )
                     )
                       return;
                     void change(async () => {
-                      const r = await call(action, { account: name, resource });
+                      const r = await call(action, {
+                        account: own ? "" : name,
+                        resource,
+                        target,
+                      });
+                      if (r?.signin) {
+                        location.reload();
+                        return;
+                      }
+                      if (action === "inspect") describe(r);
                       if (r?.token) save(r.token);
                       show("ok");
                       await read(skip);
                     });
                   }}
                 >
-                  <label>
-                    {w.account}
-                    <input
-                      autoComplete="off"
-                      name="account"
-                      dir="ltr"
-                      value={name}
-                      required
-                      pattern={"[a-z0-9_\\-]{1,64}"}
-                      onInput={(e) => {
-                        choose(e.currentTarget.value);
-                        reset();
-                      }}
-                    />
-                  </label>
+                  {!own && (
+                    <label>
+                      {w.account}
+                      <input
+                        autoComplete="off"
+                        name="account"
+                        dir="ltr"
+                        value={name}
+                        required
+                        pattern={"[a-z0-9_\\-]{1,64}"}
+                        onInput={(e) => {
+                          choose(e.currentTarget.value);
+                          reset();
+                        }}
+                      />
+                    </label>
+                  )}
                   <select
                     name="change"
                     aria-label={p.manage}
@@ -305,6 +344,57 @@ export function Portal({
                       <option value={id}>{label}</option>
                     ))}
                   </select>
+                  {(action === "new_host" || action === "new_team") && (
+                    <label>
+                      {action === "new_team" ? t.team : tr("Hosts")} · ID
+                      <input
+                        required
+                        name="resource"
+                        autoComplete="off"
+                        dir="ltr"
+                        pattern={"[a-z0-9_\\-]{1,64}"}
+                      />
+                    </label>
+                  )}
+                  {action === "new_host" && (
+                    <>
+                      <label>
+                        {tr("Name")}
+                        <input required name="label" maxLength={128} />
+                      </label>
+                      <label>
+                        {tr("Host address")}
+                        <input
+                          required
+                          name="address"
+                          dir="ltr"
+                          autoComplete="off"
+                          maxLength={255}
+                        />
+                      </label>
+                      <label>
+                        {tr("Port")}
+                        <input
+                          required
+                          name="port"
+                          type="number"
+                          min={1}
+                          max={65535}
+                          defaultValue={22}
+                        />
+                      </label>
+                      <label>
+                        {tr("Username")}
+                        <input
+                          required
+                          name="user"
+                          dir="ltr"
+                          autoComplete="off"
+                          maxLength={255}
+                        />
+                      </label>
+                    </>
+                  )}
                   {team && (
                     <select required name="resource" aria-label={t.team}>
                       <option value="">{t.team}</option>
@@ -316,7 +406,7 @@ export function Portal({
                     </select>
                   )}
                   {host &&
-                    (action === "grant" ? (
+                    (action !== "revoke" ? (
                       <select required name="resource" aria-label={w.hosts}>
                         <option value="">{w.hosts}</option>
                         {targets.map((v) => (
@@ -334,6 +424,23 @@ export function Portal({
                         placeholder={tr("Hosts") + " · ID"}
                       />
                     ))}
+                  {scope && (
+                    <div class="portal-scope">
+                      <b>{w.hosts}</b>
+                      <p dir="ltr">{scope.targets.join(", ") || "—"}</p>
+                      <b>{t.team}</b>
+                      <p>
+                        {Object.entries(scope.teams)
+                          .map(
+                            ([id, role]) =>
+                              id +
+                              " · " +
+                              (role === "write" ? p.write : t.read),
+                          )
+                          .join(", ") || "—"}
+                      </p>
+                    </div>
+                  )}
                   <button class="primary" disabled={busy}>
                     {actions[action]}
                   </button>
@@ -380,7 +487,7 @@ export function Portal({
                     disabled={a.admin || busy}
                     onClick={() => {
                       choose(a.account);
-                      select("grant");
+                      select("inspect");
                       reset();
                     }}
                   >

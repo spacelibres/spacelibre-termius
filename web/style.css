@@ -609,3 +609,8 @@ body {
     gap: 14px;
   }
 }
+.portal-scope p {
+  margin-block: 4px 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

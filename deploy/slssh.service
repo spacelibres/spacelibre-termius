@@ -9,7 +9,7 @@ Group=slssh
 StateDirectory=slssh
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/slssh
-Environment=HOME=/var/lib/slssh XDG_DATA_HOME=/var/lib/slssh/data PYTHONDONTWRITEBYTECODE=1
+Environment=HOME=/var/lib/slssh XDG_DATA_HOME=/var/lib/slssh/data PYTHONDONTWRITEBYTECODE=1 SPACELIBRE_HEADLESS_GATEWAY=1
 ExecStart=/usr/bin/python3 -u /opt/slssh/serve.py
 Restart=always
 RestartSec=10
