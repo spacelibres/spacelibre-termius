@@ -33,9 +33,12 @@ try {
         },
       },
     });
+    window.desktopUpdates = true;
+    window.restartRequests = [];
     window.ipc = {
       postMessage(raw) {
         const { op, rid, payload } = JSON.parse(raw);
+        if (op === "restart") window.restartRequests.push(payload);
         if (op === "save") localStorage.vault = JSON.stringify(payload);
         if (op === "lock") window.locked = true;
         if (op === "verify") window.locked = false;
@@ -320,7 +323,7 @@ try {
   assert(!(await autoUpdate.isChecked()));
   await autoUpdate.check();
   await btn("检查更新").click();
-  await page.getByText("更新已就绪，下次启动时生效").waitFor();
+  await page.getByText("更新已就绪，空闲时自动重启。").waitFor();
   await shot("updates");
   const palettes = JSON.parse(readFileSync("ui/vi/palette-tokens.json"));
   page.once("dialog", (d) => d.accept());
@@ -363,6 +366,23 @@ try {
       ].every((e) => e.scrollWidth <= e.clientWidth + 1),
     ),
   );
+  assert.deepEqual(await page.evaluate(() => window.restartRequests), []);
+  await page.reload();
+  await page.locator(".tabs").waitFor();
+  await page.keyboard.press("Control+k");
+  await page.locator("dialog[open]").waitFor();
+  await page.evaluate(() => {
+    window.updateState = { auto: true, stage: "ready", version: "0.0.99" };
+  });
+  await page.waitForTimeout(4400);
+  assert.deepEqual(await page.evaluate(() => window.restartRequests), []);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => window.restartRequests.length, null, {
+    timeout: 8500,
+  });
+  assert.deepEqual(await page.evaluate(() => window.restartRequests), [
+    "0.0.99",
+  ]);
   assert.deepEqual(errors, []);
   console.log(
     "UI OK: saved vault, inherited port, tabs, split, snippets, six logo palettes, 800x540",

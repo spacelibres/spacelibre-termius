@@ -372,6 +372,6 @@
   "Checking for updates…": "업데이트 확인 중…",
   "Downloading and verifying…": "다운로드 및 검증 중…",
   "Up to date": "최신 버전입니다",
-  "Ready for the next launch": "다음 실행 시 업데이트가 적용됩니다",
-  "Update failed. Try again later.": "업데이트에 실패했습니다. 나중에 다시 시도하세요."
+  "Update failed. Try again later.": "업데이트에 실패했습니다. 나중에 다시 시도하세요.",
+  "Ready. Restarts automatically when idle.": "업데이트 준비 완료. 유휴 상태에서 자동으로 다시 시작합니다."
 }

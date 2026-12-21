@@ -372,6 +372,6 @@
   "Checking for updates…": "در حال بررسی به‌روزرسانی…",
   "Downloading and verifying…": "در حال دانلود و تأیید…",
   "Up to date": "به‌روز است",
-  "Ready for the next launch": "به‌روزرسانی در اجرای بعدی اعمال می‌شود",
-  "Update failed. Try again later.": "به‌روزرسانی ناموفق بود. بعداً دوباره تلاش کنید."
+  "Update failed. Try again later.": "به‌روزرسانی ناموفق بود. بعداً دوباره تلاش کنید.",
+  "Ready. Restarts automatically when idle.": "به‌روزرسانی آماده است. هنگام بی‌کاری برنامه خودکار راه‌اندازی مجدد می‌شود."
 }

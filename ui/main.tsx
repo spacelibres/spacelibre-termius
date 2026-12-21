@@ -76,7 +76,7 @@ import { theme, mark, names, presets } from "./theme";
 import { call, notify, report, errorText, windows, platform } from "./bridge";
 import "./style.css";
 import { Files } from "./files";
-import { Updates } from "./updates";
+import { Updates, useUpdateRestart } from "./updates";
 import { Journal, Composer } from "./journal";
 declare const __VERSION__: string;
 interface KnownHost {
@@ -195,6 +195,8 @@ function App({ vault }: { vault: Vault }) {
   const active = tabs.find((t) => t.id === current);
   const pane = active?.panes.find((p) => p.id === selected) || active?.panes[0];
   const home = !active;
+  useUpdateRestart(Boolean(locked || error || tabs.length || edit || browser || imports ||
+    compose || connect || snippet || address || query));
   const openPanes = tabs
     .flatMap((t) => t.panes)
     .filter((p) => !["forward", "keygen"].includes(p.kind));

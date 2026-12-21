@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { RefreshCw, CircleCheck } from "lucide";
 import { I } from "./controls";
-import { call } from "./bridge";
+import { call, hasPending, report } from "./bridge";
 import { tr } from "./i18n";
 
 type Status = {
@@ -9,6 +9,70 @@ type Status = {
   version: string;
   stage: "" | "checking" | "downloading" | "current" | "ready" | "error";
 };
+let manualVersion = "";
+export function useUpdateRestart(blocked: boolean) {
+  useEffect(() => {
+    if (blocked || !window.desktopUpdates) return;
+    let live = true,
+      checking = false,
+      attempted = "";
+    let activity = performance.now();
+    const changed = () => {
+      activity = performance.now();
+    };
+    const events = [
+      "keydown",
+      "pointerdown",
+      "input",
+      "paste",
+      "drop",
+      "wheel",
+    ];
+    const idle = () =>
+      live &&
+      !hasPending() &&
+      !document.querySelector("dialog[open]") &&
+      performance.now() - activity >= 3000;
+    async function tick() {
+      if (checking || !idle()) return;
+      checking = true;
+      try {
+        const s = await call<Status>("updates", "status");
+        if (
+          s?.stage !== "ready" ||
+          !s.version ||
+          (!s.auto && s.version !== manualVersion) ||
+          s.version === attempted ||
+          !idle()
+        )
+          return;
+        document.body.inert = true;
+        attempted = s.version;
+        try {
+          // A successful transition closes this window without returning.
+          await call("restart", s.version);
+          attempted = "";
+        } catch (error) {
+          report(error);
+        } finally {
+          document.body.inert = false;
+        }
+      } catch {
+        // Updates may be disabled for the entire process.
+      } finally {
+        checking = false;
+      }
+    }
+    events.forEach((name) => window.addEventListener(name, changed, true));
+    const timer = window.setInterval(tick, 2000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      events.forEach((name) => window.removeEventListener(name, changed, true));
+    };
+  }, [blocked]);
+}
+
 export function Updates({ version }: { version: string }) {
   const [info, set] = useState<Status | null>();
   const [pending, wait] = useState(false);
@@ -33,7 +97,10 @@ export function Updates({ version }: { version: string }) {
   async function change(op: "on" | "off" | "check") {
     wait(true);
     try {
-      set(await call<Status>("updates", op));
+      const result = await call<Status>("updates", op);
+      manualVersion =
+        op === "check" && result.stage === "ready" ? result.version : "";
+      set(result);
     } catch {
       set((prev) => prev && { ...prev, stage: "error" });
     } finally {
@@ -45,7 +112,7 @@ export function Updates({ version }: { version: string }) {
     checking: tr("Checking for updates…"),
     downloading: tr("Downloading and verifying…"),
     current: tr("Up to date"),
-    ready: tr("Ready for the next launch"),
+    ready: tr("Ready. Restarts automatically when idle."),
     error: tr("Update failed. Try again later."),
   };
   return (

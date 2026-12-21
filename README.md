@@ -8,7 +8,7 @@ Git 标签触发构建。已有客户端从 [GitHub 最新正式版](https://git
 
 ## 自动升级
 
-从 v0.0.29 起，桌面发行版和运行 `serve` 的网关在后台检查并下载通过签名校验的正式版。正常退出后下次启动即生效，使用原入口即可。桌面端可在 **设置 → 软件更新** 手动检查或关闭自动下载。已有 Windows 客户端可接收仅供应用内使用的签名更新。这些版本中的 Windows 程序没有 Authenticode 签名。不要手动解包运行更新附件。
+从 v0.0.29 起，桌面发行版和运行 `serve` 的网关在后台检查并下载通过签名校验的正式版。从 v0.0.34 起，桌面端下载成功后会在空闲时自动启动新版，保留原入口。关闭所有会话标签、SFTP 和编辑窗口，清空查询和快速连接输入，等待几秒即可。更早的桌面版本首次过渡仍要退出再打开一次。网关由管理员安排重启。桌面端可在 **设置 → 软件更新** 手动检查或关闭自动下载。已有 Windows 客户端可接收仅供应用内使用的签名更新。这些版本中的 Windows 程序没有 Authenticode 签名。不要手动解包运行更新附件。
 
 **已在使用 v0.0.29 或更高版本的用户无需运行启用工具。** Windows v0.0.29 历史附件没有发布者签名。如果系统提示“发布者未知”，请选择“不运行”，保留 SmartScreen 防护。详见[Windows 发布者签名](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/windows-signing.md)。旧版过渡、发布和回退见[更新指南](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/updates.md)。
 

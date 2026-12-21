@@ -372,6 +372,6 @@
   "Checking for updates…": "Güncellemeler denetleniyor…",
   "Downloading and verifying…": "İndiriliyor ve doğrulanıyor…",
   "Up to date": "Güncel",
-  "Ready for the next launch": "Güncelleme sonraki açılışta uygulanacak",
-  "Update failed. Try again later.": "Güncelleme başarısız oldu. Daha sonra tekrar deneyin."
+  "Update failed. Try again later.": "Güncelleme başarısız oldu. Daha sonra tekrar deneyin.",
+  "Ready. Restarts automatically when idle.": "Güncelleme hazır. Boştayken otomatik olarak yeniden başlatılır."
 }

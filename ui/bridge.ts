@@ -8,6 +8,7 @@ interface Response {
 export type StreamEvent = { session: string; chunk?: string; ended?: string };
 declare global {
   interface Window {
+    desktopUpdates?: boolean;
     desktopOS?: "windows" | "macos" | "linux";
     ipc?: { postMessage(msg: string): void };
     receive: (msg: Response | StreamEvent) => void;
@@ -24,6 +25,7 @@ const pending = new Map<
     progress?: (bytes: number) => void;
   }
 >();
+export const hasPending = () => pending.size > 0;
 export const streams = new Map<string, (event: StreamEvent) => void>();
 window.receive = (m) => {
   if ("session" in m) {

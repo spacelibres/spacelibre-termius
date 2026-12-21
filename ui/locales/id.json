@@ -372,6 +372,6 @@
   "Checking for updates…": "Memeriksa pembaruan…",
   "Downloading and verifying…": "Mengunduh dan memverifikasi…",
   "Up to date": "Sudah versi terbaru",
-  "Ready for the next launch": "Pembaruan siap saat aplikasi dibuka kembali",
-  "Update failed. Try again later.": "Pembaruan gagal. Coba lagi nanti."
+  "Update failed. Try again later.": "Pembaruan gagal. Coba lagi nanti.",
+  "Ready. Restarts automatically when idle.": "Pembaruan siap. Aplikasi dimulai ulang otomatis saat tidak aktif."
 }

@@ -372,6 +372,6 @@
   "Checking for updates…": "正在检查更新…",
   "Downloading and verifying…": "正在下载并校验…",
   "Up to date": "已是最新版本",
-  "Ready for the next launch": "更新已就绪，下次启动时生效",
-  "Update failed. Try again later.": "更新失败，请稍后重试。"
+  "Update failed. Try again later.": "更新失败，请稍后重试。",
+  "Ready. Restarts automatically when idle.": "更新已就绪，空闲时自动重启。"
 }

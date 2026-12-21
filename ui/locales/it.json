@@ -372,6 +372,6 @@
   "Checking for updates…": "Ricerca in corso…",
   "Downloading and verifying…": "Download e verifica in corso…",
   "Up to date": "Versione aggiornata",
-  "Ready for the next launch": "Aggiornamento pronto per il prossimo avvio",
-  "Update failed. Try again later.": "Aggiornamento non riuscito. Riprova più tardi."
+  "Update failed. Try again later.": "Aggiornamento non riuscito. Riprova più tardi.",
+  "Ready. Restarts automatically when idle.": "Aggiornamento pronto. Riavvio automatico quando l’app è inattiva."
 }

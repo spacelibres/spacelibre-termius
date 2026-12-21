@@ -372,6 +372,6 @@
   "Checking for updates…": "Zoeken naar updates…",
   "Downloading and verifying…": "Downloaden en verifiëren…",
   "Up to date": "Bijgewerkt",
-  "Ready for the next launch": "Update klaar voor de volgende start",
-  "Update failed. Try again later.": "Update mislukt. Probeer het later opnieuw."
+  "Update failed. Try again later.": "Update mislukt. Probeer het later opnieuw.",
+  "Ready. Restarts automatically when idle.": "Klaar. Automatische herstart bij inactiviteit."
 }

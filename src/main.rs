@@ -370,6 +370,62 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
       .body(Cow::Borrowed(bytes)).unwrap()
 }
 
+// Only an already verified, newer cache entry can be launched. Neither a path
+// nor command-line arguments come from the webview or the status file.
+fn restart_desktop(requested: &str) -> Result<()> {
+    let (directory, release) = updates::candidate(
+        &updates::root()?,
+        env!("CARGO_PKG_VERSION"),
+        &updates::pin()?,
+        updates::platform()?,
+    )?
+    .context("No verified desktop update")?;
+    ensure!(requested == release.version, "Update changed");
+    let binary = directory.join(&release.names[0]);
+    updates::probe(&binary, &release.version)?;
+    std::process::Command::new(binary)
+        .arg("--after-update")
+        .spawn()?;
+    Ok(())
+}
+
+fn window_lock(path: &std::path::Path, handoff: bool) -> Result<fs::File> {
+    let lock = fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    let started = std::time::Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(lock),
+            Err(std::fs::TryLockError::WouldBlock)
+                if handoff && started.elapsed().as_secs() < 15 =>
+            {
+                thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(e) => return Err(e).context(tr("A spacelibre SSH window is already open.")),
+        }
+    }
+}
+
+#[test]
+fn updated_window_waits_for_previous_process_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("window.lock");
+    let first = window_lock(&path, false).unwrap();
+    assert!(window_lock(&path, false).is_err());
+    let release = thread::spawn(move || {
+        thread::sleep(std::time::Duration::from_millis(120));
+        drop(first);
+    });
+    let replacement = window_lock(&path, true).unwrap();
+    release.join().unwrap();
+    assert!(window_lock(&path, false).is_err());
+    drop(replacement);
+}
+
 fn desktop() -> Result<()> {
     let smoke = cfg!(debug_assertions) && std::env::args().nth(1).as_deref() == Some("--smoke");
     let root = if smoke {
@@ -379,9 +435,10 @@ fn desktop() -> Result<()> {
     } else {
         vault::directory()?
     };
-    let lock = fs::File::create(root.join("window.lock"))?;
-    lock.try_lock()
-        .context(tr("A spacelibre SSH window is already open."))?;
+    let lock = window_lock(
+        &root.join("window.lock"),
+        std::env::args().nth(1).as_deref() == Some("--after-update"),
+    )?;
     let events = EventLoopBuilder::<Message>::with_user_event().build();
     let icon = Icon::from_rgba(include_bytes!("../dist/icon.rgba").to_vec(), 64, 64)?;
     let window = WindowBuilder::new()
@@ -412,8 +469,11 @@ fn desktop() -> Result<()> {
             std::process::exit(90);
         });
     }
-    let builder =
-        builder.with_initialization_script(format!("window.desktopOS='{}';", std::env::consts::OS));
+    let builder = builder.with_initialization_script(format!(
+        "window.desktopOS='{}';window.desktopUpdates={};",
+        std::env::consts::OS,
+        !cfg!(debug_assertions)
+    ));
     #[cfg(windows)]
     let builder = builder.with_browser_accelerator_keys(false);
     let builder = builder
@@ -452,6 +512,24 @@ fn desktop() -> Result<()> {
             }
             Event::UserEvent(Message::Request(r)) if smoke && r.op == "smoke" => {
                 *flow = ControlFlow::ExitWithCode(r.payload.as_i64().unwrap_or(99) as i32)
+            }
+            Event::UserEvent(Message::Request(r)) if r.op == "restart" => {
+                if cfg!(debug_assertions)
+                    || app.gate.locked
+                    || app.gate.busy
+                    || !app.sessions.is_empty()
+                    || !app.files.is_empty()
+                {
+                    reply(&app.proxy, r.rid, Ok(json!(false)));
+                } else if restart_desktop(r.payload.as_str().unwrap_or_default()).is_ok() {
+                    *flow = ControlFlow::Exit;
+                } else {
+                    reply(
+                        &app.proxy,
+                        r.rid,
+                        Err(anyhow::anyhow!(tr("Update failed. Try again later."))),
+                    );
+                }
             }
             Event::UserEvent(Message::Request(r)) => app.handle(r),
             Event::UserEvent(Message::Reply(value)) => {

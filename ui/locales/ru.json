@@ -372,6 +372,6 @@
   "Checking for updates…": "Поиск обновлений…",
   "Downloading and verifying…": "Загрузка и проверка…",
   "Up to date": "Установлена последняя версия",
-  "Ready for the next launch": "Обновление применится при следующем запуске",
-  "Update failed. Try again later.": "Ошибка обновления. Повторите попытку позже."
+  "Update failed. Try again later.": "Ошибка обновления. Повторите попытку позже.",
+  "Ready. Restarts automatically when idle.": "Обновление готово. Приложение перезапустится при простое."
 }

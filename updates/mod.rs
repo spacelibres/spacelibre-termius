@@ -102,7 +102,7 @@ struct Entry {
 }
 
 pub(super) struct Release {
-    version: String,
+    pub(super) version: String,
     package: Package,
     pub(super) names: Vec<String>,
 }
@@ -224,7 +224,7 @@ pub(super) fn candidate(
     }
     Ok(None)
 }
-fn probe(path: &Path, version: &str) -> Result<()> {
+pub(super) fn probe(path: &Path, version: &str) -> Result<()> {
     let mut cmd = Command::new(path);
     cmd.args(["--update-probe", version])
         .stdin(Stdio::null())
@@ -405,8 +405,22 @@ fn status(dir: &Path) -> Status {
         .and_then(|v| serde_json::from_slice::<Status>(&v).ok())
         .unwrap_or_default();
     state.auto = enabled(dir);
-    if state.stage == "ready" && state.version == VERSION {
-        state.stage = "current".into();
+    if matches!(state.stage.as_str(), "ready" | "current") {
+        // A gateway using the new cache may report "current" before an older
+        // desktop notices it. Never act on state.json alone.
+        if let (Ok(found), Ok(running)) = (number(&state.version), number(VERSION)) {
+            if found > running
+                && dir
+                    .join(format!("v{}", state.version))
+                    .join("signed.json")
+                    .is_file()
+            {
+                state.stage = "ready".into();
+            } else if found <= running {
+                state.stage = "current".into();
+                state.version = VERSION.into();
+            }
+        }
     }
     if matches!(state.stage.as_str(), "checking" | "downloading") && writer(dir).is_ok() {
         state.stage = "error".into();

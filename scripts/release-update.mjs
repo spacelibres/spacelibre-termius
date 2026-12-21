@@ -123,7 +123,7 @@ writeFileSync(
   notes,
   [
     "## 应用内更新",
-    "已运行 v0.0.29 或更高版本的用户可在 **设置 → 软件更新** 检查更新。准备就绪后正常退出并重新打开。网关可运行 `spacelibre-gateway --check-update` 后在维护窗口重启。",
+    "已运行 v0.0.29 或更高版本的用户可在 **设置 → 软件更新** 检查更新。运行 v0.0.34 及以上版本时，关闭会话及编辑窗口后会自动重启。更早版本需退出再打开一次。网关可运行 `spacelibre-gateway --check-update` 后在维护窗口重启。",
     "本版通过 Ed25519 签名清单向已有客户端提供 Windows、Linux 和 macOS 更新。Windows 程序尚无 Authenticode 发布者签名，本版不提供 Windows 独立安装包、便携包和旧版启用工具。请勿手动运行更新附件或关闭 SmartScreen。",
     "Linux 使用 DEB，macOS 通用 PKG 尚未公证。Android 为预览版，iOS 仅供 Apple Silicon 模拟器使用。详见[更新指南](" +
       url +

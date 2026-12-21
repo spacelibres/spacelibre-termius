@@ -372,6 +372,6 @@
   "Checking for updates…": "جارٍ البحث عن تحديثات…",
   "Downloading and verifying…": "جارٍ التنزيل والتحقق…",
   "Up to date": "الإصدار محدّث",
-  "Ready for the next launch": "سيُطبّق التحديث عند التشغيل التالي",
-  "Update failed. Try again later.": "تعذّر التحديث. حاول لاحقًا."
+  "Update failed. Try again later.": "تعذّر التحديث. حاول لاحقًا.",
+  "Ready. Restarts automatically when idle.": "التحديث جاهز. يُعاد التشغيل تلقائيًا عند الخمول."
 }

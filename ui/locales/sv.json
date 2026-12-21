@@ -372,6 +372,6 @@
   "Checking for updates…": "Söker efter uppdateringar…",
   "Downloading and verifying…": "Hämtar och verifierar…",
   "Up to date": "Senaste versionen används",
-  "Ready for the next launch": "Uppdateringen är klar till nästa start",
-  "Update failed. Try again later.": "Uppdateringen misslyckades. Försök igen senare."
+  "Update failed. Try again later.": "Uppdateringen misslyckades. Försök igen senare.",
+  "Ready. Restarts automatically when idle.": "Klart. Startar om automatiskt vid inaktivitet."
 }
