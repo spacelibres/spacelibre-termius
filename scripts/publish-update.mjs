@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash, verify } from "node:crypto";
 import assert from "node:assert/strict";
+import { channelArtifacts } from "./update-artifact.mjs";
 const release = JSON.parse(readFileSync(process.argv[2]));
 const version = JSON.parse(readFileSync("package.json")).version;
 const draft = process.argv[4] === "--check-draft";
@@ -32,21 +33,20 @@ assert.equal(data.schema, "spacelibre-ssh/1");
 assert.equal(data.version, version);
 const expected = new Set();
 function checkAsset(suffix, signed, name = prefix + suffix) {
+  assert(Number.isSafeInteger(signed.bytes) && signed.bytes > 0, suffix);
+  assert.match(signed.sha256, /^[0-9a-f]{64}$/, suffix);
   expected.add(name);
   const asset = release.assets.find((a) => a.name === name);
   assert(asset && asset.state === "uploaded", suffix);
   assert.equal(asset.size, signed.bytes);
   assert.equal(asset.digest, "sha256:" + signed.sha256);
 }
-if (data.distribution === "in-app-only") {
+const channel = data.distribution !== undefined;
+if (channel) {
   assert(!data.windowsArtifacts);
-  for (const suffix of [
-    "linux-amd64.deb",
-    "macos-universal.pkg",
-    "android-preview.apk",
-    "ios-simulator-arm64.zip",
-  ])
-    checkAsset(suffix, data.downloads[suffix]);
+  const allowed = Object.values(channelArtifacts(data.distribution)).flat();
+  assert.deepEqual(Object.keys(data.downloads).sort(), allowed.slice().sort());
+  for (const suffix of allowed) checkAsset(suffix, data.downloads[suffix]);
   const identity = {
     bytes: sealed.length,
     sha256: createHash("sha256").update(sealed).digest("hex"),
@@ -54,7 +54,6 @@ if (data.distribution === "in-app-only") {
   checkAsset("update.signed", identity);
   checkAsset("index", identity, "spacelibre-update-v1.json");
 } else {
-  assert.equal(data.distribution, undefined);
   checkAsset("windows-x64-setup.exe", data.windowsArtifacts.setup);
   checkAsset("windows-x64.zip", data.windowsArtifacts.portable);
   checkAsset(
@@ -69,8 +68,8 @@ for (const [platform, files] of Object.entries(
   checkAsset(platform + ".update", signed);
   assert.equal(signed.files.length, files.length);
 }
-if (data.distribution === "in-app-only") {
-  // No standalone Windows installer, migration tool or portable archive in this channel.
+if (channel) {
+  // Reject extra files, including a standalone migration tool, and duplicates.
   assert.equal(release.assets.length, expected.size);
   assert(release.assets.every((a) => expected.has(a.name)));
 }

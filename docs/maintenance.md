@@ -42,7 +42,7 @@ npm run test:docs
 
 ## 发布验收
 
-推送后核对文档检查和跨平台构建。在授权发布时使用持有本地更新密钥的 Windows 账户运行 `npm run publish:update`。完整签名安装包另走[发布者签名流程](windows-signing.md)。在 Windows 使用 `node tests/update-channel.mjs` 验证发布归档、签名和附件限制。按[更新指南](updates.md)核对 GitHub Latest 与源码版本、事件工作流、清单签名、实际下载、试启动和重启后的版本。发布失败时记录卡住的步骤和仍可用的版本，不把成功构建当作用户已收到更新。
+推送后核对文档检查和跨平台构建。在授权发布时使用持有本地更新密钥的 Windows 账户运行 `npm run publish:update`。核对 Windows 安装包、便携版、签名状态和对应的 SHA-256。带发布者签名的安装包及启用工具另走[发布者签名流程](windows-signing.md)。在 Windows 使用 `node tests/update-channel.mjs` 验证发布归档、签名和附件限制。按[更新指南](updates.md)核对 GitHub Latest 与源码版本、事件工作流、清单签名、实际下载、试启动和重启后的版本。发布失败时记录卡住的步骤和仍可用的版本，不把成功构建当作用户已收到更新。
 
 ## 检查范围和限制
 

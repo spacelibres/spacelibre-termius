@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
-import { readArtifact } from "./update-artifact.mjs";
+import { createHash } from "node:crypto";
+import { channelArtifacts, readArtifact } from "./update-artifact.mjs";
 import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -66,43 +67,42 @@ do {
 assert.equal(build?.conclusion, "success", "No successful build for this tag");
 const { artifacts } = api("actions/runs/" + build.id + "/artifacts");
 mkdirSync(dir, { recursive: true });
-const downloads = [];
+const distribution = "windows-unsigned";
+const packages = channelArtifacts(distribution);
+const downloads = Object.values(packages)
+  .flat()
+  .map((suffix) => join(dir, prefix + suffix));
 const fetchArchive = promisify(execFile);
 await Promise.all(
-  Object.entries({
-    "desktop-Linux": "linux-amd64.deb",
-    "desktop-macOS": "macos-universal.pkg",
-    "mobile-android": "android-preview.apk",
-    "mobile-ios": "ios-simulator-arm64.zip",
-    "desktop-Windows": "windows-x64.zip",
-  }).map(async ([name, suffix]) => {
+  Object.entries(packages).map(async ([name, suffixes]) => {
     const choices = artifacts.filter(
       (a) => a.name === name && !a.expired && a.workflow_run?.head_sha === sha,
     );
     assert.equal(choices.length, 1, name);
     const [artifact] = choices;
-    const file = prefix + suffix;
-    const path = join(dir, file);
-    const contents = await readArtifact(
-      join(dir, name + ".zip"),
-      artifact.digest,
-      file,
-      async () => {
-        const { stdout } = await fetchArchive(
-          "gh",
-          apiArgs("actions/artifacts/" + artifact.id + "/zip"),
-          { ...options, encoding: "buffer", timeout: 900000 },
-        );
-        return stdout;
-      },
-    );
-    writeFileSync(path, contents);
-    if (name !== "desktop-Windows") downloads.push(path);
+    for (const suffix of suffixes) {
+      const file = prefix + suffix;
+      const path = join(dir, file);
+      const contents = await readArtifact(
+        join(dir, name + ".zip"),
+        artifact.digest,
+        file,
+        async () => {
+          const { stdout } = await fetchArchive(
+            "gh",
+            apiArgs("actions/artifacts/" + artifact.id + "/zip"),
+            { ...options, encoding: "buffer", timeout: 900000 },
+          );
+          return stdout;
+        },
+      );
+      writeFileSync(path, contents);
+    }
     console.log("已核对构建产物", name, artifact.digest);
   }),
 );
 checkSource();
-node("scripts/build-updates.mjs", "--in-app-only");
+node("scripts/build-updates.mjs", "--" + distribution);
 const sealed = join(dir, prefix + "update.signed");
 const index = join(dir, "spacelibre-update-v1.json");
 copyFileSync(sealed, index);
@@ -119,12 +119,37 @@ const changes = readFileSync("CHANGELOG.md", "utf8")
   .split("### 验证")[0]
   .trim();
 const url = "https://github.com/" + repo + "/blob/" + tag + "/";
+const windowsLinks = packages["desktop-Windows"].map((suffix) => {
+  const file = prefix + suffix;
+  const label = suffix.endsWith(".exe")
+    ? "Windows x64 安装包 (.exe)"
+    : "Windows x64 便携版 (.zip)";
+  const hash = createHash("sha256")
+    .update(readFileSync(join(dir, file)))
+    .digest("hex");
+  return (
+    "- [" +
+    label +
+    "](https://github.com/" +
+    repo +
+    "/releases/download/" +
+    tag +
+    "/" +
+    file +
+    ")  \n  SHA-256 `" +
+    hash +
+    "`"
+  );
+});
 writeFileSync(
   notes,
   [
+    "## Windows 下载",
+    "首次安装请选择安装包。便携版请完整解压。两者均未取得 Windows Authenticode 发布者签名，系统可能提示“发布者未知”。请保留 SmartScreen 防护，设备要求受信任签名时请等待签名版。",
+    windowsLinks.join("\n"),
     "## 应用内更新",
     "已运行 v0.0.29 或更高版本的用户可在 **设置 → 软件更新** 检查更新。运行 v0.0.34 及以上版本时，关闭会话及编辑窗口后会自动重启。更早版本需退出再打开一次。网关可运行 `spacelibre-gateway --check-update` 后在维护窗口重启。",
-    "本版通过 Ed25519 签名清单向已有客户端提供 Windows、Linux 和 macOS 更新。Windows 程序尚无 Authenticode 发布者签名，本版不提供 Windows 独立安装包、便携包和旧版启用工具。请勿手动运行更新附件或关闭 SmartScreen。",
+    "应用内更新使用 Ed25519 签名清单，清单也覆盖上述两个下载文件的大小和摘要。`.update`、`.signed`、`.json` 供更新程序使用，无需手动打开。",
     "Linux 使用 DEB，macOS 通用 PKG 尚未公证。Android 为预览版，iOS 仅供 Apple Silicon 模拟器使用。详见[更新指南](" +
       url +
       "docs/updates.md)。",
@@ -146,7 +171,7 @@ if (!publish) {
     "--draft",
     "--verify-tag",
     "--title",
-    "spacelibre SSH " + tag + " · 应用内更新",
+    "spacelibre SSH " + tag + " · 安装包与应用内更新",
     "--notes-file",
     notes,
     ...files,

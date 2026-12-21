@@ -6,6 +6,16 @@ v0.0.29 的安装包、启用工具和程序没有 Windows 发布者签名。看
 
 Windows 通过 Authenticode 验证程序的发布者。应用内 Ed25519 签名用于验证更新清单，不能代替 Windows 的发布者证书。根据[微软的 SmartScreen 说明](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)，公开受信任的有效签名可显示已验证的发布者，新文件仍可能因下载信誉不足而收到提示。自签名证书无法建立面向公众的信任。
 
+## Windows 首次下载
+
+从 v0.0.36 起，在 [GitHub 最新正式版](https://github.com/spacelibres/spacelibre-termius/releases/latest) 顶部选择 Windows x64 安装包（`-setup.exe`）或便携版（`-windows-x64.zip`）。两种下载均包含桌面程序和网关。安装包还会创建开始菜单入口。发布页列出各文件的 SHA-256，下载后可在文件所在目录用 PowerShell 查看摘要，例如以下命令检查 v0.0.36 安装包。
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\spacelibre-ssh-0.0.36-windows-x64-setup.exe
+```
+
+摘要不一致时不要运行。即使摘要一致，当前文件仍无 Authenticode 发布者签名，SmartScreen 可能提示“发布者未知”。请保留系统防护，设备要求可信发布者时请等待签名版。已使用 v0.0.29 或以上版本的用户可直接在应用内更新。
+
 ## 维护者配置
 
 签名环境使用 Windows x64、PowerShell 7、NSIS 3 和 [Windows SDK SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)。使用下面一种签名身份，避免混用。私钥保留在硬件令牌或云端，不上传到仓库、聊天或构建产物。
@@ -30,7 +40,7 @@ $env:SPACELIBRE_SIGNING_METADATA = '<metadata.json 的绝对路径>'
 $env:SPACELIBRE_SIGNING_SUBJECT = '<预期的完整证书 Subject>'
 ```
 
-## 构建与发布
+## 构建带发布者签名的安装包
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -40,8 +50,8 @@ $ErrorActionPreference = 'Stop'
 ```
 
 - 打包时从当前版本生成 `output/manual` 下的使用说明、功能表、网关指南和变更日志。随包文件互相使用相对链接，其他仓库文件指向对应的 Git 标签。构建时检查文档和代码是否一致。
-- 普通验证和 GitHub 构建将未签名 Windows 包放在 `output/unsigned`。这些包不得作为独立附件公开分发。缺少发布者身份时，暂停发布 Windows 安装包、便携包和旧版启用工具。已有客户端仍可通过[应用内更新](updates.md)获取 Ed25519 签名清单覆盖的程序。此时 Windows 程序没有 Authenticode 签名，要求发布者验证的设备策略可能阻止其运行。
+- 普通验证和 GitHub 构建将未签名 Windows 包放在 `output/unsigned`。`npm run publish:update` 从同一标签的 GitHub 构建归档提取已通过隔离安装测试的安装包和对应便携 ZIP，标为 `windows-unsigned`。签名清单覆盖二者，发布页明确说明发布者签名状态。该模式不发布旧版启用工具。流程及验收见[更新指南](updates.md)。
 - `-Sign` 在临时目录签署桌面、网关和卸载程序，再生成并签署安装器。采用 SHA-256 文件摘要与 RFC 3161 时间戳。签名后执行 Windows 信任验证，要求发布者匹配且有时间戳。任何失败都会终止流程。安装测试会核对三个解包程序与签名样本的摘要，再启动并卸载。
 - 验证通过后，`output` 中的安装器、便携 ZIP 和旧版启用工具可用于正式发布。启用工具与压缩包内的桌面程序逐字节相同，保留签名。版本号以程序内部版本为准。
-- 放入同版本的 Linux 和 macOS 包，按[更新指南](updates.md)继续生成更新。包含 Windows 独立下载的更新打包会重新核查 Windows 发布者签名，并将三个发布附件的校验信息纳入 Ed25519 签名。GitHub 工作流仅在附件与签名清单一致时发布更新索引。
+- 放入同版本的 Linux 和 macOS 包，按[更新指南](updates.md)继续生成更新。使用不带选项的 `node scripts/build-updates.mjs` 打包时会重新核查 Windows 发布者签名，并将三个发布附件的校验信息纳入 Ed25519 签名。GitHub 工作流仅在附件与签名清单一致时发布更新索引。
 - 发布前在未导入内部根证书的干净 Windows 系统上确认文件属性中的发布者和时间戳。开发机对某个企业证书的本地信任无法保证其他系统也信任它。

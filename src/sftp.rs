@@ -232,10 +232,12 @@ impl FilePair {
                 checkpoint(control, batch).await?;
                 let meta = from.symlink_metadata(source.as_str()).await?;
                 ensure!(meta.is_regular(), tr("Not a regular file"));
-                let mut src = from.open(source).await?;
                 let mismatch = tr("The partial file does not match the source.");
-                if let Some(n) = p.get("resumeAt") {
-                    let offset = n.as_u64().context(mismatch)?;
+                let offset = p
+                    .get("resumeAt")
+                    .map(|n| n.as_u64().context(mismatch))
+                    .transpose()?;
+                let flags = if let Some(offset) = offset {
                     let existing = to.symlink_metadata(target.as_str()).await?;
                     ensure!(
                         existing.is_regular()
@@ -243,26 +245,34 @@ impl FilePair {
                             && meta.size.is_some_and(|s| s > offset),
                         mismatch
                     );
-                    let mut dest = to
-                        .open_with_flags(
-                            target,
-                            OpenFlags::READ | OpenFlags::WRITE | OpenFlags::APPEND,
-                        )
-                        .await?;
-                    let bytes = resume(&mut src, &mut dest, offset, control, batch, report).await?;
-                    dest.close().await?;
-                    return Ok(json!(bytes));
-                }
-                let mut dest = to
-                    .open_with_flags(
-                        target,
-                        OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE,
-                    )
-                    .await
-                    .context(tr("The remote file already exists or cannot be written."))?;
-                let size = transfer(&mut src, &mut dest, control, batch, report).await?;
-                dest.close().await?;
-                Ok(json!(size))
+                    OpenFlags::READ | OpenFlags::WRITE | OpenFlags::APPEND
+                } else {
+                    OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE
+                };
+                let mut src = from.open(source).await?;
+                let mut dest = match to.open_with_flags(target, flags).await {
+                    Ok(file) => file,
+                    Err(error) => {
+                        let _ = src.close().await;
+                        if offset.is_some() {
+                            return Err(error.into());
+                        }
+                        return Err(error)
+                            .context(tr("The remote file already exists or cannot be written."));
+                    }
+                };
+                let result = if let Some(offset) = offset {
+                    resume(&mut src, &mut dest, offset, control, batch, report).await
+                } else {
+                    transfer(&mut src, &mut dest, control, batch, report).await
+                };
+                // Drop merely queues SSH_FXP_CLOSE. Wait for both servers before
+                // returning control so the next operation can rename or delete.
+                let (source_closed, destination_closed) = tokio::join!(src.close(), dest.close());
+                let bytes = result?;
+                destination_closed?;
+                source_closed?;
+                Ok(json!(bytes))
             }
             "upload" | "download" | "local" if self.peer.is_some() => bail!(reconnect),
             _ => self.primary.run(p, control, report).await,
@@ -693,7 +703,9 @@ async fn loopback_ssh_sftp() -> Result<()> {
         body.len() - partial.len()
     );
     assert_eq!(fs::read(&remote_file).await?, body.as_bytes());
-    fs::remove_file(other.join("sample.txt")).await?;
+    fs::remove_file(other.join("sample.txt"))
+        .await
+        .context("remove the peer source immediately after resume")?;
     fs::remove_dir(other).await?;
     let b = pair.primary;
     drop(pair.peer);

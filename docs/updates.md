@@ -10,11 +10,11 @@
 
 **多用户网关** 不自动重启。管理员可在维护窗口重启服务，新打开的网页和移动客户端会使用更新后的 WASM。浏览器没有权限控制服务器更新。Android 和 iOS 原生外壳仍使用原平台的分发方式。
 
-### 只需过渡一次的旧版用户
+### 首次安装和旧版过渡
 
-- **Windows x64** 已运行 v0.0.29 或以上版本时，请直接进入 **设置 → 软件更新**，无需下载启用工具。v0.0.29 的历史附件缺少 Windows 发布者签名。看到“发布者未知”时请选择“不运行”。应用内更新另用内置公钥验证 Ed25519 签名。只提供应用内更新的版本中，Windows 程序没有 Authenticode 签名。若设备要求已验证的发布者，请等待完整签名版本。旧版用户请等待带有可信发布者签名的启用工具。工具可识别官方 v0.0.17、v0.0.18、v0.0.19、v0.0.23 和 v0.0.28 的安装版与便携版。
+- **Windows x64** 已运行 v0.0.29 或以上版本时，请直接进入 **设置 → 软件更新**，无需下载启用工具。v0.0.29 的历史附件缺少 Windows 发布者签名。看到“发布者未知”时请选择“不运行”。应用内更新另用内置公钥验证 Ed25519 签名。早期 `in-app-only` 版本与当前 `windows-unsigned` 版本的 Windows 程序没有 Authenticode 发布者签名。若设备要求已验证的发布者，请等待完整签名版本。旧版用户请等待带有可信发布者签名的启用工具。工具可识别官方 v0.0.17、v0.0.18、v0.0.19、v0.0.23 和 v0.0.28 的安装版与便携版。
 - **macOS、Linux** 旧程序没有自动更新入口。先使用一次带更新功能的正式版，然后继续从原应用或命令启动。系统包管理器和 Windows 卸载面板可能显示最初安装的版本，以运行时版本为准。
-- **Windows 新用户** 请等待带有可验证发布者签名的安装包或便携版。文件名以 `.update`、`.signed`、`.json` 结尾的附件供更新程序使用。
+- **Windows 新用户** 从 v0.0.36 起，可在[最新正式版](https://github.com/spacelibres/spacelibre-termius/releases/latest)选择 `*-windows-x64-setup.exe` 或 `*-windows-x64.zip`。请先阅读[发布者签名和摘要说明](windows-signing.md#windows-首次下载)。文件名以 `.update`、`.signed`、`.json` 结尾的附件供更新程序使用。
 
 ## 网关和恢复
 
@@ -42,7 +42,7 @@
 
 [更新工作流](../.github/workflows/update.yml) 使用 GitHub Actions 原生的 [release.published Webhook 事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release)。只有公开发布的正式版可进入更新通道。事件接收端在 GitHub 内，无需额外部署 HTTP 服务或公开客户端端口。客户端定期获取[最新正式版的签名清单](https://github.com/spacelibres/spacelibre-termius/releases/latest/download/spacelibre-update-v1.json)。直接下载请求失败时，使用 GitHub Releases API 按附件名称查找数字 ID 并重试，仍然验证同一签名和摘要。客户端发现新版本会有检查间隔。
 
-### 发布已有客户端的更新
+### 同时发布安装包和应用内更新
 
 推送提交和注释标签后，GitHub 会构建各平台产物。客户端只读取 Latest 中的签名清单。维护者在获得发布授权后，使用持有原更新密钥的 Windows 账户，在干净的完整克隆中运行下列命令。需要 Node.js 24、PowerShell 7、系统 tar 和已登录且能发布版本的 GitHub CLI。
 
@@ -51,11 +51,11 @@ npm run publish:update
 ```
 
 1. [发布脚本](../scripts/release-update.mjs)核对本地 HEAD、远端 main、注释标签、版本历史和文档，要求目标版本高于 Latest。构建和发布检查按事件中的提交 SHA 检出完整历史，验证注释标签仍指向同一提交。脚本最多等待对应标签的构建约 60 分钟，并行下载五份构建产物，逐个核对 GitHub Actions 构建来源和 SHA-256。ZIP 经校验后保存在 `output/channel-版本号`，使用 Windows 系统 tar 从磁盘按文件名读取，拒绝缺失或重复的目标。单份下载超时为 15 分钟。网络中断且还未创建草稿时，可重试同一命令。重试只复用摘要与本次构建一致的完整归档。仅需本地准备时使用 `node scripts/release-update.mjs`，不会上传或发布。
-2. 使用 `node scripts/build-updates.mjs --in-app-only` 从已核对的构建中按[固定文件列表](../updates/files.json)提取三个桌面平台的更新，保留完整 macOS 应用包。签名清单内明确标记 `in-app-only`，覆盖三个更新包、各个文件、DEB、PKG、Android 预览包与 iOS 模拟器包。Windows 构建仅用作更新输入，禁止将独立 Windows 下载加入此类 Release。
-3. 在草稿中一起上传以上七个附件、`.signed` 和内容相同的 `spacelibre-update-v1.json`。切换 Latest 前核对签名、版本、附件名单、字节数和 [GitHub 提供的 SHA-256](https://docs.github.com/en/rest/releases/assets)。失败时检查草稿和构建来源，不手工发布不完整的草稿。脚本不会覆盖同名 Release。
+2. 发布脚本从同一个 Windows 构建归档提取 NSIS 安装包和便携 ZIP，执行 `node scripts/build-updates.mjs --windows-unsigned`。检查安装包版本、文件描述及未签名状态，使用便携包和其他平台归档按[固定文件列表](../updates/files.json)生成三个桌面更新。Ed25519 签名清单内的 `windows-unsigned` 标记对应六个直接下载文件（Windows 安装包和便携版、DEB、PKG、Android 预览包与 iOS 模拟器包）和三个更新包。发布说明列出 Windows 下载链接、发布者签名状态和 SHA-256。旧版 `in-app-only` 仍只允许其中四个非 Windows 下载，不向历史版本追加附件。
+3. 在草稿中一起上传上述九个附件、`.signed` 和内容相同的 `spacelibre-update-v1.json`，共 11 个。切换 Latest 前核对签名、版本、附件名单、字节数和 [GitHub 提供的 SHA-256](https://docs.github.com/en/rest/releases/assets)。失败时检查草稿和构建来源，不手工发布不完整的草稿。脚本不会覆盖同名 Release。
 4. 发布后由 GitHub 的发布事件再次验证历史、签名、所有附件及线上清单。核对 [Latest](https://github.com/spacelibres/spacelibre-termius/releases/latest) 版本和 [Actions 结果](https://github.com/spacelibres/spacelibre-termius/actions/workflows/update.yml)。在目标平台设置 `SPACELIBRE_TEST_PUBLISHED_UPDATE=1` 后执行 `cargo test --release --locked --bin spacelibre-termius published_channel`，在临时缓存验证真实下载和试启动。用旧版网关执行 `spacelibre-gateway --check-update`，再从相同入口运行 `spacelibre-gateway --version` 确认升级生效。
 
-### 包含 Windows 独立下载的完整发布
+### 使用 Windows 发布者签名和旧版启用工具的发布
 
 按[签名说明](windows-signing.md)生成正式 Windows 附件，将同一标签且核对过来源和摘要的 DEB、PKG 放入 `output`。执行不带参数的 `node scripts/build-updates.mjs`，核验 Windows 发布者身份和时间戳，将独立安装包、便携包及启用工具纳入发布检查。使用维护者身份将这些文件、三个更新包和签名文件上传至草稿，核对后发布为 Latest。发布工作流验证通过后补齐缺少的清单，已有清单必须与签名文件逐字节一致。按上一节相同步骤验收。
 

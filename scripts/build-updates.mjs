@@ -4,12 +4,18 @@ import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { channelArtifacts } from "./update-artifact.mjs";
 import { seal } from "./update-key.mjs";
 import assert from "node:assert/strict";
 const version = JSON.parse(readFileSync("package.json")).version;
-const inApp = process.argv[2] === "--in-app-only";
-assert(process.argv.length === (inApp ? 3 : 2), "Unexpected release option");
-const dir = inApp ? "output/channel-" + version : "output";
+const distribution = process.argv[2]?.slice(2);
+const channel = distribution !== undefined;
+assert(process.argv.length === (channel ? 3 : 2), "Unexpected release option");
+if (channel) assert.equal(process.argv[2], "--" + distribution);
+const downloads = channel
+  ? Object.values(channelArtifacts(distribution)).flat()
+  : [];
+const dir = channel ? "output/channel-" + version : "output";
 const prefix = dir + "/spacelibre-ssh-" + version + "-";
 const paths = JSON.parse(readFileSync("updates/files.json"));
 const sources = {
@@ -81,7 +87,34 @@ for (const [platform, [ext, inner]] of Object.entries(sources)) {
     assert(part.subarray(0, 4).toString("hex").startsWith(magic), platform);
   if (platform === "windows-x64") {
     assert(archive.equals(readFileSync(path)), "ZIP changed during extraction");
-    if (!inApp) verifyWindows(parts, archive);
+    if (!channel) verifyWindows(parts, archive);
+    if (distribution === "windows-unsigned") {
+      // This is an explicit packaging mode. A failed publisher check never
+      // falls back to it. Verify the NSIS metadata before signing its digest.
+      execFileSync(
+        "pwsh.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          [
+            "$ErrorActionPreference = 'Stop'",
+            "$setup = Get-Item -LiteralPath $env:RELEASE_SETUP",
+            "if ($setup.VersionInfo.ProductVersion -ne $env:RELEASE_VERSION -or $setup.VersionInfo.FileDescription -ne 'spacelibre SSH Setup') {throw 'Unexpected Windows installer'}",
+            "if ((Get-AuthenticodeSignature -LiteralPath $setup.FullName).Status -ne 'NotSigned') {throw 'Unexpected Windows signature state'}",
+          ].join("; "),
+        ],
+        {
+          windowsHide: true,
+          stdio: "inherit",
+          env: {
+            ...process.env,
+            RELEASE_SETUP: prefix + "windows-x64-setup.exe",
+            RELEASE_VERSION: version,
+          },
+        },
+      );
+    }
   }
   const data = gzipSync(Buffer.concat(parts), { level: 9 });
   writeFileSync(prefix + platform + ".update", data);
@@ -95,16 +128,14 @@ writeFileSync(
       schema: "spacelibre-ssh/1",
       version,
       targets,
-      ...(inApp
+      ...(channel
         ? {
-            distribution: "in-app-only",
+            distribution,
             downloads: Object.fromEntries(
-              [
-                "linux-amd64.deb",
-                "macos-universal.pkg",
-                "android-preview.apk",
-                "ios-simulator-arm64.zip",
-              ].map((suffix) => [suffix, entry(readFileSync(prefix + suffix))]),
+              downloads.map((suffix) => [
+                suffix,
+                entry(readFileSync(prefix + suffix)),
+              ]),
             ),
           }
         : { windowsArtifacts }),

@@ -6,6 +6,7 @@ import socket
 import sys
 import subprocess
 import threading
+import time
 from pathlib import Path
 import paramiko as ssh
 
@@ -100,6 +101,13 @@ def path(name):
     return p
 
 
+class SlowPeerRead(ssh.SFTPHandle):
+    def close(self):
+        # Hold a read handle briefly so Windows rejects premature deletion.
+        time.sleep(0.2)
+        super().close()
+
+
 class Files(ssh.SFTPServerInterface):
     # Windows does not store POSIX mode bits. Keep them in the test server's
     # session so SETSTAT and READDIR round-trip over the actual SFTP channel.
@@ -138,7 +146,8 @@ class Files(ssh.SFTPServerInterface):
             fd = os.open(path(name), flags | os.O_BINARY, 0o600)
         except OSError:
             return ssh.SFTP_FAILURE
-        handle = ssh.SFTPHandle(flags)
+        peer_read = path(name).parent == root / "other" and not flags & (os.O_RDWR | os.O_WRONLY)
+        handle = SlowPeerRead(flags) if peer_read else ssh.SFTPHandle(flags)
         if flags & os.O_RDWR:
             handle.readfile = handle.writefile = os.fdopen(fd, "r+b", buffering=0)
         elif flags & os.O_WRONLY:

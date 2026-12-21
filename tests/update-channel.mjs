@@ -135,12 +135,15 @@ try {
     };
   }
   const auth = authorize({ distribution: "in-app-only" });
-  const text = JSON.stringify(auth);
-  const index = {
-    state: "uploaded",
-    size: Buffer.byteLength(text),
-    digest: "sha256:" + createHash("sha256").update(text).digest("hex"),
-  };
+  function indexFor(auth) {
+    const text = JSON.stringify(auth);
+    return {
+      state: "uploaded",
+      size: Buffer.byteLength(text),
+      digest: "sha256:" + createHash("sha256").update(text).digest("hex"),
+    };
+  }
+  const index = indexFor(auth);
   const list = [
     ...assets.slice(0, 3),
     ...Object.keys(downloads).map((s) => ({ ...assets[0], name: prefix + s })),
@@ -171,6 +174,53 @@ try {
   const published = run(info, auth);
   assert.equal(published.status, 0, published.stderr);
   assert.deepEqual(JSON.parse(readFileSync(output)), auth);
+  // New public Windows downloads are covered by the maintainer signature.
+  // The unsigned channel never includes a standalone migration tool.
+  const publicAuth = authorize({
+    distribution: "windows-unsigned",
+    downloads: {
+      ...downloads,
+      "windows-x64-setup.exe": windowsArtifacts.setup,
+      "windows-x64.zip": windowsArtifacts.portable,
+    },
+  });
+  const publicAssets = [
+    ...list.slice(0, -2),
+    ...assets.slice(-3, -1),
+    ...list.slice(-2).map((a) => ({ ...a, ...indexFor(publicAuth) })),
+  ];
+  const publicRelease = { ...release, assets: publicAssets };
+  const publicDraft = { ...publicRelease, draft: true };
+  rmSync(output);
+  const accepted = run(publicDraft, publicAuth, "--check-draft");
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.equal(existsSync(output), false);
+  for (const item of publicAssets) {
+    for (const invalid of [
+      publicAssets.filter((a) => a !== item),
+      publicAssets.map((a) => (a === item ? { ...a, digest: "wrong" } : a)),
+    ]) {
+      assert.notEqual(
+        run({ ...publicDraft, assets: invalid }, publicAuth, "--check-draft")
+          .status,
+        0,
+      );
+    }
+  }
+  for (const unexpected of [assets.at(-1), publicAssets[0]]) {
+    assert.notEqual(
+      run(
+        { ...publicRelease, assets: [...publicAssets, unexpected] },
+        publicAuth,
+      ).status,
+      0,
+    );
+  }
+  assert.notEqual(run(publicRelease, auth).status, 0);
+  assert.equal(existsSync(output), false);
+  const live = run(publicRelease, publicAuth);
+  assert.equal(live.status, 0, live.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(output)), publicAuth);
   if (process.platform === "win32") {
     const file = prefix + "windows-x64.zip";
     const original = join(root, "source.zip");
@@ -227,7 +277,9 @@ try {
       "Windows ZIP files, digest mismatch, cache, missing and duplicate members verified",
     );
   }
-  console.log("Full release and in-app-only draft/webhook validation passed");
+  console.log(
+    "Publisher-signed, in-app-only and unsigned Windows draft/webhook validation passed",
+  );
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
