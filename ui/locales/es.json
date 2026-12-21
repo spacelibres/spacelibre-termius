@@ -388,5 +388,8 @@
   "Next prompt": "Indicador siguiente",
   "Match case": "Distinguir mayúsculas y minúsculas",
   "Whole word": "Palabra completa",
-  "Mark line": "Marcar línea"
+  "Mark line": "Marcar línea",
+  "Skipped": "Omitido",
+  "The file size changed or could not be verified.": "El tamaño del archivo cambió o no se pudo verificar.",
+  "Require a known host key": "Exigir una clave de host conocida"
 }

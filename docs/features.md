@@ -8,6 +8,12 @@ The 2026-12-21 review used [Termius workspaces](https://termius.com/blog/workspa
 
 ## Desktop and browser
 
+Before connecting, the desktop checks the effective options with the installed OpenSSH client (`ssh -G`). **Require a known host key** in Advanced settings enforces pre-enrollment. A strict local policy remains strict. Other modes require manual confirmation for new keys. Changed keys still fail verification. The preview reads literal fields only and never runs imported commands. A live SSH connection still uses your trusted installed configuration, including any applicable Match conditions. Checking the options may evaluate those conditions twice.
+
+Imports keep the original Host alias, first scalar values, HostKeyAlias and ordered IdentityFile entries. The preview lists skipped directives. Review the alias and files before saving. Quick Connect and imported SSH profiles without a port use the OpenSSH port. Specify a port when using a proxy or storing a password. SSH and SFTP clear inherited port forwarding. The agent and X11 checkboxes apply only to interactive SSH. SFTP and tunnels disable both. Tunnel startup refuses extra inherited forwarding rules.
+
+The Windows loopback suite checks staged recovery and destination conflicts. Stream tests cover truncation, growth and blocked reads and writes. Metadata checks cannot detect every same-size concurrent edit. Keep sources stable during transfer.
+
 | Area | Available | Verification and limits |
 | --- | --- | --- |
 | Installation | Windows x64 NSIS and portable ZIP, Ubuntu 24.04 amd64 DEB, universal macOS PKG | Windows installation, launch and removal tested. Linux and Mac packages built and inspected in CI. Native interactions need hardware testing |

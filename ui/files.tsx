@@ -45,6 +45,7 @@ interface Batch {
 const side = (server: boolean) => (server ? "remote" : "local");
 const empty: Listing = { path: "", rows: [] };
 function bytes(n: number) {
+  if (!Number.isSafeInteger(n) || n < 0) return "—";
   const units = ["B", "KiB", "MiB", "GiB", "TiB"];
   let unit = 0;
   while (n >= 1024 && unit < units.length - 1) {
@@ -186,14 +187,19 @@ export function Files({
     )
       close();
   }
-  function transfer(server: boolean, rows: Row[], resumeAt?: number) {
+  function transfer(
+    server: boolean,
+    rows: Row[],
+    resumeAt?: number,
+    staged = false,
+  ) {
     if (!rows.length || busy || !local.path || !remote.path) return;
     const action = actionName(server);
     if (resumeAt !== undefined) {
       const item = rows[0];
       const details = [
         tr("Resume transfer") + " · " + action,
-        "\u2068" + item.name + "\u2069",
+        "\u2068" + item.name + (staged ? ".spacelibre-part" : "") + "\u2069",
         bytes(resumeAt) + " / " + bytes(item.size),
         tr("Verify existing data and append the rest?"),
       ];
@@ -215,13 +221,20 @@ export function Files({
     void run(action, async () => {
       let done = 0,
         total = 0;
-      for (const { name } of rows) {
+      for (const { name, size } of rows) {
         if (stop.current || !live.current) break;
         let result: number | string;
         try {
           result = await request<number>(
             peer ? "copy" : server ? "download" : "upload",
-            { name, batch, resumeAt, toPeer: peer ? server : undefined },
+            {
+              name,
+              batch,
+              resumeAt,
+              staged,
+              expectedSize: size,
+              toPeer: peer ? server : undefined,
+            },
             (bytes) => {
               setQueue((q) => q && { ...q, bytes });
             },
@@ -239,7 +252,7 @@ export function Files({
       if (!live.current) return;
       setQueue((q) => q && { ...q, finished: true });
       info(
-        (stop.current
+        (stop.current && done < rows.length
           ? tr("Transfer canceled")
           : done === rows.length
             ? peer
@@ -247,7 +260,7 @@ export function Files({
               : server
                 ? tr("Download complete")
                 : tr("Upload complete")
-            : tr("Completed")) +
+            : tr("Failed")) +
           " · " +
           done +
           "/" +
@@ -273,7 +286,8 @@ export function Files({
   function transfers(q: Batch) {
     const i = q.results.length;
     const current = q.rows[i];
-    const action = q.offset ? tr("Resume transfer") : actionName(q.server);
+    const action =
+      q.offset !== undefined ? tr("Resume transfer") : actionName(q.server);
     const failures = q.results.filter(
       (result) => typeof result === "string",
     ).length;
@@ -536,7 +550,10 @@ export function Files({
         <div class="filelist">
           {rows.map((row) => {
             const { name, dir, link, mode } = row;
-            const offset = sizes.get(name) ?? 0;
+            const staged =
+              !sizes.has(name) && sizes.has(name + ".spacelibre-part");
+            const offset =
+              sizes.get(staged ? name + ".spacelibre-part" : name) ?? 0;
             const path =
               listing.path.replace(/[\\/]$/, "") +
               (server || peer || !windows ? "/" : "\\") +
@@ -630,14 +647,19 @@ export function Files({
                         />
                       </div>
                     )}
-                    {!dir && offset > 0 && offset < row.size && (
-                      <Btn
-                        title={tr("Resume transfer")}
-                        icon={StepForward}
-                        disabled={!ready}
-                        onClick={() => transfer(server, [row], offset)}
-                      />
-                    )}
+                    {!dir &&
+                      (staged
+                        ? offset <= row.size
+                        : offset > 0 && offset < row.size) && (
+                        <Btn
+                          title={tr("Resume transfer")}
+                          icon={StepForward}
+                          disabled={!ready}
+                          onClick={() =>
+                            transfer(server, [row], offset, staged)
+                          }
+                        />
+                      )}
                     {!dir && (
                       <Btn
                         icon={server ? ArrowLeft : ArrowRight}

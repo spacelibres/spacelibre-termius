@@ -388,5 +388,8 @@
   "Next prompt": "下一個提示字元",
   "Match case": "區分大小寫",
   "Whole word": "全字比對",
-  "Mark line": "標記目前行"
+  "Mark line": "標記目前行",
+  "Skipped": "已略過",
+  "The file size changed or could not be verified.": "檔案大小已變更或無法驗證。",
+  "Require a known host key": "只連線至已驗證的主機"
 }

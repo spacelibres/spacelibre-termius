@@ -36,6 +36,12 @@ export interface Host extends Identity {
   startup: string;
   baud: number;
   credential?: string;
+  configAlias?: string;
+  hostKeyAlias?: string;
+  strictHostKey?: boolean;
+  extraKeys?: string[];
+  useConfigPort?: boolean;
+  skipped?: string[];
   proxyType?: string;
   proxyHost?: string;
   proxyPort?: number;
@@ -169,6 +175,7 @@ export function effective(v: Vault, h: Host) {
     cert: h.cert || identity?.cert || "",
     jump: h.jump || groups.find((g) => g.jump)?.jump || "",
     port: h.port || groups.find((g) => g.port)?.port || 22,
+    useConfigPort: h.useConfigPort && !(!h.port && groups.some((g) => g.port)),
   };
 }
 export function quick(value: string): Host {
@@ -187,6 +194,7 @@ export function quick(value: string): Host {
     address,
     port,
     user: m[2] || "",
+    useConfigPort: !m[4] && (protocol === "ssh" || protocol === "sftp"),
     name: address,
   };
 }
@@ -195,33 +203,121 @@ export function upsert<T extends Entry>(rows: T[], item: T): T[] {
     ? rows.map((r) => (r.id === item.id ? item : r))
     : [...rows, item];
 }
+// Read only literal host blocks. No Match exec, Include, command substitution
+// or configuration expansion runs while previewing an import.
 export function parseConfig(text: string) {
-  const hosts: Host[] = [];
+  const hosts = new Map<string, Host>();
+  const seen = new Map<Host, Set<string>>();
   let current: Host[] = [];
+  const skipped = new Set<string>();
   for (const line of text.split(/\r?\n/)) {
     const m = /^\s*(\w+)(?:\s*=\s*|\s+)(.+)$/.exec(line);
     if (!m) continue;
-    const key = m[1].toLowerCase(),
-      value = m[2]
-        .replace(/\s+#.*$/, "")
-        .trim()
-        .replace(/^"|"$/g, "");
-    if (key === "match") current = [];
+    const key = m[1].toLowerCase();
+    const raw = m[2].trim();
+    const value =
+      /^"([^"]*)"\s*(?:#.*)?$/.exec(raw)?.[1] ??
+      raw.replace(/\s+#.*$/, "").trim();
+    if (key === "match") {
+      current = [];
+      skipped.add(key);
+      continue;
+    }
     if (key === "host") {
-      current = value
-        .split(/\s+/)
-        .filter((n) => /^[\w.][\w.-]*$/.test(n))
-        .map((n) => ({ ...newHost(), name: n, address: n }));
-      hosts.push(...current);
+      current = [];
+      const names = value.split(/\s+/);
+      if (names.some((n) => n.startsWith("!"))) {
+        skipped.add("host");
+        continue;
+      }
+      for (const name of names) {
+        if (!/^[\w.][\w.-]*$/.test(name)) {
+          skipped.add("host");
+          continue;
+        }
+        const alias = name.toLowerCase();
+        let h = hosts.get(alias);
+        if (!h) {
+          h = {
+            ...newHost(),
+            name,
+            address: name,
+            configAlias: name,
+            useConfigPort: true,
+          };
+          hosts.set(alias, h);
+          seen.set(h, new Set());
+        }
+        if (!current.includes(h)) current.push(h);
+      }
+      continue;
+    }
+    if (!current.length) {
+      skipped.add(key);
+      continue;
     }
     for (const h of current) {
-      if (key === "hostname") h.address = value;
-      if (key === "port" && /^\d+$/.test(value)) h.port = Number(value);
-      if (key === "user") h.user = value;
-      if (key === "identityfile") h.key = value;
-      if (key === "certificatefile") h.cert = value;
-      if (key === "proxyjump") h.jump = value;
+      const fields = seen.get(h)!;
+      const skip = () => {
+        h.skipped = [...new Set([...(h.skipped || []), key])];
+      };
+      if (
+        !value ||
+        value.includes('"') ||
+        value.includes("%") ||
+        value.includes("$" + "{")
+      ) {
+        skip();
+        continue;
+      }
+      if (fields.has(key) && key !== "identityfile") {
+        skip();
+        continue;
+      }
+      switch (key) {
+        case "hostname":
+          h.address = value;
+          break;
+        case "port": {
+          if (!/^\d+$/.test(value) || +value < 1 || +value > 65535) {
+            skip();
+            continue;
+          }
+          h.port = Number(value);
+          h.useConfigPort = false;
+          break;
+        }
+        case "user":
+          h.user = value;
+          break;
+        case "identityfile": {
+          if (!h.key) h.key = value;
+          else if (h.key !== value && !h.extraKeys?.includes(value))
+            h.extraKeys = [...(h.extraKeys || []), value];
+          break;
+        }
+        case "certificatefile":
+          h.cert = value;
+          break;
+        case "hostkeyalias":
+          h.hostKeyAlias = value;
+          break;
+        case "stricthostkeychecking":
+          if (/^(yes|true)$/i.test(value)) h.strictHostKey = true;
+          else if (value !== "ask") skip();
+          break;
+        case "proxyjump":
+          if (value !== "none") h.jump = value;
+          break;
+        default:
+          skip();
+          continue;
+      }
+      fields.add(key);
     }
   }
-  return hosts;
+  return [...hosts.values()].map((h) => ({
+    ...h,
+    skipped: [...new Set([...(h.skipped || []), ...skipped])],
+  }));
 }

@@ -2,7 +2,7 @@
 
 [English](reference.md) · **简体中文**
 
-源码版本 `0.0.37`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
+源码版本 `0.0.38`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
 
 ## 桌面端与更新
 
@@ -114,7 +114,7 @@ spacelibre-gateway [command] [arguments...]
 | `npm run build` | `tsc --noEmit && vite build && node scripts/icon.mjs` |
 | `npm run desktop` | `npm run build && cargo run --locked` |
 | `npm run release` | `npm run build && cargo build --locked --release` |
-| `npm run test` | `node tests/ui.mjs` |
+| `npm run test` | `node tests/profiles.mjs && node tests/ui.mjs` |
 | `npm run build:web` | `cargo build --locked --release --lib --target wasm32-unknown-unknown --manifest-path web/Cargo.toml --target-dir web/target && wasm-bindgen --target web --out-dir web/pkg web/target/wasm32-unknown-unknown/release/spacelibre_web.wasm && tsc --noEmit -p web && vite build --config web/vite.config.ts && node web/icons.mjs` |
 | `npm run gateway` | `npm run build:web && cargo build --manifest-path web/Cargo.toml --target-dir web/target --release --locked --bin spacelibre-gateway` |
 | `npm run test:web` | `node tests/web.mjs` |

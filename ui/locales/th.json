@@ -388,5 +388,8 @@
   "Next prompt": "พรอมต์ถัดไป",
   "Match case": "ตรงตามตัวพิมพ์",
   "Whole word": "ทั้งคำ",
-  "Mark line": "ทำเครื่องหมายบรรทัด"
+  "Mark line": "ทำเครื่องหมายบรรทัด",
+  "Skipped": "ข้ามแล้ว",
+  "The file size changed or could not be verified.": "ขนาดไฟล์เปลี่ยนไปหรือไม่สามารถตรวจสอบได้",
+  "Require a known host key": "ต้องมีคีย์โฮสต์ที่รู้จัก"
 }

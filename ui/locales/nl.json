@@ -388,5 +388,8 @@
   "Next prompt": "Volgende prompt",
   "Match case": "Hoofdlettergevoelig",
   "Whole word": "Heel woord",
-  "Mark line": "Regel markeren"
+  "Mark line": "Regel markeren",
+  "Skipped": "Overgeslagen",
+  "The file size changed or could not be verified.": "De bestandsgrootte is gewijzigd of kon niet worden gecontroleerd.",
+  "Require a known host key": "Bekende hostsleutel vereisen"
 }

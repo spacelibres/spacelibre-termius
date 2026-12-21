@@ -388,5 +388,8 @@
   "Next prompt": "Nästa prompt",
   "Match case": "Matcha skiftläge",
   "Whole word": "Helt ord",
-  "Mark line": "Markera rad"
+  "Mark line": "Markera rad",
+  "Skipped": "Överhoppat",
+  "The file size changed or could not be verified.": "Filstorleken har ändrats eller kunde inte verifieras.",
+  "Require a known host key": "Kräv en känd värdnyckel"
 }

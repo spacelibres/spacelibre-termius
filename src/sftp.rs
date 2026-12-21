@@ -43,70 +43,205 @@ async fn checkpoint(control: &mut watch::Receiver<Control>, batch: u64) -> Resul
     Ok(())
 }
 
-async fn transfer(
-    src: &mut (impl AsyncRead + Unpin),
-    dst: &mut (impl AsyncWrite + Unpin),
-    control: &mut watch::Receiver<Control>,
-    batch: u64,
-    mut report: impl FnMut(u64),
-) -> Result<u64> {
-    let mut buffer = vec![0; 64 * 1024];
-    let mut bytes = 0u64;
-    let mut last = Instant::now();
-    loop {
-        checkpoint(control, batch).await?;
-        let n = src.read(&mut buffer).await?;
-        if n == 0 {
-            break;
-        }
-        checkpoint(control, batch).await?;
-        dst.write_all(&buffer[..n]).await?;
-        bytes += n as u64;
-        if last.elapsed() >= Duration::from_millis(100) {
-            report(bytes);
-            last = Instant::now();
-        }
-    }
-    dst.flush().await?;
-    report(bytes);
-    Ok(bytes)
+const PART: &str = ".spacelibre-part";
+fn changed() -> &'static str {
+    tr("The file size changed or could not be verified.")
 }
 
-// Only an explicit resume request may open an existing destination for writing.
-// Compare every byte on the same handles used to append, including the end of
-// the partial file. An old directory listing alone is never proof of a match.
-async fn resume(
-    src: &mut (impl AsyncRead + Unpin),
-    dst: &mut (impl AsyncRead + AsyncWrite + AsyncSeek + Unpin),
-    offset: u64,
+// Keep one in-flight operation while paused. A canceled write is never retried
+// automatically. Any uncommitted bytes stay in the partial file.
+async fn controlled<T>(
     control: &mut watch::Receiver<Control>,
     batch: u64,
-    mut report: impl FnMut(u64),
-) -> Result<u64> {
-    let mismatch = tr("The partial file does not match the source.");
-    ensure!(offset > 0, mismatch);
-    dst.rewind().await?;
-    let mut left = vec![0u8; 64 * 1024];
-    let mut right = vec![0u8; left.len()];
-    let mut checked = 0u64;
-    let mut last = Instant::now();
-    while checked < offset {
+    future: impl std::future::Future<Output = std::io::Result<T>>,
+) -> Result<T> {
+    tokio::pin!(future);
+    loop {
         checkpoint(control, batch).await?;
-        let n = (offset - checked).min(left.len() as u64) as usize;
-        src.read_exact(&mut left[..n]).await.context(mismatch)?;
-        dst.read_exact(&mut right[..n]).await.context(mismatch)?;
-        ensure!(left[..n] == right[..n], mismatch);
-        checked += n as u64;
-        if last.elapsed() >= Duration::from_millis(100) {
-            report(checked);
-            last = Instant::now();
+        tokio::select! {
+            biased;
+            res=control.changed()=>{res.context(tr("Transfer canceled"))?;}
+            result=&mut future=>{
+                let value=result?;
+                checkpoint(control,batch).await?;
+                return Ok(value);
+            }
         }
     }
-    ensure!(dst.read(&mut right[..1]).await? == 0, mismatch);
-    report(offset);
-    let appended = transfer(src, dst, control, batch, |n| report(offset + n)).await?;
-    ensure!(appended > 0, mismatch);
-    Ok(appended)
+}
+
+#[derive(Clone, Copy)]
+struct CopyPlan {
+    batch: u64,
+    expected: u64,
+    offset: Option<u64>,
+    staged: bool,
+}
+impl CopyPlan {
+    fn new(p: &Value, expected: Option<u64>) -> Result<Self> {
+        let expected = expected.context(changed())?;
+        if let Some(selected) = p.get("expectedSize") {
+            ensure!(selected.as_u64() == Some(expected), changed());
+        }
+        let offset = p
+            .get("resumeAt")
+            .map(|v| v.as_u64().context(changed()))
+            .transpose()?;
+        let staged = offset.is_none() || p["staged"] == true;
+        if let Some(n) = offset {
+            ensure!(
+                n <= expected && (staged || (n > 0 && n < expected)),
+                tr("The partial file does not match the source.")
+            );
+        }
+        Ok(Self {
+            batch: p["batch"].as_u64().unwrap_or(0),
+            expected,
+            offset,
+            staged,
+        })
+    }
+    async fn copy(
+        self,
+        src: &mut (impl AsyncRead + Unpin),
+        dst: &mut (impl AsyncRead + AsyncWrite + AsyncSeek + Unpin),
+        control: &mut watch::Receiver<Control>,
+        mut report: impl FnMut(u64),
+    ) -> Result<u64> {
+        let batch = self.batch;
+        let offset = self.offset.unwrap_or(0);
+        let mut buf = vec![0; 64 * 1024];
+        let mut bytes = 0;
+        let mut last = Instant::now();
+        if self.offset.is_some() {
+            let mismatch = tr("The partial file does not match the source.");
+            let mut right = vec![0; buf.len()];
+            controlled(control, batch, dst.rewind()).await?;
+            while bytes < offset {
+                let n = (offset - bytes).min(buf.len() as u64) as usize;
+                controlled(control, batch, src.read_exact(&mut buf[..n])).await?;
+                controlled(control, batch, dst.read_exact(&mut right[..n])).await?;
+                ensure!(buf[..n] == right[..n], mismatch);
+                bytes += n as u64;
+                if last.elapsed() >= Duration::from_millis(100) {
+                    report(bytes);
+                    last = Instant::now();
+                }
+            }
+            ensure!(
+                controlled(control, batch, dst.read(&mut right[..1])).await? == 0,
+                mismatch
+            );
+            report(bytes);
+        }
+        self.stream(src, dst, control, report).await
+    }
+    async fn stream(
+        self,
+        src: &mut (impl AsyncRead + Unpin),
+        dst: &mut (impl AsyncWrite + Unpin),
+        control: &mut watch::Receiver<Control>,
+        mut report: impl FnMut(u64),
+    ) -> Result<u64> {
+        let batch = self.batch;
+        let offset = self.offset.unwrap_or(0);
+        let mut bytes = offset;
+        let mut last = Instant::now();
+        let mut buf = vec![0; 64 * 1024];
+        loop {
+            let n = controlled(control, batch, src.read(&mut buf)).await?;
+            if n == 0 {
+                break;
+            }
+            bytes = bytes.checked_add(n as u64).context(changed())?;
+            ensure!(bytes <= self.expected, changed());
+            controlled(control, batch, dst.write_all(&buf[..n])).await?;
+            if last.elapsed() >= Duration::from_millis(100) {
+                report(bytes);
+                last = Instant::now();
+            }
+        }
+        ensure!(bytes == self.expected, changed());
+        controlled(control, batch, dst.flush()).await?;
+        report(bytes);
+        Ok(bytes - offset)
+    }
+    async fn remote_dest(
+        self,
+        to: &SftpSession,
+        target: &str,
+        src: &mut (impl AsyncRead + Unpin),
+        control: &mut watch::Receiver<Control>,
+        report: impl FnMut(u64),
+    ) -> Result<(String, u64)> {
+        checkpoint(control, self.batch).await?;
+        let path = if self.staged {
+            vacant(to, target).await?;
+            format!("{target}{PART}")
+        } else {
+            target.to_owned()
+        };
+        let flags = if let Some(offset) = self.offset {
+            let m = to.symlink_metadata(path.as_str()).await?;
+            ensure!(
+                m.is_regular() && m.size == Some(offset),
+                tr("The partial file does not match the source.")
+            );
+            OpenFlags::READ | OpenFlags::WRITE | OpenFlags::APPEND
+        } else {
+            OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE
+        };
+        let mut dest = to
+            .open_with_flags(path.as_str(), flags)
+            .await
+            .context(tr("The remote file already exists or cannot be written."))?;
+        let outcome = self.copy(src, &mut dest, control, report).await;
+        let closed = dest.close().await;
+        let bytes = outcome?;
+        closed?;
+        Ok((path, bytes))
+    }
+    async fn publish_remote(
+        self,
+        to: &SftpSession,
+        path: &str,
+        target: &str,
+        control: &mut watch::Receiver<Control>,
+    ) -> Result<()> {
+        let m = to.symlink_metadata(path).await?;
+        ensure!(m.is_regular() && m.size == Some(self.expected), changed());
+        if self.staged {
+            vacant(to, target).await?;
+        }
+        checkpoint(control, self.batch).await?;
+        // SFTP v3 RENAME must fail for existing destinations. POSIX rename
+        // would replace them, so it is reserved for explicit text edits.
+        if self.staged {
+            to.rename(path, target).await?;
+        }
+        Ok(())
+    }
+}
+
+async fn vacant(s: &SftpSession, path: &str) -> Result<()> {
+    match s.symlink_metadata(path).await {
+        Err(russh_sftp::client::error::Error::Status(st))
+            if st.status_code == russh_sftp::protocol::StatusCode::NoSuchFile =>
+        {
+            Ok(())
+        }
+        Err(e) => Err(e.into()),
+        Ok(_) => bail!(tr("The remote file already exists or cannot be written.")),
+    }
+}
+
+async fn unchanged(s: &SftpSession, path: &str, before: &FileAttributes) -> Result<()> {
+    let after = s.symlink_metadata(path).await?;
+    ensure!(
+        after.is_regular() && after.size == before.size && after.mtime == before.mtime,
+        changed()
+    );
+    Ok(())
 }
 
 pub struct Browser {
@@ -228,50 +363,18 @@ impl FilePair {
                 } else {
                     (&peer.client, left, &self.primary.client, right)
                 };
-                let batch = p["batch"].as_u64().context(reconnect)?;
-                checkpoint(control, batch).await?;
                 let meta = from.symlink_metadata(source.as_str()).await?;
                 ensure!(meta.is_regular(), tr("Not a regular file"));
-                let mismatch = tr("The partial file does not match the source.");
-                let offset = p
-                    .get("resumeAt")
-                    .map(|n| n.as_u64().context(mismatch))
-                    .transpose()?;
-                let flags = if let Some(offset) = offset {
-                    let existing = to.symlink_metadata(target.as_str()).await?;
-                    ensure!(
-                        existing.is_regular()
-                            && existing.size == Some(offset)
-                            && meta.size.is_some_and(|s| s > offset),
-                        mismatch
-                    );
-                    OpenFlags::READ | OpenFlags::WRITE | OpenFlags::APPEND
-                } else {
-                    OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE
-                };
-                let mut src = from.open(source).await?;
-                let mut dest = match to.open_with_flags(target, flags).await {
-                    Ok(file) => file,
-                    Err(error) => {
-                        let _ = src.close().await;
-                        if offset.is_some() {
-                            return Err(error.into());
-                        }
-                        return Err(error)
-                            .context(tr("The remote file already exists or cannot be written."));
-                    }
-                };
-                let result = if let Some(offset) = offset {
-                    resume(&mut src, &mut dest, offset, control, batch, report).await
-                } else {
-                    transfer(&mut src, &mut dest, control, batch, report).await
-                };
-                // Drop merely queues SSH_FXP_CLOSE. Wait for both servers before
-                // returning control so the next operation can rename or delete.
-                let (source_closed, destination_closed) = tokio::join!(src.close(), dest.close());
-                let bytes = result?;
-                destination_closed?;
-                source_closed?;
+                let plan = CopyPlan::new(p, meta.size)?;
+                let mut src = from.open(source.as_str()).await?;
+                let result = plan
+                    .remote_dest(to, &target, &mut src, control, report)
+                    .await;
+                let closed = src.close().await;
+                let (partial, bytes) = result?;
+                closed?;
+                unchanged(from, &source, &meta).await?;
+                plan.publish_remote(to, &partial, &target, control).await?;
                 Ok(json!(bytes))
             }
             "upload" | "download" | "local" if self.peer.is_some() => bail!(reconnect),
@@ -283,7 +386,9 @@ impl FilePair {
 impl Browser {
     pub async fn connect(h: &Host) -> Result<Self> {
         let mut command = Command::new(ssh("ssh.exe"));
-        command.args(h.args("sftp", None)?).envs(h.helper_env()?);
+        let profile = h.clone();
+        let args = tokio::task::spawn_blocking(move || profile.launch_args("sftp", None)).await??;
+        command.args(args).envs(h.helper_env()?);
         Self::open(command).await
     }
     async fn open(mut command: Command) -> Result<Self> {
@@ -392,14 +497,6 @@ impl Browser {
             Ok(dir.join(name))
         };
         let new = OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE;
-        let batch = p["batch"].as_u64().unwrap_or(0);
-        let offset = p
-            .get("resumeAt")
-            .map(|n| {
-                n.as_u64()
-                    .context(tr("The partial file does not match the source."))
-            })
-            .transpose()?;
         match action {
             "mkdir" => s.create_dir(path).await?,
             "rename" => s.rename(path, join(dir, field(p, "to")?)?).await?,
@@ -426,69 +523,76 @@ impl Browser {
                 .await?
             }
             "download" => {
-                checkpoint(control, batch).await?;
                 let remote = s.symlink_metadata(path.as_str()).await?;
                 ensure!(remote.is_regular(), tr("Not a regular file"));
-                let mut source = s.open(path).await?;
-                if let Some(offset) = offset {
-                    let file = local()?;
-                    let meta = fs::symlink_metadata(&file).await?;
+                let plan = CopyPlan::new(p, remote.size)?;
+                let target = local()?;
+                let exists = tr("The local file already exists or cannot be written.");
+                let partial = if plan.staged {
+                    ensure!(!target.try_exists()?, exists);
+                    target.with_file_name(format!("{name}{PART}"))
+                } else {
+                    target.clone()
+                };
+                let mut options = fs::OpenOptions::new();
+                #[cfg(windows)]
+                options.share_mode(1);
+                if let Some(offset) = plan.offset {
+                    let before = fs::symlink_metadata(&partial).await?;
                     ensure!(
-                        meta.is_file()
-                            && meta.len() == offset
-                            && remote.size.is_some_and(|size| size > offset),
+                        before.is_file() && before.len() == offset,
                         tr("The partial file does not match the source.")
                     );
-                    let mut options = fs::OpenOptions::new();
-                    #[cfg(windows)]
-                    options.share_mode(1);
-                    let mut dest = options.read(true).append(true).open(file).await?;
-                    let appended =
-                        resume(&mut source, &mut dest, offset, control, batch, report).await?;
-                    dest.sync_all().await?;
-                    return Ok(json!(appended));
+                    options.read(true).append(true);
+                } else {
+                    options.create_new(true).write(true);
                 }
-                let mut dest = fs::File::create_new(local()?)
-                    .await
-                    .context(tr("The local file already exists or cannot be written."))?;
-                let size = transfer(&mut source, &mut dest, control, batch, report).await?;
-                dest.sync_all().await?;
-                return Ok(json!(size));
+                checkpoint(control, plan.batch).await?;
+                let mut source = s.open(path.as_str()).await?;
+                let result: Result<u64> = async {
+                    let mut dest = options.open(&partial).await.context(exists)?;
+                    let n = plan.copy(&mut source, &mut dest, control, report).await?;
+                    controlled(control, plan.batch, dest.sync_all()).await?;
+                    ensure!(dest.metadata().await?.len() == plan.expected, changed());
+                    Ok(n)
+                }
+                .await;
+                let closed = source.close().await;
+                let n = result?;
+                closed?;
+                unchanged(s, &path, &remote).await?;
+                let finished = fs::symlink_metadata(&partial).await?;
+                ensure!(
+                    finished.is_file() && finished.len() == plan.expected,
+                    changed()
+                );
+                checkpoint(control, plan.batch).await?;
+                if plan.staged {
+                    // An exclusive link cannot overwrite a file created by a competing copy.
+                    fs::hard_link(&partial, &target).await.context(exists)?;
+                    fs::remove_file(&partial).await?;
+                }
+                return Ok(json!(n));
             }
             "upload" => {
-                checkpoint(control, batch).await?;
                 let input = local()?;
                 ensure!(
                     fs::symlink_metadata(&input).await?.is_file(),
                     tr("Not a regular file")
                 );
-                let mut source = fs::File::open(input).await?;
-                if let Some(offset) = offset {
-                    let meta = s.symlink_metadata(path.as_str()).await?;
-                    ensure!(
-                        meta.is_regular()
-                            && meta.size == Some(offset)
-                            && source.metadata().await?.len() > offset,
-                        tr("The partial file does not match the source.")
-                    );
-                    let mut dest = s
-                        .open_with_flags(
-                            path,
-                            OpenFlags::READ | OpenFlags::WRITE | OpenFlags::APPEND,
-                        )
-                        .await?;
-                    let appended =
-                        resume(&mut source, &mut dest, offset, control, batch, report).await?;
-                    dest.close().await?;
-                    return Ok(json!(appended));
-                }
-                let mut dest = s
-                    .open_with_flags(path, new)
-                    .await
-                    .context(tr("The remote file already exists or cannot be written."))?;
-                let size = transfer(&mut source, &mut dest, control, batch, report).await?;
-                dest.close().await?;
-                return Ok(json!(size));
+                let mut src = fs::File::open(&input).await?;
+                let before = src.metadata().await?;
+                let plan = CopyPlan::new(p, Some(before.len()))?;
+                let (partial, bytes) = plan
+                    .remote_dest(s, &path, &mut src, control, report)
+                    .await?;
+                let after = src.metadata().await?;
+                ensure!(
+                    after.len() == before.len() && after.modified().ok() == before.modified().ok(),
+                    changed()
+                );
+                plan.publish_remote(s, &partial, &path, control).await?;
+                return Ok(json!(bytes));
             }
             "read" => return Ok(json!(self.text(&path).await?)),
             "write" => {
@@ -543,6 +647,85 @@ fn refuse_unsafe_names() {
     assert_eq!(join("/", "中文 文本.txt").unwrap(), "/中文 文本.txt");
 }
 
+#[cfg(test)]
+fn test_plan(expected: u64) -> CopyPlan {
+    CopyPlan {
+        batch: 1,
+        expected,
+        offset: None,
+        staged: true,
+    }
+}
+
+#[tokio::test]
+async fn incomplete_files_never_succeed() -> Result<()> {
+    let (_tx, mut rx) = watch::channel((1, TransferState::Running));
+    for length in [4, 9] {
+        for offset in [None, Some(3)] {
+            let plan = CopyPlan {
+                offset,
+                ..test_plan(length)
+            };
+            let mut input = &b"abcde"[..];
+            let mut output = std::io::Cursor::new(if offset.is_some() {
+                b"abc".to_vec()
+            } else {
+                vec![]
+            });
+            assert!(
+                plan.copy(&mut input, &mut output, &mut rx, |_| {})
+                    .await
+                    .is_err()
+            );
+        }
+    }
+    assert!(CopyPlan::new(&json!({"expectedSize":9}), Some(5)).is_err());
+    assert!(CopyPlan::new(&json!({}), None).is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn cancel_blocked_read() -> Result<()> {
+    let (tx, mut rx) = watch::channel((1, TransferState::Running));
+    let (mut src, _writer) = io::duplex(8);
+    let mut dest = vec![];
+    let task = test_plan(0).stream(&mut src, &mut dest, &mut rx, |_| {});
+    tokio::pin!(task);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), &mut task)
+            .await
+            .is_err()
+    );
+    tx.send_replace((1, TransferState::Canceled));
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), task)
+            .await?
+            .is_err()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn cancel_blocked_write() -> Result<()> {
+    let (tx, mut rx) = watch::channel((1, TransferState::Running));
+    let (mut dst, _reader) = io::duplex(1);
+    let mut src = &b"abcd"[..];
+    let task = test_plan(4).stream(&mut src, &mut dst, &mut rx, |_| {});
+    tokio::pin!(task);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), &mut task)
+            .await
+            .is_err()
+    );
+    tx.send_replace((1, TransferState::Canceled));
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), task)
+            .await?
+            .is_err()
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn control_while_transferring() -> Result<()> {
     use TransferState::*;
@@ -552,7 +735,7 @@ async fn control_while_transferring() -> Result<()> {
     let mut dest = Vec::new();
     let mut sent = 0;
     {
-        let task = transfer(&mut source, &mut dest, &mut rx, 1, |n| sent = n);
+        let task = test_plan(14).stream(&mut source, &mut dest, &mut rx, |n| sent = n);
         tokio::pin!(task);
         assert!(timeout(Duration::from_millis(10), &mut task).await.is_err());
         tx.send_replace((1, Running));
@@ -581,7 +764,7 @@ async fn control_while_transferring() -> Result<()> {
     };
     let (result, actions) = timeout(Duration::from_secs(2), async {
         tokio::join!(
-            transfer(&mut input, &mut output, &mut rx, 1, |_| {}),
+            test_plan(10).stream(&mut input, &mut output, &mut rx, |_| {}),
             action
         )
     })
@@ -674,6 +857,32 @@ async fn loopback_ssh_sftp() -> Result<()> {
         assert_eq!(b.execute(&op).await?, body.len() - partial.len());
         assert_eq!(fs::read(destination).await?, body.as_bytes());
         assert!(b.execute(&op).await.is_err());
+    }
+    // Publish only after verification, including a full part left before commit.
+    for (direction, destination) in [("download", &file), ("upload", &remote_file)] {
+        fs::remove_file(destination).await?;
+        let part = destination.with_file_name("sample.txt.spacelibre-part");
+        fs::write(&part, partial).await?;
+        let mut request = call(direction);
+        request["expectedSize"] = json!(body.len() + 1);
+        assert!(b.execute(&request).await.is_err());
+        assert!(!destination.exists());
+        request["expectedSize"] = json!(body.len());
+        request["staged"] = json!(true);
+        request["resumeAt"] = json!(partial.len());
+        fs::write(destination, b"conflict").await?;
+        assert!(b.execute(&request).await.is_err());
+        assert_eq!(fs::read(destination).await?, b"conflict");
+        assert_eq!(fs::read(&part).await?, partial);
+        fs::remove_file(destination).await?;
+        assert_eq!(b.execute(&request).await?, body.len() - partial.len());
+        assert!(!part.exists());
+        assert_eq!(fs::read(destination).await?, body.as_bytes());
+        fs::rename(destination, &part).await?;
+        request["resumeAt"] = json!(body.len());
+        assert_eq!(b.execute(&request).await?, 0);
+        assert!(!part.exists());
+        assert_eq!(fs::read(destination).await?, body.as_bytes());
     }
     // Two independent OpenSSH subsystem sessions against the loopback server.
     // No local destination is used in either direction.

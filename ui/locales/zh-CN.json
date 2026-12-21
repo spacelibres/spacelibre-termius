@@ -388,5 +388,8 @@
   "Next prompt": "下一个提示符",
   "Match case": "区分大小写",
   "Whole word": "全字匹配",
-  "Mark line": "标记当前行"
+  "Mark line": "标记当前行",
+  "Skipped": "已跳过",
+  "The file size changed or could not be verified.": "文件大小已变化或无法核实。",
+  "Require a known host key": "仅连接已验证的主机"
 }

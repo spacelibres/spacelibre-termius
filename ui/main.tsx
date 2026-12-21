@@ -1702,7 +1702,22 @@ function App({ vault }: { vault: Vault }) {
             {imports.map((h) => (
               <label class="check">
                 <input type="checkbox" name={h.id} defaultChecked />
-                {h.name} · {h.address}
+                <span style={{ overflowWrap: "anywhere" }}>
+                  {h.name} · {h.user && h.user + "@"}
+                  {h.address}:{h.useConfigPort ? "ssh_config" : h.port}
+                  {h.hostKeyAlias && <div>HostKeyAlias · {h.hostKeyAlias}</div>}
+                  {h.strictHostKey && <div>StrictHostKeyChecking=yes</div>}
+                  {[h.key, ...(h.extraKeys || [])]
+                    .filter(Boolean)
+                    .map((path) => (
+                      <div>IdentityFile · {path}</div>
+                    ))}
+                  {h.skipped?.length ? (
+                    <div>
+                      ⚠ {tr("Skipped")} · {h.skipped.join(", ")}
+                    </div>
+                  ) : null}
+                </span>
               </label>
             ))}
             {actions(() => preview(undefined), tr("Import selected"))}

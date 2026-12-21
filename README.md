@@ -26,7 +26,11 @@ Choose the file for your platform from [GitHub Releases](https://github.com/spac
 2. Compare the server fingerprint with one obtained independently from its administrator. Accept only a match. Stop if the host key changes unexpectedly. The **Known Hosts** view searches the current user's default `known_hosts` by hostname, algorithm, marker or case-sensitive SHA256 fingerprint. Hashed entries remain hashed. Copying a fingerprint leaves trust records unchanged.
 3. Under **Hosts**, save a host and optionally select a group. Leave the port blank to inherit it. Explicit identity fields override group defaults. You can inherit the nearest HTTP CONNECT or SOCKS5 proxy, override it or select a direct connection. Use either a proxy or jump hosts. Imported OpenSSH configuration previews concrete hosts and skips wildcards, `Match` blocks and executable directives. System OpenSSH still applies local configuration when connecting.
 4. Choose an existing key or generate a pair in **Keys & Identities**, then link the private key path to an identity or host. Hardware keys, WSL, X11 and Mosh need compatible devices, components or servers.
-5. Save a forwarding rule and start its dedicated tab. Listening addresses are restricted to loopback. A successful tunnel can remain silent. Closing the session stops forwarding.
+5. Save a forwarding rule and start its dedicated tab. The client requests loopback. For remote forwarding confirm the actual listener with the administrator because server GatewayPorts policy can override it. A successful tunnel can remain silent. Closing the session stops forwarding.
+
+Before connecting, the desktop checks the effective options with the installed OpenSSH client (`ssh -G`). **Require a known host key** in Advanced settings enforces pre-enrollment. A strict local policy remains strict. Other modes require manual confirmation for new keys. Changed keys still fail verification. The preview reads literal fields only and never runs imported commands. A live SSH connection still uses your trusted installed configuration, including any applicable Match conditions. Checking the options may evaluate those conditions twice.
+
+Imports keep the original Host alias, first scalar values, HostKeyAlias and ordered IdentityFile entries. The preview lists skipped directives. Review the alias and files before saving. Quick Connect and imported SSH profiles without a port use the OpenSSH port. Specify a port when using a proxy or storing a password. SSH and SFTP clear inherited port forwarding. The agent and X11 checkboxes apply only to interactive SSH. SFTP and tunnels disable both. Tunnel startup refuses extra inherited forwarding rules.
 
 ## Workspaces and terminal shortcuts
 
@@ -57,8 +61,8 @@ Open SFTP from a host or SSH terminal. Select a directory to browse, click a reg
 
 To copy between two servers, choose a saved SSH host on the left. Check both accounts, addresses, fingerprints and directories. Drag files between panels or use the row arrows. The desktop streams data between two SFTP connections without an intermediate local file. Switch the left panel back to local for uploads and downloads. Dragging from the operating system is unsupported.
 
-- Pause, resume or cancel between data blocks. A failed item does not stop the rest of the batch. Normal transfers refuse to overwrite existing files. Cancellation or disconnection can leave partial files.
-- To resume, reopen both directories and select **Resume** for a nonempty, shorter destination of the same name. Check direction and size. The client reads the existing prefix and compares it byte for byte before appending. This consumes bandwidth. Resuming an upload requires remote read and write access. Avoid concurrent edits.
+- Pause or cancel even while file reads or writes are waiting. A failed item does not stop the batch. New files use a `.spacelibre-part` suffix until size and close checks pass. Publication requires local hard links or non-overwriting SFTP v3 rename. The final commit cannot be canceled once submitted.
+- To resume, reopen both directories and select **Resume** for a staging file or a shorter nonempty destination of the same name. Check direction and size. The client reads the existing prefix and compares it byte for byte before appending. This consumes bandwidth. Resuming an upload requires remote read and write access. Avoid concurrent edits.
 - Text editing supports regular UTF-8 files up to 1 MiB. Saving checks the original text and requires POSIX atomic replacement. Concurrent edits can still race the rename. Replacement may change ownership, ACLs, extended attributes or hard links.
 
 ## Browser collaboration

@@ -388,5 +388,8 @@
   "Next prompt": "다음 프롬프트",
   "Match case": "대소문자 구분",
   "Whole word": "단어 단위",
-  "Mark line": "줄 표시"
+  "Mark line": "줄 표시",
+  "Skipped": "건너뜀",
+  "The file size changed or could not be verified.": "파일 크기가 변경되었거나 확인할 수 없습니다.",
+  "Require a known host key": "등록된 호스트 키 필요"
 }

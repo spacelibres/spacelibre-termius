@@ -1,6 +1,6 @@
 {
   "name": "spacelibre-termius",
-  "version": "0.0.37",
+  "version": "0.0.38",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,7 +16,7 @@
     "build": "tsc --noEmit && vite build && node scripts/icon.mjs",
     "desktop": "npm run build && cargo run --locked",
     "release": "npm run build && cargo build --locked --release",
-    "test": "node tests/ui.mjs",
+    "test": "node tests/profiles.mjs && node tests/ui.mjs",
     "build:web": "cargo build --locked --release --lib --target wasm32-unknown-unknown --manifest-path web/Cargo.toml --target-dir web/target && wasm-bindgen --target web --out-dir web/pkg web/target/wasm32-unknown-unknown/release/spacelibre_web.wasm && tsc --noEmit -p web && vite build --config web/vite.config.ts && node web/icons.mjs",
     "gateway": "npm run build:web && cargo build --manifest-path web/Cargo.toml --target-dir web/target --release --locked --bin spacelibre-gateway",
     "test:web": "node tests/web.mjs"

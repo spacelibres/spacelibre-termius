@@ -388,5 +388,8 @@
   "Next prompt": "الموجّه التالي",
   "Match case": "مطابقة حالة الأحرف",
   "Whole word": "كلمة كاملة",
-  "Mark line": "وضع علامة على السطر"
+  "Mark line": "وضع علامة على السطر",
+  "Skipped": "تم التخطي",
+  "The file size changed or could not be verified.": "تغيّر حجم الملف أو تعذّر التحقق منه.",
+  "Require a known host key": "اشتراط مفتاح مضيف معروف"
 }

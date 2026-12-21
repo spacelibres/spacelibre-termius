@@ -136,6 +136,15 @@ export function Editor({
             jump: val("jump"),
             keepAlive: Number(val("keepAlive")),
             agent: f.has("agent"),
+            strictHostKey: f.has("strictHostKey"),
+            configAlias: val("configAlias"),
+            hostKeyAlias: val("hostKeyAlias"),
+            extraKeys: val("extraKeys")
+              .split(/\r?\n/)
+              .map((k) => k.trim())
+              .filter(Boolean),
+            useConfigPort:
+              !!host?.useConfigPort && proto === "ssh" && !val("port"),
             x11: f.has("x11"),
             startup: val("startup"),
             env: val("env"),
@@ -287,7 +296,9 @@ export function Editor({
                   type="number"
                   value={
                     host?.protocol === proto
-                      ? host.port || ""
+                      ? host.useConfigPort
+                        ? ""
+                        : host.port || ""
                       : proto === "telnet"
                         ? 23
                         : 22
@@ -471,6 +482,31 @@ export function Editor({
             <details class="full">
               <summary>{tr("Advanced settings")}</summary>
               <div class="fields">
+                <Field
+                  name="configAlias"
+                  label="OpenSSH · Host"
+                  value={host?.configAlias}
+                />
+                <Field
+                  name="hostKeyAlias"
+                  label="HostKeyAlias"
+                  value={host?.hostKeyAlias}
+                />
+                <label class="full">
+                  {tr("Private key file")} · IdentityFile 2+
+                  <textarea
+                    name="extraKeys"
+                    value={host?.extraKeys?.join("\n") || ""}
+                  />
+                </label>
+                <label class="check full">
+                  <input
+                    type="checkbox"
+                    name="strictHostKey"
+                    defaultChecked={host?.strictHostKey}
+                  />
+                  {tr("Require a known host key")} · StrictHostKeyChecking=yes
+                </label>
                 <Field
                   name="keepAlive"
                   label={tr("Keepalive interval in seconds")}

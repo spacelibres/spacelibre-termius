@@ -388,5 +388,8 @@
   "Next prompt": "Następny monit",
   "Match case": "Uwzględnij wielkość liter",
   "Whole word": "Całe słowo",
-  "Mark line": "Oznacz wiersz"
+  "Mark line": "Oznacz wiersz",
+  "Skipped": "Pominięto",
+  "The file size changed or could not be verified.": "Rozmiar pliku uległ zmianie lub nie można go sprawdzić.",
+  "Require a known host key": "Wymagaj znanego klucza hosta"
 }

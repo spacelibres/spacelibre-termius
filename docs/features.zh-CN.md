@@ -6,6 +6,12 @@
 
 ## 2026-12-21 对照范围
 
+连接前，桌面端通过系统 OpenSSH 的 `ssh -G` 检查有效配置。高级设置中的「仅连接已验证的主机」要求预先登记。系统严格验证策略会保留，其余模式至少需要手动确认新密钥。密钥变更仍会拒绝。导入预览只读取字面字段，不执行导入文件中的命令。实际连接仍使用本机可信配置，预检与连接可能分别计算一次 Match 条件。
+
+导入保留原 Host 别名、首个单值字段、HostKeyAlias 和按顺序排列的 IdentityFile，预览会列出跳过的指令。保存前请核对别名及文件。快速连接及导入的 SSH 配置未指定端口时使用 OpenSSH 端口。代理和保存密码需要明确端口。SSH 和 SFTP 清除继承的端口转发。代理转发和 X11 开关仅对交互 SSH 有效，SFTP 与隧道都关闭这两项。隧道遇到额外继承的转发规则时拒绝启动。
+
+Windows 回环用例覆盖暂存恢复和目标冲突，流测试覆盖截短、增长及阻塞读写。元数据检查无法识别所有等长并发修改，传输期间请保持源文件不变。
+
 本轮参照 [Termius 工作区](https://termius.com/blog/workspaces-focus-without-losing-context) 检查分屏、放大、广播与模板，参照 [Termius Windows](https://www.termius.com/free-ssh-client-for-windows) 检查分组代理和文件拖放。结合 [Windows Terminal 窗格](https://learn.microsoft.com/en-us/windows/terminal/panes)、[Shell 集成](https://learn.microsoft.com/en-us/windows/terminal/tutorials/shell-integration) 与 [iTerm2 Shell 集成](https://iterm2.com/documentation-shell-integration.html) 的使用方式，增加复制会话和按提示符跳转。快捷键与实际限制见[使用说明](../README.zh-CN.md#直接使用)。下表按实际实现和测试记录范围，未验证原软件全部付费服务、各平台行为或与每个版本逐项一致性。
 
 ## 本地工作流

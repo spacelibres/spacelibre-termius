@@ -79,7 +79,7 @@ fn pty(start: Start, rx: Receiver<Action>, data: Output) -> Result<String> {
         "wsl" => CommandBuilder::new(system("wsl.exe")),
         "ssh" | "forward" => {
             let mut cmd = CommandBuilder::new(ssh("ssh.exe"));
-            cmd.args(h.args(&start.kind, start.rule.as_ref())?);
+            cmd.args(h.launch_args(&start.kind, start.rule.as_ref())?);
             if !h.credential.is_empty() {
                 for (k, v) in h.helper_env()? {
                     cmd.env(k, v);

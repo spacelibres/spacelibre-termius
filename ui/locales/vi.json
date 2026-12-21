@@ -388,5 +388,8 @@
   "Next prompt": "Dấu nhắc tiếp",
   "Match case": "Phân biệt chữ hoa và chữ thường",
   "Whole word": "Nguyên từ",
-  "Mark line": "Đánh dấu dòng"
+  "Mark line": "Đánh dấu dòng",
+  "Skipped": "Đã bỏ qua",
+  "The file size changed or could not be verified.": "Kích thước tệp đã thay đổi hoặc không thể xác minh.",
+  "Require a known host key": "Yêu cầu khóa máy chủ đã biết"
 }

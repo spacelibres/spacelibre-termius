@@ -11,6 +11,11 @@ pub struct Host {
     pub port: u16,
     pub user: String,
     pub key: String,
+    pub extra_keys: Vec<String>,
+    pub config_alias: String,
+    pub host_key_alias: String,
+    pub strict_host_key: bool,
+    pub use_config_port: bool,
     pub cert: String,
     pub jump: String,
     pub agent: bool,
@@ -97,7 +102,10 @@ impl Host {
     pub fn seal(&self, secret: &str) -> Result<String> {
         self.validate()?;
         ensure!(
-            !self.user.is_empty() && !secret.is_empty() && self.jump.is_empty(),
+            !self.user.is_empty()
+                && !secret.is_empty()
+                && self.jump.is_empty()
+                && !self.use_config_port,
             tr("Saving a password requires a direct connection and a username.")
         );
         let bytes = serde_json::to_vec(&(&self.address, self.port, &self.user, secret))?;
@@ -125,7 +133,23 @@ impl Host {
             self.user.is_empty() || token(&self.user, "\\@+"),
             tr("Invalid username")
         );
-        for path in [&self.key, &self.cert] {
+        if !self.config_alias.is_empty() {
+            check_address(&self.config_alias)?;
+        }
+        if !self.host_key_alias.is_empty() {
+            ensure!(
+                token(&self.host_key_alias, ":[]"),
+                tr("Enter a domain, IPv4 or IPv6 address.")
+            );
+        }
+        ensure!(
+            !self.use_config_port || (self.proxy_type.is_empty() && self.credential.is_empty()),
+            tr("Enter a valid port.")
+        );
+        for path in [&self.key, &self.cert]
+            .into_iter()
+            .chain(self.extra_keys.iter())
+        {
             ensure!(
                 !path.contains(['\r', '\n', '"', '\0', '%']),
                 tr("Invalid key file path")
@@ -143,18 +167,88 @@ impl Host {
         Ok(())
     }
 
+    // Expand only the user's installed OpenSSH configuration at connection time.
+    // Never pass an imported file to ssh. Avoid parsing Match/Include ourselves.
+    pub fn launch_args(&self, kind: &str, rule: Option<&Forward>) -> Result<Vec<String>> {
+        self.policy(self.args(kind, rule)?, kind)
+    }
+
+    fn policy(&self, mut args: Vec<String>, kind: &str) -> Result<Vec<String>> {
+        let mut cmd = std::process::Command::new(ssh("ssh.exe"));
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        let out = cmd
+            .arg("-G")
+            .args(&args)
+            .stdin(std::process::Stdio::null())
+            .output()?;
+        ensure!(
+            out.status.success(),
+            "ssh -G · {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+        let config = String::from_utf8_lossy(&out.stdout);
+        let mut policy = None;
+        let mut forwards = 0;
+        for line in config.lines() {
+            let mut words = line.split_ascii_whitespace();
+            match words.next() {
+                Some("stricthostkeychecking") => policy = words.next(),
+                Some("localforward" | "remoteforward" | "dynamicforward") => forwards += 1,
+                _ => {}
+            }
+        }
+        // Never relax a strict profile, and never inherit automatic acceptance.
+        let strict = match policy {
+            Some("ask" | "no" | "false" | "off" | "accept-new") if !self.strict_host_key => "ask",
+            _ => "yes",
+        };
+        ensure!(
+            forwards == usize::from(kind == "forward"),
+            "{} · ssh_config / LocalForward / RemoteForward / DynamicForward",
+            tr("Port forwarding")
+        );
+        args.splice(
+            0..0,
+            ["-o".into(), format!("StrictHostKeyChecking={strict}")],
+        );
+        Ok(args)
+    }
+
     pub fn args(&self, kind: &str, rule: Option<&Forward>) -> Result<Vec<String>> {
         self.validate()?;
         let mut args = vec![
             "-o".into(),
-            "StrictHostKeyChecking=ask".into(),
+            "ControlPath=none".into(),
             "-o".into(),
             "ConnectTimeout=20".into(),
             "-o".into(),
             format!("ServerAliveInterval={}", self.keep_alive),
-            "-p".into(),
-            self.port.to_string(),
         ];
+        if !self.use_config_port {
+            args.extend(["-p".into(), self.port.to_string()]);
+        }
+        if self.strict_host_key {
+            args.extend(["-o".into(), "StrictHostKeyChecking=yes".into()]);
+        }
+        if !self.config_alias.is_empty() {
+            args.extend(["-o".into(), format!("HostName={}", self.address)]);
+        }
+        if !self.host_key_alias.is_empty() {
+            args.extend(["-o".into(), format!("HostKeyAlias={}", self.host_key_alias)]);
+        }
+        if kind != "forward" {
+            args.extend(["-o".into(), "ClearAllForwardings=yes".into()]);
+        }
+        if kind != "ssh" || !self.agent {
+            args.push("-a".into());
+        }
+        if kind != "ssh" || !self.x11 {
+            args.push("-x".into());
+        }
         if !self.credential.is_empty() {
             let (address, port, user, _) = Self::unseal(&self.credential)?;
             ensure!(
@@ -183,13 +277,14 @@ impl Host {
         if !self.user.is_empty() {
             args.extend(["-l".into(), self.user.clone()]);
         }
-        if !self.key.is_empty() {
-            args.extend([
-                "-o".into(),
-                "IdentitiesOnly=yes".into(),
-                "-i".into(),
-                self.key.clone(),
-            ]);
+        if !self.key.is_empty() || !self.extra_keys.is_empty() {
+            args.extend(["-o".into(), "IdentitiesOnly=yes".into()]);
+            for key in std::iter::once(&self.key)
+                .chain(self.extra_keys.iter())
+                .filter(|k| !k.is_empty())
+            {
+                args.extend(["-i".into(), key.clone()]);
+            }
         }
         if !self.cert.is_empty() {
             args.extend([
@@ -248,7 +343,11 @@ impl Host {
             }
             _ => bail!(tr("Unknown session type")),
         }
-        args.push(self.address.clone());
+        args.push(if self.config_alias.is_empty() {
+            self.address.clone()
+        } else {
+            self.config_alias.clone()
+        });
         if kind == "sftp" {
             args.push("sftp".into());
         }
@@ -270,6 +369,54 @@ mod tests {
             user: "alice".into(),
             ..Default::default()
         }
+    }
+    #[test]
+    fn ssh_effective_policy() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let file = tmp.path().join("config");
+        let h = Host {
+            address: "review.invalid".into(),
+            ..test_host()
+        };
+        let rule = Forward {
+            mode: "dynamic".into(),
+            listen: 1080,
+            ..Default::default()
+        };
+        let options = |kind: &str| -> Result<String> {
+            let mut args = h.args(kind, Some(&rule))?;
+            args.splice(..0, ["-F".into(), file.to_string_lossy().into_owned()]);
+            let args = h.policy(args, kind)?;
+            let out = std::process::Command::new(ssh("ssh.exe"))
+                .arg("-G")
+                .args(args)
+                .output()?;
+            ensure!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            Ok(String::from_utf8_lossy(&out.stdout).to_lowercase())
+        };
+        std::fs::write(
+            &file,
+            "Host review.invalid\n StrictHostKeyChecking yes\n ForwardAgent yes\n ForwardX11 yes\n LocalForward 127.0.0.1:48080 127.0.0.1:80\n",
+        )?;
+        for mode in ["ssh", "sftp"] {
+            let output = options(mode)?;
+            assert!(
+                output.contains("stricthostkeychecking true")
+                    || output.contains("stricthostkeychecking yes")
+            );
+            assert!(!output.contains("forwardagent yes") && !output.contains("forwardx11 yes"));
+            assert!(!output.contains("localforward "));
+        }
+        assert!(options("forward").is_err());
+        std::fs::write(&file, "Host review.invalid\n StrictHostKeyChecking no\n")?;
+        for mode in ["ssh", "sftp", "forward"] {
+            assert!(options(mode)?.contains("stricthostkeychecking ask"));
+        }
+        Ok(())
     }
     #[test]
     fn reject_options_and_shell_syntax() {

@@ -388,5 +388,8 @@
   "Next prompt": "次のプロンプト",
   "Match case": "大文字と小文字を区別",
   "Whole word": "単語単位",
-  "Mark line": "行に印を付ける"
+  "Mark line": "行に印を付ける",
+  "Skipped": "スキップ済み",
+  "The file size changed or could not be verified.": "ファイルサイズが変わったか、確認できません。",
+  "Require a known host key": "登録済みのホスト鍵を必須にする"
 }

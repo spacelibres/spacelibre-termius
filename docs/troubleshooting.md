@@ -24,7 +24,7 @@ A pushed commit or tag can precede a published release. Compare **Settings → S
 
 ## A transfer cannot resume
 
-Reopen both directories. The destination must be a shorter nonempty regular file with an identical prefix. Confirm direction and permissions. Preserve conflicting files under different names before starting another copy. Check support for POSIX atomic replacement if text editing fails.
+Reopen both directories. For a `.spacelibre-part` file, leave the final name vacant and use Resume on the source. A legacy destination must be a shorter nonempty regular file with an identical prefix. Check local hard-link support and remote SFTP v3 rename behavior. If the source size changed, refresh both panels. Confirm direction and permissions. Preserve conflicting files under different names before starting another copy. Check support for POSIX atomic replacement if text editing fails.
 
 ## Browser login or a shared terminal fails
 

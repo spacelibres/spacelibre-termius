@@ -388,5 +388,8 @@
   "Next prompt": "اعلان بعدی",
   "Match case": "تطبیق بزرگی و کوچکی حروف",
   "Whole word": "واژهٔ کامل",
-  "Mark line": "نشانه‌گذاری خط"
+  "Mark line": "نشانه‌گذاری خط",
+  "Skipped": "رد شد",
+  "The file size changed or could not be verified.": "اندازه فایل تغییر کرده یا قابل تأیید نیست.",
+  "Require a known host key": "نیاز به کلید شناخته‌شده میزبان"
 }

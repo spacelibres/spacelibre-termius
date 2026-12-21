@@ -388,5 +388,8 @@
   "Next prompt": "Наступне запрошення",
   "Match case": "Враховувати регістр",
   "Whole word": "Слово повністю",
-  "Mark line": "Позначити рядок"
+  "Mark line": "Позначити рядок",
+  "Skipped": "Пропущено",
+  "The file size changed or could not be verified.": "Розмір файлу змінився або його не вдалося перевірити.",
+  "Require a known host key": "Вимагати відомий ключ хоста"
 }

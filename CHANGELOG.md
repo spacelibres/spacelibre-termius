@@ -4,6 +4,17 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.38] - 2026-12-21
+
+### Desktop SSH policy and reliable SFTP completion
+
+- Respect strict host profiles, explicitly control forwarding and preview literal host aliases, identity lists and skipped options. Use system ports for Quick Connect without a port.
+- Stage new transfers, check source and destination sizes, verify partial data before resuming and observe cancellation during pending reads and writes. Include all 23 locales.
+
+### Verification
+
+- Reproduced pre-fix policy, import and cancellation failures. Effective SSH options, parser fixtures and six SFTP tests passed, including loopback transfers and staged recovery. Windows release verification and isolated setup, launch and removal passed. Independent servers and physical Unix desktops still need verification.
+
 ## [0.0.37] - 2026-12-21
 
 ### English and Chinese documentation

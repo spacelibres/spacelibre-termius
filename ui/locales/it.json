@@ -388,5 +388,8 @@
   "Next prompt": "Prompt successivo",
   "Match case": "Maiuscole/minuscole",
   "Whole word": "Parola intera",
-  "Mark line": "Contrassegna riga"
+  "Mark line": "Contrassegna riga",
+  "Skipped": "Ignorato",
+  "The file size changed or could not be verified.": "La dimensione del file è cambiata o non è verificabile.",
+  "Require a known host key": "Richiedi una chiave host nota"
 }

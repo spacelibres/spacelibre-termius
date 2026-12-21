@@ -388,5 +388,8 @@
   "Next prompt": "שורת הפקודה הבאה",
   "Match case": "התאמת רישיות",
   "Whole word": "מילה שלמה",
-  "Mark line": "סימון שורה"
+  "Mark line": "סימון שורה",
+  "Skipped": "דולג",
+  "The file size changed or could not be verified.": "גודל הקובץ השתנה או שלא ניתן לאמת אותו.",
+  "Require a known host key": "נדרש מפתח מארח מוכר"
 }

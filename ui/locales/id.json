@@ -388,5 +388,8 @@
   "Next prompt": "Prompt berikutnya",
   "Match case": "Cocokkan huruf besar/kecil",
   "Whole word": "Kata utuh",
-  "Mark line": "Tandai baris"
+  "Mark line": "Tandai baris",
+  "Skipped": "Dilewati",
+  "The file size changed or could not be verified.": "Ukuran berkas berubah atau tidak dapat diverifikasi.",
+  "Require a known host key": "Wajibkan kunci host yang dikenal"
 }

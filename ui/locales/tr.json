@@ -388,5 +388,8 @@
   "Next prompt": "Sonraki istem",
   "Match case": "Büyük/küçük harf duyarlı",
   "Whole word": "Tam sözcük",
-  "Mark line": "Satırı işaretle"
+  "Mark line": "Satırı işaretle",
+  "Skipped": "Atlandı",
+  "The file size changed or could not be verified.": "Dosya boyutu değişti veya doğrulanamadı.",
+  "Require a known host key": "Bilinen bir sunucu anahtarı gerektir"
 }

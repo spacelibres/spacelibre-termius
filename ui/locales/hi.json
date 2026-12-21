@@ -388,5 +388,8 @@
   "Next prompt": "अगला प्रॉम्प्ट",
   "Match case": "बड़े और छोटे अक्षरों का मिलान",
   "Whole word": "पूरा शब्द",
-  "Mark line": "पंक्ति चिह्नित करें"
+  "Mark line": "पंक्ति चिह्नित करें",
+  "Skipped": "छोड़ा गया",
+  "The file size changed or could not be verified.": "फ़ाइल का आकार बदल गया या जाँचा नहीं जा सका।",
+  "Require a known host key": "ज्ञात होस्ट कुंजी आवश्यक है"
 }

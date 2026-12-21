@@ -388,5 +388,8 @@
   "Next prompt": "Next prompt",
   "Match case": "Match case",
   "Whole word": "Whole word",
-  "Mark line": "Mark line"
+  "Mark line": "Mark line",
+  "Skipped": "Skipped",
+  "The file size changed or could not be verified.": "The file size changed or could not be verified.",
+  "Require a known host key": "Require a known host key"
 }

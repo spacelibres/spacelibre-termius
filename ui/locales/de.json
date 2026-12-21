@@ -388,5 +388,8 @@
   "Next prompt": "Nächste Eingabeaufforderung",
   "Match case": "Groß- und Kleinschreibung beachten",
   "Whole word": "Ganzes Wort",
-  "Mark line": "Zeile markieren"
+  "Mark line": "Zeile markieren",
+  "Skipped": "Übersprungen",
+  "The file size changed or could not be verified.": "Die Dateigröße hat sich geändert oder konnte nicht geprüft werden.",
+  "Require a known host key": "Bekannten Hostschlüssel verlangen"
 }
