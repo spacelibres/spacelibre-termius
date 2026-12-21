@@ -1,6 +1,6 @@
 import { tr } from "./i18n";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Terminal } from "@xterm/xterm";
+import { Terminal, type IMarker } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { SerializeAddon } from "@xterm/addon-serialize";
@@ -16,6 +16,11 @@ import {
   Copy,
   Clipboard,
   Archive,
+  Bookmark,
+  ChevronsUp,
+  ChevronsDown,
+  CaseSensitive,
+  WholeWord,
   SquareTerminal,
 } from "lucide";
 import { call, streams, report, notify } from "./bridge";
@@ -24,7 +29,20 @@ import { presets } from "./theme";
 import type { Launch, Vault } from "./model";
 
 export type Pane = Launch & { id: string };
-export type Tab = { id: string; panes: Pane[]; vertical: boolean };
+export type Tab = {
+  id: string;
+  panes: Pane[];
+  vertical: boolean;
+  sizes?: number[];
+  focus?: boolean;
+  selected?: string;
+};
+function allowPaste(text: string) {
+  return (
+    !/[\n\r\u2028\u2029]/u.test(text) ||
+    confirm(tr("Paste multiple lines? This may execute commands."))
+  );
+}
 const active = new Map<string, Terminal>();
 export const send = (session: string, text: string) =>
   call("input", { session, text }).catch(report);
@@ -50,7 +68,11 @@ export function Console({
   siblings,
   broadcast,
   archive,
+  hidden = false,
+  size = 1,
 }: {
+  hidden?: boolean;
+  size?: number;
   pane: Pane;
   v: Vault;
   selected: boolean;
@@ -66,6 +88,53 @@ export function Console({
   const [ended, end] = useState("");
   const [find, search] = useState(false);
   const [query, setQuery] = useState("");
+  const [caseSensitive, matchCase] = useState(false);
+  const [wholeWord, matchWord] = useState(false);
+  function findText(
+    text = query,
+    previous = false,
+    sensitive = caseSensitive,
+    word = wholeWord,
+    incremental = false,
+  ) {
+    // The addon's wholeWord option stops at a partial hit on the same line.
+    // Match a literal with boundaries instead, including terminal punctuation.
+    const regex = word && !!text;
+    const literal = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const part = "[^\\s!-/:-@\\[-\\^\\x60{-~，。？！、；：（）【】]";
+    const term = regex
+      ? "(?<!" + part + ")" + literal + "(?!" + part + ")"
+      : text;
+    const options = { caseSensitive: sensitive, regex, incremental };
+    const addon = api.current!.search;
+    if (previous) addon.findPrevious(term, options);
+    else addon.findNext(term, options);
+  }
+  const marks = useRef<IMarker[]>([]);
+  const mark = () => {
+    const term = api.current?.term;
+    if (!term || term.buffer.active.type !== "normal") return;
+    const b = term.buffer.active;
+    if (marks.current.at(-1)?.line === b.baseY + b.cursorY) return;
+    const marker = term.registerMarker(0);
+    if (!marker) return;
+    marks.current.push(marker);
+    if (marks.current.length > 512) marks.current.shift()?.dispose();
+  };
+  const jump = (back: boolean) => {
+    const term = api.current?.term;
+    if (!term || term.buffer.active.type !== "normal") return;
+    const y = term.buffer.active.viewportY;
+    const lines = marks.current
+      .filter((m) => !m.isDisposed)
+      .map((m) => m.line)
+      .sort((a, b) => a - b);
+    const line = back
+      ? lines.reverse().find((n) => n < y)
+      : lines.find((n) => n > y);
+    if (line !== undefined) term.scrollToLine(line);
+    else if (!back) term.scrollToBottom();
+  };
   const props = useRef({ siblings, broadcast });
   props.current = { siblings, broadcast };
   const api = useRef<{
@@ -99,7 +168,22 @@ export function Console({
     term.loadAddon(finder);
     term.loadAddon(serialize);
     api.current = { term, fit, search: finder, serialize };
+    // OSC 133 A indicates a prompt boundary. Never parse output as a
+    // command, URL or working directory, and discard marks on reconnect.
+    marks.current = [];
+    term.parser.registerOscHandler(133, (data) => {
+      if (data === "A" || data.startsWith("A;")) mark();
+      return true;
+    });
     const el = container.current!;
+    const review = (event: ClipboardEvent) => {
+      const text = event.clipboardData?.getData("text/plain");
+      if (text === undefined || !allowPaste(text)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    el.addEventListener("paste", review, true);
     term.open(el);
     fit.fit();
     end("");
@@ -138,6 +222,15 @@ export function Console({
       )
         return false;
       if (e.type === "keydown" && e.ctrlKey && e.shiftKey) {
+        if (
+          e.code === "KeyM" ||
+          e.code === "ArrowUp" ||
+          e.code === "ArrowDown"
+        ) {
+          if (e.code === "KeyM") mark();
+          else jump(e.code === "ArrowUp");
+          return false;
+        }
         if (e.code === "KeyC") {
           if (term.hasSelection())
             navigator.clipboard.writeText(term.getSelection()).catch(report);
@@ -146,7 +239,9 @@ export function Console({
         if (e.code === "KeyV") {
           navigator.clipboard
             .readText()
-            .then((t) => term.paste(t))
+            .then((t) => {
+              if (allowPaste(t)) term.paste(t);
+            })
             .catch(report);
           return false;
         }
@@ -170,6 +265,7 @@ export function Console({
     observer.observe(el);
     return () => {
       cancelAnimationFrame(frame);
+      el.removeEventListener("paste", review, true);
       observer.disconnect();
       streams.delete(id);
       active.delete(id);
@@ -204,6 +300,8 @@ export function Console({
   return (
     <div
       class={"console " + (selected ? "chosen" : "")}
+      hidden={hidden}
+      style={{ flexGrow: size }}
       onMouseDown={select}
       onFocusIn={select}
     >
@@ -250,7 +348,9 @@ export function Console({
           onClick={() =>
             navigator.clipboard
               .readText()
-              .then((t) => insert(id, t))
+              .then((t) => {
+                if (allowPaste(t)) insert(id, t);
+              })
               .catch(report)
           }
         />
@@ -274,22 +374,59 @@ export function Console({
             value={query}
             onInput={(e) => {
               setQuery(e.currentTarget.value);
-              api.current!.search.findNext(e.currentTarget.value);
+              findText(
+                e.currentTarget.value,
+                false,
+                caseSensitive,
+                wholeWord,
+                true,
+              );
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") api.current!.search.findNext(query);
+              if (e.key === "Enter") {
+                findText(query, e.shiftKey);
+              }
               if (e.key === "Escape") search(false);
+            }}
+          />
+          <Btn
+            title={tr("Match case")}
+            icon={CaseSensitive}
+            active={caseSensitive}
+            onClick={() => {
+              matchCase(!caseSensitive);
+              findText(query, false, !caseSensitive, wholeWord, true);
+            }}
+          />
+          <Btn
+            title={tr("Whole word")}
+            icon={WholeWord}
+            active={wholeWord}
+            onClick={() => {
+              matchWord(!wholeWord);
+              findText(query, false, caseSensitive, !wholeWord, true);
             }}
           />
           <Btn
             title={tr("Previous match")}
             icon={ChevronUp}
-            onClick={() => api.current!.search.findPrevious(query)}
+            onClick={() => findText(query, true)}
           />
           <Btn
             title={tr("Next match")}
             icon={ChevronDown}
-            onClick={() => api.current!.search.findNext(query)}
+            onClick={() => findText()}
+          />
+          <Btn title={tr("Mark line")} icon={Bookmark} onClick={mark} />
+          <Btn
+            title={tr("Previous prompt")}
+            icon={ChevronsUp}
+            onClick={() => jump(true)}
+          />
+          <Btn
+            title={tr("Next prompt")}
+            icon={ChevronsDown}
+            onClick={() => jump(false)}
           />
           <Btn
             title={tr("Close search")}

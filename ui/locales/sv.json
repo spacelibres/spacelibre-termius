@@ -373,5 +373,20 @@
   "Downloading and verifying…": "Hämtar och verifierar…",
   "Up to date": "Senaste versionen används",
   "Update failed. Try again later.": "Uppdateringen misslyckades. Försök igen senare.",
-  "Ready. Restarts automatically when idle.": "Klart. Startar om automatiskt vid inaktivitet."
+  "Ready. Restarts automatically when idle.": "Klart. Startar om automatiskt vid inaktivitet.",
+  "Focus pane": "Fokusera panel",
+  "Show all panes": "Visa alla paneler",
+  "Resize panes": "Ändra panelstorlek",
+  "Switch pane": "Byt panel",
+  "Duplicate session": "Duplicera session",
+  "Save workspace": "Spara arbetsyta",
+  "Switch tab": "Byt flik",
+  "Paste multiple lines? This may execute commands.": "Klistra in flera rader? Kommandon kan köras.",
+  "Copy to {host}": "Kopiera till {host}",
+  "Left panel": "Vänster panel",
+  "Previous prompt": "Föregående prompt",
+  "Next prompt": "Nästa prompt",
+  "Match case": "Matcha skiftläge",
+  "Whole word": "Helt ord",
+  "Mark line": "Markera rad"
 }

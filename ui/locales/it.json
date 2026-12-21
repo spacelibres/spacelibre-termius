@@ -373,5 +373,20 @@
   "Downloading and verifying…": "Download e verifica in corso…",
   "Up to date": "Versione aggiornata",
   "Update failed. Try again later.": "Aggiornamento non riuscito. Riprova più tardi.",
-  "Ready. Restarts automatically when idle.": "Aggiornamento pronto. Riavvio automatico quando l’app è inattiva."
+  "Ready. Restarts automatically when idle.": "Aggiornamento pronto. Riavvio automatico quando l’app è inattiva.",
+  "Focus pane": "Isola riquadro",
+  "Show all panes": "Mostra tutti i riquadri",
+  "Resize panes": "Ridimensiona riquadri",
+  "Switch pane": "Cambia riquadro",
+  "Duplicate session": "Duplica sessione",
+  "Save workspace": "Salva spazio di lavoro",
+  "Switch tab": "Cambia scheda",
+  "Paste multiple lines? This may execute commands.": "Incollare più righe? Potrebbero essere eseguiti comandi.",
+  "Copy to {host}": "Copia su {host}",
+  "Left panel": "Pannello sinistro",
+  "Previous prompt": "Prompt precedente",
+  "Next prompt": "Prompt successivo",
+  "Match case": "Maiuscole/minuscole",
+  "Whole word": "Parola intera",
+  "Mark line": "Contrassegna riga"
 }

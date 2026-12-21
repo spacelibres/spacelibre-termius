@@ -373,5 +373,20 @@
   "Downloading and verifying…": "ダウンロードして検証中…",
   "Up to date": "最新の状態です",
   "Update failed. Try again later.": "更新に失敗しました。後でもう一度お試しください。",
-  "Ready. Restarts automatically when idle.": "更新の準備完了。操作していないときに自動で再起動します。"
+  "Ready. Restarts automatically when idle.": "更新の準備完了。操作していないときに自動で再起動します。",
+  "Focus pane": "ペインに集中",
+  "Show all panes": "全ペインを表示",
+  "Resize panes": "ペインのサイズ変更",
+  "Switch pane": "ペインを切り替え",
+  "Duplicate session": "セッションを複製",
+  "Save workspace": "ワークスペースを保存",
+  "Switch tab": "タブを切り替え",
+  "Paste multiple lines? This may execute commands.": "複数行を貼り付けますか？コマンドが実行される場合があります。",
+  "Copy to {host}": "{host} にコピー",
+  "Left panel": "左側のパネル",
+  "Previous prompt": "前のプロンプト",
+  "Next prompt": "次のプロンプト",
+  "Match case": "大文字と小文字を区別",
+  "Whole word": "単語単位",
+  "Mark line": "行に印を付ける"
 }

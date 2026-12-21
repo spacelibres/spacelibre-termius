@@ -6,10 +6,14 @@ import {
   setLanguage,
   type Preference,
 } from "./i18n";
-import { render, type ComponentChildren } from "preact";
-import { useEffect, useState, useRef } from "preact/hooks";
+import { Fragment, render, type ComponentChildren } from "preact";
+import { useEffect, useLayoutEffect, useState, useRef } from "preact/hooks";
 import {
   SquareTerminal,
+  Maximize2,
+  Minimize2,
+  Save,
+  CopyPlus,
   Languages,
   Server,
   RefreshCw,
@@ -68,6 +72,7 @@ import {
   type Launch,
   type Entry,
   type Snippet,
+  type Workspace,
 } from "./model";
 import { Btn, I, Empty, Dialog, actions, formatDate } from "./controls";
 import { Editor, type Edit } from "./edit";
@@ -76,6 +81,7 @@ import { theme, mark, names, presets } from "./theme";
 import { call, notify, report, errorText, windows, platform } from "./bridge";
 import "./style.css";
 import { Files } from "./files";
+import { Divider } from "./divider";
 import { Updates, useUpdateRestart } from "./updates";
 import { Journal, Composer } from "./journal";
 declare const __VERSION__: string;
@@ -181,7 +187,6 @@ function App({ vault }: { vault: Vault }) {
   const [edit, form] = useState<Edit>();
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [current, activate] = useState("");
-  const [selected, select] = useState("");
   const [collapsed, collapse] = useState(false);
   const [broadcast, cast] = useState(false);
   const [connect, showConnect] = useState(false);
@@ -193,10 +198,24 @@ function App({ vault }: { vault: Vault }) {
   const [address, setAddress] = useState("");
   const [compose, showComposer] = useState(false);
   const active = tabs.find((t) => t.id === current);
-  const pane = active?.panes.find((p) => p.id === selected) || active?.panes[0];
+  const pane =
+    active?.panes.find((p) => p.id === active.selected) || active?.panes[0];
   const home = !active;
-  useUpdateRestart(Boolean(locked || error || tabs.length || edit || browser || imports ||
-    compose || connect || snippet || address || query));
+  useUpdateRestart(
+    Boolean(
+      locked ||
+      error ||
+      tabs.length ||
+      edit ||
+      browser ||
+      imports ||
+      compose ||
+      connect ||
+      snippet ||
+      address ||
+      query,
+    ),
+  );
   const openPanes = tabs
     .flatMap((t) => t.panes)
     .filter((p) => !["forward", "keygen"].includes(p.kind));
@@ -296,21 +315,117 @@ function App({ vault }: { vault: Vault }) {
   function switchTab(t?: Tab) {
     cast(false);
     activate(t?.id || "");
-    if (t) {
-      select(t.panes[0].id);
-      focus(t.panes[0].id);
-    }
+    if (t) focus(t.selected || t.panes[0].id);
   }
-  function launch(items: Launch[], vertical = false, into = false) {
+  function selectPane(tab: Tab, chosen: Pane) {
+    if (tab.id !== current || tab.selected === chosen.id) return;
+    setTabs((all) =>
+      all.map((t) => (t.id === tab.id ? { ...t, selected: chosen.id } : t)),
+    );
+  }
+  function maximize() {
+    if (!active || active.panes.length < 2) return;
+    setTabs(upsertTab(tabs, { ...active, focus: !active.focus }));
+    if (pane) focus(pane.id);
+  }
+  function resize(t: Tab, index: number, left: number, right: number) {
+    setTabs((all) =>
+      all.map((item) => {
+        if (item.id !== t.id || item.panes.length !== t.panes.length)
+          return item;
+        const sizes = item.panes.map((_, i) => item.sizes?.[i] ?? 1);
+        sizes.splice(index, 2, left, right);
+        return { ...item, sizes };
+      }),
+    );
+  }
+  function workspaceId(p: Pane) {
+    if (shells.some((l) => l.kind === p.kind)) return "local:" + p.kind;
+    if (
+      p.host &&
+      p.kind === p.host.protocol &&
+      v.hosts.some((h) => h.id === p.host!.id)
+    )
+      return p.host.id;
+    return "";
+  }
+  function saveWorkspace(t: Tab) {
+    const ids = t.panes.map(workspaceId);
+    if (!ids.every(Boolean)) return;
+    const name = prompt(
+      tr("Save workspace"),
+      t.panes.map((p) => p.title).join(" · "),
+    )?.trim();
+    if (name)
+      update({
+        workspaces: [
+          ...v.workspaces,
+          {
+            id: id(),
+            name,
+            ids,
+            vertical: t.vertical,
+            sizes: t.sizes,
+            focus: t.focus,
+            selected: Math.max(
+              0,
+              t.panes.findIndex((p) => p.id === t.selected),
+            ),
+          },
+        ],
+      });
+  }
+  function templateItems(w: Workspace): Launch[] {
+    return w.ids.flatMap((key) => {
+      const local = shells.find((s) => "local:" + s.kind === key);
+      if (local) return [local];
+      const h = byId(key);
+      return h ? [launchFor(v, h)] : [];
+    });
+  }
+  const canDuplicate =
+    pane && !["keygen", "forward", "serial"].includes(pane.kind);
+  function duplicate(into = false) {
+    if (!pane || !canDuplicate) return;
+    launch(
+      [
+        {
+          kind: pane.kind,
+          title: pane.title,
+          host: pane.host ? { ...pane.host, startup: "" } : undefined,
+        },
+      ],
+      active?.vertical,
+      into,
+    );
+  }
+  function launch(
+    items: Launch[],
+    vertical = false,
+    into = false,
+    template?: Workspace,
+  ) {
     if (!items.length) return;
     const panes = items.map((l) => ({ ...l, id: id() }));
-    const tab =
+    const tab: Tab =
       into && active
-        ? { ...active, vertical, panes: [...active.panes, ...panes] }
-        : { id: id(), panes, vertical };
+        ? {
+            ...active,
+            vertical,
+            panes: [...active.panes, ...panes],
+            focus: false,
+            selected: panes[0].id,
+          }
+        : {
+            id: id(),
+            panes,
+            vertical,
+            sizes: template?.sizes,
+            focus: !!template?.focus && panes.length > 1,
+            selected: (panes[template?.selected ?? 0] ?? panes[0]).id,
+          };
     setTabs(upsertTab(tabs, tab));
     activate(tab.id);
-    select(panes[0].id);
     cast(false);
     showConnect(false);
     const history = items
@@ -335,19 +450,61 @@ function App({ vault }: { vault: Vault }) {
     )
       return;
     const rest = t.panes.filter((p) => which && which.id !== p.id);
-    const next = rest.length
-      ? upsertTab(tabs, { ...t, panes: rest })
+    const remaining = rest.length
+      ? {
+          ...t,
+          panes: rest,
+          sizes: t.sizes?.filter((_, i) => t.panes[i]?.id !== which?.id),
+          focus: rest.length > 1 && t.focus,
+          selected: rest.find((p) => p.id === t.selected)?.id ?? rest[0].id,
+        }
+      : undefined;
+    const next = remaining
+      ? upsertTab(tabs, remaining)
       : tabs.filter((x) => x !== t);
     setTabs(next);
     cast(false);
-    if (t === active)
-      switchTab(rest.length ? { ...t, panes: rest } : next.at(-1));
+    if (t === active) switchTab(remaining || next.at(-1));
   }
   function newConnection(isSplit = false) {
     showSplit(isSplit);
     showConnect(true);
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const workspaceKeys = (e: KeyboardEvent) => {
+      if (e.isComposing || document.querySelector("dialog[open]")) return;
+      if (e.ctrlKey && ["PageUp", "PageDown"].includes(e.code) && tabs.length) {
+        const sign = e.code === "PageUp" ? -1 : 1;
+        switchTab(
+          tabs[
+            active
+              ? (tabs.indexOf(active) + sign + tabs.length) % tabs.length
+              : sign > 0
+                ? 0
+                : tabs.length - 1
+          ],
+        );
+      } else if (!active || !pane) return;
+      else if (
+        e.ctrlKey &&
+        e.altKey &&
+        ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.code)
+      ) {
+        const step = ["ArrowLeft", "ArrowUp"].includes(e.code) ? -1 : 1;
+        const p =
+          active.panes[
+            (active.panes.indexOf(pane) + step + active.panes.length) %
+              active.panes.length
+          ];
+        selectPane(active, p);
+        focus(p.id);
+      } else if (e.ctrlKey && e.shiftKey && e.code === "Enter") maximize();
+      else if (e.shiftKey && (e.ctrlKey || e.altKey) && e.code === "KeyD")
+        duplicate(e.altKey);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
     const fn = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]") || !e.ctrlKey) return;
       if (e.shiftKey && e.code === "KeyP" && pane && !broadcast) {
@@ -367,8 +524,12 @@ function App({ vault }: { vault: Vault }) {
         closeTab(active);
       }
     };
+    window.addEventListener("keydown", workspaceKeys, true);
     window.addEventListener("keydown", fn);
-    return () => window.removeEventListener("keydown", fn);
+    return () => {
+      window.removeEventListener("keydown", fn);
+      window.removeEventListener("keydown", workspaceKeys, true);
+    };
   });
   const remove = (
     section:
@@ -400,6 +561,8 @@ function App({ vault }: { vault: Vault }) {
         change.workspaces = v.workspaces.map((w) => ({
           ...w,
           ids: w.ids.filter((i) => i !== r.id),
+          sizes: w.sizes?.filter((_, i) => w.ids[i] !== r.id),
+          selected: w.ids.includes(r.id) ? 0 : w.selected,
         }));
       update(change);
     }
@@ -904,18 +1067,14 @@ function App({ vault }: { vault: Vault }) {
           () => form({ type: "workspace" }),
           (w) => (
             <>
-              <span>{format("Hosts · {count}", { count: w.ids.length })}</span>
+              <span>
+                {tr("Workspaces")} · {w.ids.length}
+              </span>
               <button
-                disabled={!w.ids.length}
-                onClick={() =>
-                  launch(
-                    w.ids.flatMap((i) => {
-                      const h = byId(i);
-                      return h ? [launchFor(v, h)] : [];
-                    }),
-                    w.vertical,
-                  )
+                disabled={
+                  !w.ids.length || templateItems(w).length !== w.ids.length
                 }
+                onClick={() => launch(templateItems(w), w.vertical, false, w)}
               >
                 <I icon={ArrowUpRight} />
                 {tr("Open")}
@@ -1120,6 +1279,20 @@ function App({ vault }: { vault: Vault }) {
             <p>
               <kbd>Ctrl + Shift + P</kbd> {tr("Command history and completion")}
             </p>
+            <p>
+              <kbd>Ctrl + PageUp / PageDown</kbd> {tr("Switch tab")}{" "}
+              <kbd>Ctrl + Alt + ← / →</kbd> {tr("Switch pane")}
+            </p>
+            <p>
+              <kbd>Ctrl + Shift + Enter</kbd> {tr("Focus pane")}{" "}
+              <kbd>Ctrl + Shift + D</kbd> {tr("Duplicate session")}{" "}
+              <kbd>Alt + Shift + D</kbd> {tr("Split")}
+            </p>
+            <p>
+              <kbd>Ctrl + Shift + M</kbd> {tr("Mark line")}{" "}
+              <kbd>Ctrl + Shift + ↑ / ↓</kbd> {tr("Previous prompt")} /{" "}
+              {tr("Next prompt")}
+            </p>
             <h3>{tr("Local data")}</h3>
             {windows ? (
               <>
@@ -1224,7 +1397,7 @@ function App({ vault }: { vault: Vault }) {
               {title}
             </button>
             {tabs.map((t) => (
-              <div class={t === active ? "tab selected" : "tab"}>
+              <div key={t.id} class={t === active ? "tab selected" : "tab"}>
                 <button class="plain" onClick={() => switchTab(t)}>
                   <I icon={SquareTerminal} size={16} />
                   {t.panes[0].title}
@@ -1290,8 +1463,48 @@ function App({ vault }: { vault: Vault }) {
               <I icon={Columns2} />
               {tr("Split")}
             </button>
+            {canDuplicate && (
+              <Btn
+                icon={CopyPlus}
+                title={tr("Duplicate session")}
+                onClick={() => duplicate()}
+              />
+            )}
+            {active.panes.every(workspaceId) && (
+              <Btn
+                icon={Save}
+                title={tr("Save workspace")}
+                onClick={() => saveWorkspace(active)}
+              />
+            )}
             {active.panes.length > 1 && (
               <>
+                <Btn
+                  icon={active.focus ? Minimize2 : Maximize2}
+                  title={active.focus ? tr("Show all panes") : tr("Focus pane")}
+                  active={active.focus}
+                  onClick={maximize}
+                />
+                <select
+                  class="pane-picker"
+                  aria-label={tr("Switch pane")}
+                  value={pane?.id}
+                  onChange={(e) => {
+                    const p = active.panes.find(
+                      (p) => p.id === e.currentTarget.value,
+                    );
+                    if (p) {
+                      selectPane(active, p);
+                      focus(p.id);
+                    }
+                  }}
+                >
+                  {active.panes.map((p, i) => (
+                    <option value={p.id}>
+                      {i + 1} · {p.title}
+                    </option>
+                  ))}
+                </select>
                 <Btn
                   icon={active.vertical ? Columns2 : Rows2}
                   title={tr("Change orientation")}
@@ -1357,53 +1570,63 @@ function App({ vault }: { vault: Vault }) {
             class={"panes " + (t.vertical ? "vertical" : "")}
             hidden={t !== active}
           >
-            {t.panes.map((p) => (
-              <Console
-                key={p.id}
-                v={v}
-                pane={p}
-                visible={t === active}
-                selected={p === pane}
-                select={() => {
-                  if (t === active) select(p.id);
-                }}
-                close={() => closeTab(t, p)}
-                siblings={t.panes}
-                broadcast={broadcast && t === active}
-                archive={(body) => {
-                  if (!body)
-                    return notify(tr("No terminal content to archive"));
-                  if (
-                    v.logs.reduce((n, l) => n + l.body.length, body.length) >
-                    3000000
-                  )
-                    return notify(
+            {t.panes.map((p, i) => (
+              <Fragment key={p.id}>
+                <Console
+                  key={p.id}
+                  v={v}
+                  pane={p}
+                  hidden={!!t.focus && p.id !== t.selected}
+                  size={t.sizes?.[i] ?? 1}
+                  visible={t === active && (!t.focus || p === pane)}
+                  selected={p === pane}
+                  select={() => selectPane(t, p)}
+                  close={() => closeTab(t, p)}
+                  siblings={t.panes}
+                  broadcast={broadcast && t === active}
+                  archive={(body) => {
+                    if (!body)
+                      return notify(tr("No terminal content to archive"));
+                    if (
+                      v.logs.reduce((n, l) => n + l.body.length, body.length) >
+                      3000000
+                    )
+                      return notify(
+                        tr(
+                          "Logs exceed 3 million characters. Export or remove some logs first.",
+                        ),
+                      );
+                    const name = prompt(
                       tr(
-                        "Logs exceed 3 million characters. Export or remove some logs first.",
+                        "Terminal output may contain sensitive data. Name the encrypted local log.",
                       ),
+                      p.title,
                     );
-                  const name = prompt(
-                    tr(
-                      "Terminal output may contain sensitive data. Name the encrypted local log.",
-                    ),
-                    p.title,
-                  );
-                  if (name)
-                    update({
-                      logs: [
-                        {
-                          id: id(),
-                          date: Date.now(),
-                          name,
-                          host: p.title,
-                          body,
-                          star: false,
-                        },
-                        ...v.logs,
-                      ],
-                    });
-                }}
-              />
+                    if (name)
+                      update({
+                        logs: [
+                          {
+                            id: id(),
+                            date: Date.now(),
+                            name,
+                            host: p.title,
+                            body,
+                            star: false,
+                          },
+                          ...v.logs,
+                        ],
+                      });
+                  }}
+                />
+                {!t.focus && i < t.panes.length - 1 && (
+                  <Divider
+                    vertical={t.vertical}
+                    first={t.sizes?.[i] ?? 1}
+                    second={t.sizes?.[i + 1] ?? 1}
+                    resize={(a, b) => resize(t, i, a, b)}
+                  />
+                )}
+              </Fragment>
             ))}
           </section>
         ))}
@@ -1420,6 +1643,7 @@ function App({ vault }: { vault: Vault }) {
       {notice && <div class="toast">{notice}</div>}
       {edit && (
         <Editor
+          shells={shells}
           v={v}
           edit={edit}
           update={update}
@@ -1485,7 +1709,15 @@ function App({ vault }: { vault: Vault }) {
           </form>
         </Dialog>
       )}
-      {browser && <Files host={browser} close={() => browse(undefined)} />}
+      {browser && (
+        <Files
+          host={browser}
+          hosts={v.hosts
+            .filter((h) => h.protocol === "ssh")
+            .map((h) => effective(v, h))}
+          close={() => browse(undefined)}
+        />
+      )}
       {snippet && (
         <Dialog title={snippet.name} close={() => choose(undefined)}>
           <form

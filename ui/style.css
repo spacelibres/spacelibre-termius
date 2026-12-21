@@ -561,7 +561,8 @@ article .icon.active {
   user-select: text;
   overflow: visible;
 }
-.update-controls, .update-state {
+.update-controls,
+.update-state {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -579,7 +580,8 @@ article .icon.active {
   font-size: 13px;
   padding-inline-start: 24px;
 }
-.update-state[data-stage="ready"], .update-state svg {
+.update-state[data-stage="ready"],
+.update-state svg {
   color: var(--good);
 }
 .update-state[data-stage="error"] {
@@ -712,7 +714,7 @@ pre {
   display: flex;
   flex: 1;
   min-height: 0;
-  gap: 2px;
+  gap: 0;
   background: var(--border);
   overflow: auto;
 }
@@ -726,6 +728,54 @@ pre {
   background: var(--deep);
   color: var(--card);
   border: 1px solid transparent;
+}
+.console[hidden] {
+  display: none;
+}
+.pane-picker {
+  width: 142px;
+  min-width: 70px;
+  padding: 4px 8px;
+  height: 32px;
+}
+.divider {
+  background: var(--border);
+  cursor: col-resize;
+  flex: 0 0 7px;
+  align-self: stretch;
+  touch-action: none;
+  user-select: none;
+  position: relative;
+}
+.divider::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 16px) 2px;
+  background: var(--muted);
+  border-radius: 8px;
+}
+.vertical .divider {
+  cursor: row-resize;
+}
+.vertical .divider::after {
+  inset: 2px calc(50% - 16px);
+}
+.divider:hover,
+.divider:focus-visible,
+.divider:active {
+  background: var(--button);
+}
+.divider:focus-visible::after,
+.divider:hover::after {
+  background: var(--on);
+}
+.filepanel.drop-target {
+  outline: 2px solid var(--action);
+  outline-offset: -3px;
+  background: var(--tint);
+}
+.file button[draggable="true"] {
+  cursor: grab;
 }
 .console.chosen {
   border-color: var(--primaryOnDark);
@@ -851,11 +901,41 @@ pre {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
+.sftp-peer {
+  max-width: clamp(112px, 15vw, 208px);
+  min-width: 72px;
+  padding: 4px 6px;
+  height: 32px;
+}
+.files {
+  direction: ltr;
+}
+[dir="rtl"] .filepanel {
+  direction: rtl;
+}
 .filepanel {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.file-endpoint {
+  font:
+    13px Consolas,
+    monospace;
+  color: var(--fg);
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.file-actions .primary {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.tools .icon.active {
+  background: var(--button);
+  color: var(--on);
 }
 .filelist {
   height: 49vh;

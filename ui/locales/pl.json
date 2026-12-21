@@ -373,5 +373,20 @@
   "Downloading and verifying…": "Pobieranie i weryfikacja…",
   "Up to date": "Wersja aktualna",
   "Update failed. Try again later.": "Aktualizacja nie powiodła się. Spróbuj później.",
-  "Ready. Restarts automatically when idle.": "Aktualizacja gotowa. Automatyczne ponowne uruchomienie przy bezczynności."
+  "Ready. Restarts automatically when idle.": "Aktualizacja gotowa. Automatyczne ponowne uruchomienie przy bezczynności.",
+  "Focus pane": "Skup widok na panelu",
+  "Show all panes": "Pokaż wszystkie panele",
+  "Resize panes": "Zmień rozmiar paneli",
+  "Switch pane": "Przełącz panel",
+  "Duplicate session": "Duplikuj sesję",
+  "Save workspace": "Zapisz obszar roboczy",
+  "Switch tab": "Przełącz kartę",
+  "Paste multiple lines? This may execute commands.": "Wkleić wiele wierszy? Może to uruchomić polecenia.",
+  "Copy to {host}": "Kopiuj do {host}",
+  "Left panel": "Lewy panel",
+  "Previous prompt": "Poprzedni monit",
+  "Next prompt": "Następny monit",
+  "Match case": "Uwzględnij wielkość liter",
+  "Whole word": "Całe słowo",
+  "Mark line": "Oznacz wiersz"
 }

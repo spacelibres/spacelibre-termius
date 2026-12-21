@@ -373,5 +373,20 @@
   "Downloading and verifying…": "正在下載並驗證…",
   "Up to date": "已是最新版本",
   "Update failed. Try again later.": "更新失敗，請稍後再試。",
-  "Ready. Restarts automatically when idle.": "更新已就緒，閒置時自動重新啟動。"
+  "Ready. Restarts automatically when idle.": "更新已就緒，閒置時自動重新啟動。",
+  "Focus pane": "聚焦窗格",
+  "Show all panes": "顯示所有窗格",
+  "Resize panes": "調整窗格大小",
+  "Switch pane": "切換窗格",
+  "Duplicate session": "複製工作階段",
+  "Save workspace": "儲存工作區",
+  "Switch tab": "切換分頁",
+  "Paste multiple lines? This may execute commands.": "要貼上多行內容嗎？這可能會執行命令。",
+  "Copy to {host}": "複製到 {host}",
+  "Left panel": "左側面板",
+  "Previous prompt": "上一個提示字元",
+  "Next prompt": "下一個提示字元",
+  "Match case": "區分大小寫",
+  "Whole word": "全字比對",
+  "Mark line": "標記目前行"
 }

@@ -373,5 +373,20 @@
   "Downloading and verifying…": "Đang tải xuống và xác minh…",
   "Up to date": "Đã cập nhật",
   "Update failed. Try again later.": "Cập nhật thất bại. Vui lòng thử lại sau.",
-  "Ready. Restarts automatically when idle.": "Bản cập nhật đã sẵn sàng. Ứng dụng tự khởi động lại khi rảnh."
+  "Ready. Restarts automatically when idle.": "Bản cập nhật đã sẵn sàng. Ứng dụng tự khởi động lại khi rảnh.",
+  "Focus pane": "Tập trung vào ngăn",
+  "Show all panes": "Hiện mọi ngăn",
+  "Resize panes": "Đổi kích thước ngăn",
+  "Switch pane": "Chuyển ngăn",
+  "Duplicate session": "Nhân đôi phiên",
+  "Save workspace": "Lưu không gian làm việc",
+  "Switch tab": "Chuyển thẻ",
+  "Paste multiple lines? This may execute commands.": "Dán nhiều dòng? Thao tác này có thể thực thi lệnh.",
+  "Copy to {host}": "Sao chép đến {host}",
+  "Left panel": "Bảng bên trái",
+  "Previous prompt": "Dấu nhắc trước",
+  "Next prompt": "Dấu nhắc tiếp",
+  "Match case": "Phân biệt chữ hoa và chữ thường",
+  "Whole word": "Nguyên từ",
+  "Mark line": "Đánh dấu dòng"
 }

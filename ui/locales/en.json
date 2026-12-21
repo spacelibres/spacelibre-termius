@@ -373,5 +373,20 @@
   "Downloading and verifying…": "Downloading and verifying…",
   "Up to date": "Up to date",
   "Update failed. Try again later.": "Update failed. Try again later.",
-  "Ready. Restarts automatically when idle.": "Ready. Restarts automatically when idle."
+  "Ready. Restarts automatically when idle.": "Ready. Restarts automatically when idle.",
+  "Focus pane": "Focus pane",
+  "Show all panes": "Show all panes",
+  "Resize panes": "Resize panes",
+  "Switch pane": "Switch pane",
+  "Duplicate session": "Duplicate session",
+  "Save workspace": "Save workspace",
+  "Switch tab": "Switch tab",
+  "Paste multiple lines? This may execute commands.": "Paste multiple lines? This may execute commands.",
+  "Copy to {host}": "Copy to {host}",
+  "Left panel": "Left panel",
+  "Previous prompt": "Previous prompt",
+  "Next prompt": "Next prompt",
+  "Match case": "Match case",
+  "Whole word": "Whole word",
+  "Mark line": "Mark line"
 }

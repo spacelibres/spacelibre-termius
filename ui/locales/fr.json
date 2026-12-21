@@ -373,5 +373,20 @@
   "Downloading and verifying…": "Téléchargement et vérification…",
   "Up to date": "À jour",
   "Update failed. Try again later.": "Échec de la mise à jour. Réessayez plus tard.",
-  "Ready. Restarts automatically when idle.": "Mise à jour prête. Redémarrage automatique en cas d’inactivité."
+  "Ready. Restarts automatically when idle.": "Mise à jour prête. Redémarrage automatique en cas d’inactivité.",
+  "Focus pane": "Isoler le volet",
+  "Show all panes": "Afficher tous les volets",
+  "Resize panes": "Redimensionner les volets",
+  "Switch pane": "Changer de volet",
+  "Duplicate session": "Dupliquer la session",
+  "Save workspace": "Enregistrer l’espace de travail",
+  "Switch tab": "Changer d’onglet",
+  "Paste multiple lines? This may execute commands.": "Coller plusieurs lignes ? Des commandes pourraient s’exécuter.",
+  "Copy to {host}": "Copier vers {host}",
+  "Left panel": "Volet gauche",
+  "Previous prompt": "Invite précédente",
+  "Next prompt": "Invite suivante",
+  "Match case": "Respecter la casse",
+  "Whole word": "Mot entier",
+  "Mark line": "Marquer la ligne"
 }

@@ -373,5 +373,20 @@
   "Downloading and verifying…": "Завантаження та перевірка…",
   "Up to date": "Встановлено останню версію",
   "Update failed. Try again later.": "Не вдалося оновити. Повторіть спробу пізніше.",
-  "Ready. Restarts automatically when idle.": "Оновлення готове. Програма перезапуститься під час простою."
+  "Ready. Restarts automatically when idle.": "Оновлення готове. Програма перезапуститься під час простою.",
+  "Focus pane": "Зосередитися на панелі",
+  "Show all panes": "Показати всі панелі",
+  "Resize panes": "Змінити розмір панелей",
+  "Switch pane": "Перемкнути панель",
+  "Duplicate session": "Дублювати сеанс",
+  "Save workspace": "Зберегти робочий простір",
+  "Switch tab": "Перемкнути вкладку",
+  "Paste multiple lines? This may execute commands.": "Вставити кілька рядків? Можуть виконатися команди.",
+  "Copy to {host}": "Копіювати на {host}",
+  "Left panel": "Ліва панель",
+  "Previous prompt": "Попереднє запрошення",
+  "Next prompt": "Наступне запрошення",
+  "Match case": "Враховувати регістр",
+  "Whole word": "Слово повністю",
+  "Mark line": "Позначити рядок"
 }

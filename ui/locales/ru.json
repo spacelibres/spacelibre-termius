@@ -373,5 +373,20 @@
   "Downloading and verifying…": "Загрузка и проверка…",
   "Up to date": "Установлена последняя версия",
   "Update failed. Try again later.": "Ошибка обновления. Повторите попытку позже.",
-  "Ready. Restarts automatically when idle.": "Обновление готово. Приложение перезапустится при простое."
+  "Ready. Restarts automatically when idle.": "Обновление готово. Приложение перезапустится при простое.",
+  "Focus pane": "Показать одну панель",
+  "Show all panes": "Показать все панели",
+  "Resize panes": "Изменить размер панелей",
+  "Switch pane": "Переключить панель",
+  "Duplicate session": "Дублировать сеанс",
+  "Save workspace": "Сохранить рабочую область",
+  "Switch tab": "Переключить вкладку",
+  "Paste multiple lines? This may execute commands.": "Вставить несколько строк? Могут выполниться команды.",
+  "Copy to {host}": "Копировать на {host}",
+  "Left panel": "Левая панель",
+  "Previous prompt": "Предыдущее приглашение",
+  "Next prompt": "Следующее приглашение",
+  "Match case": "Учитывать регистр",
+  "Whole word": "Слово целиком",
+  "Mark line": "Отметить строку"
 }

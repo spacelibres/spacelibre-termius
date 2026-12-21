@@ -373,5 +373,20 @@
   "Downloading and verifying…": "Descargando y verificando…",
   "Up to date": "Está al día",
   "Update failed. Try again later.": "Error al actualizar. Inténtalo más tarde.",
-  "Ready. Restarts automatically when idle.": "Actualización lista. Se reiniciará automáticamente al quedar inactivo."
+  "Ready. Restarts automatically when idle.": "Actualización lista. Se reiniciará automáticamente al quedar inactivo.",
+  "Focus pane": "Enfocar panel",
+  "Show all panes": "Mostrar todos los paneles",
+  "Resize panes": "Redimensionar paneles",
+  "Switch pane": "Cambiar de panel",
+  "Duplicate session": "Duplicar sesión",
+  "Save workspace": "Guardar espacio de trabajo",
+  "Switch tab": "Cambiar de pestaña",
+  "Paste multiple lines? This may execute commands.": "¿Pegar varias líneas? Se podrían ejecutar comandos.",
+  "Copy to {host}": "Copiar a {host}",
+  "Left panel": "Panel izquierdo",
+  "Previous prompt": "Indicador anterior",
+  "Next prompt": "Indicador siguiente",
+  "Match case": "Distinguir mayúsculas y minúsculas",
+  "Whole word": "Palabra completa",
+  "Mark line": "Marcar línea"
 }

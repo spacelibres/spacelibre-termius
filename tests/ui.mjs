@@ -42,7 +42,10 @@ try {
         if (op === "save") localStorage.vault = JSON.stringify(payload);
         if (op === "lock") window.locked = true;
         if (op === "verify") window.locked = false;
+        if (op === "input") (window.terminalInputs ??= []).push(payload.text);
+        if (op === "stop") window.stopCount = (window.stopCount ?? 0) + 1;
         if (op === "start") {
+          window.startCount = (window.startCount ?? 0) + 1;
           window.lastSession = payload;
           queueMicrotask(() =>
             window.receive({
@@ -91,7 +94,24 @@ try {
         if (op === "language")
           result = JSON.parse(localStorage.vault || "{}").language || "auto";
         if (op === "files") {
-          if (payload.action === "local")
+          if (payload.action === "open") window.fileHost = payload.host;
+          if (
+            (payload.action === "peer" && payload.peer) ||
+            payload.action === "peerList"
+          )
+            result = {
+              path: "/srv/backups",
+              parent: "/",
+              rows: [{ name: "backup.txt", size: 71 }],
+            };
+          if (payload.action === "copy") {
+            (window.peerCopies ??= []).push(payload);
+            result = 71;
+          }
+          if (
+            payload.action === "local" ||
+            (payload.action === "peer" && !payload.peer)
+          )
             result = {
               path: "C:\\demo",
               rows: [
@@ -137,7 +157,14 @@ try {
   });
   await page.goto(server.resolvedUrls.local[0]);
   await btn("新建分组").click();
+  await input("name").fill("网络");
+  await input("proxyType").selectOption("socks5");
+  await input("proxyHost").fill("proxy.example.test");
+  await input("proxyPort").fill("1080");
+  await btn("保存").click();
+  await btn("新建分组").click();
   await input("name").fill("开发环境");
+  await input("parent").selectOption({ label: "网络" });
   await input("port").fill("2202");
   await btn("保存").click();
   await btn("新建主机").click();
@@ -153,7 +180,12 @@ try {
   await checkLanguages(page, shot);
   await page.setViewportSize({ width: 1280, height: 820 });
   await btn("浏览 SFTP").click();
-  await page.locator(".file button[title='sample.txt']").click();
+  await page.locator(".file button[title='sample.txt']").waitFor();
+  assert.equal(await page.evaluate(() => window.fileHost.proxyType), "socks5");
+  assert.equal(await page.evaluate(() => window.fileHost.proxyPort), 1080);
+  await page
+    .locator(".file button[title='sample.txt']")
+    .dragTo(page.locator(".filepanel").last());
   await page.getByText(/上传完成/).waitFor();
   const all = page.getByRole("checkbox", { name: "全选文件" });
   await all.first().check();
@@ -225,13 +257,116 @@ try {
     "Example content",
   );
   await btn("返回").click();
+  const peerSelect = page.getByLabel("左侧面板", { exact: true });
+  await peerSelect.selectOption({ index: 1 });
+  await page.getByTitle("backup.txt").waitFor();
+  await page.getByTitle("backup.txt").dragTo(page.locator(".filepanel").last());
+  await page.waitForFunction(() => window.peerCopies?.length === 1);
+  await page.getByTitle("readme.md").click();
+  await page.waitForFunction(() => window.peerCopies?.length === 2);
+  assert.deepEqual(
+    await page.evaluate(() =>
+      window.peerCopies.map(({ toPeer, local, remote, name }) => [
+        toPeer,
+        local,
+        remote,
+        name,
+      ]),
+    ),
+    [
+      [false, "/srv/backups", "/home/test", "backup.txt"],
+      [true, "/srv/backups", "/home/test", "readme.md"],
+    ],
+  );
+  await shot("sftp-peer");
+  const endpointColors = await page.evaluate(() => {
+    const root = document.documentElement;
+    const mode = root.dataset.mode;
+    root.dataset.mode = "dark";
+    const colors = [
+      getComputedStyle(root).color,
+      ...Array.from(document.querySelectorAll(".file-endpoint"), (el) =>
+        getComputedStyle(el).color,
+      ),
+    ];
+    if (mode) root.dataset.mode = mode;
+    else delete root.dataset.mode;
+    return colors;
+  });
+  assert.equal(endpointColors.length, 3);
+  assert.equal(new Set(endpointColors).size, 1);
+  await peerSelect.selectOption("");
+  await page.getByTitle("sample.txt").waitFor();
   await btn("关闭").click();
   await btn("编辑主机").click();
   assert.equal(await input("address").inputValue(), "127.0.0.1");
-  await btn("取消").click();
+  assert.equal(await input("port").inputValue(), "");
+  assert.equal(
+    await input("group").evaluate((e) => e.selectedOptions[0].textContent),
+    "开发环境",
+  );
+  await input("proxyType").selectOption("direct");
+  await btn("保存").click();
+  await btn("浏览 SFTP").click();
+  await page.locator(".filepanel").first().waitFor();
+  assert.equal(await page.evaluate(() => window.fileHost.proxyType), "");
+  await btn("关闭").click();
+  await btn("编辑主机").click();
+  assert.equal(await input("proxyType").inputValue(), "direct");
+  await input("proxyType").selectOption("");
+  await btn("保存").click();
   await page.locator(".host .plain").click();
   await page.locator(".xterm").waitFor();
   assert.equal(await page.evaluate(() => window.lastSession.host.port), 2202);
+  assert.equal(
+    await page.evaluate(() => window.lastSession.host.proxyHost),
+    "proxy.example.test",
+  );
+  page.once("dialog", async (d) => {
+    assert.match(d.message(), /多行/);
+    await d.dismiss();
+  });
+  await page
+    .locator(".xterm-helper-textarea")
+    .first()
+    .evaluate((el) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", "test1\ntest2");
+      el.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData: data,
+          cancelable: true,
+          bubbles: true,
+        }),
+      );
+    });
+  assert.deepEqual(await page.evaluate(() => window.terminalInputs ?? []), []);
+  await page.evaluate(() => {
+    const chunk = btoa(
+      "\r\n\x1b]133;A\x07prompt-one> abcCase CASE Case\r\n" +
+        "scroll line\r\n".repeat(110) +
+        "last-line",
+    );
+    window.receive({ session: window.lastSession.session, chunk });
+  });
+  await page.waitForFunction(() =>
+    document.querySelector(".xterm-rows")?.textContent.includes("last-line"),
+  );
+  await btn("查找").click();
+  await btn("上一个提示符").click();
+  await page.waitForFunction(() =>
+    document.querySelector(".xterm-rows")?.textContent.includes("prompt-one"),
+  );
+  await btn("下一个提示符").click();
+  await page.waitForFunction(() =>
+    document.querySelector(".xterm-rows")?.textContent.includes("last-line"),
+  );
+  await btn("区分大小写").click();
+  await btn("全字匹配").click();
+  await page.getByPlaceholder("查找终端内容").fill("Case");
+  await btn("复制选区").click();
+  assert.equal(await page.evaluate(() => window.copied), "Case");
+  await btn("退出查找").click();
   await btn("命令输入").click();
   await page.getByPlaceholder("搜索历史和片段，按 Tab 补全").fill("echo demo");
   await page.getByLabel("将此命令加入本地历史").check();
@@ -255,6 +390,62 @@ try {
   await btn("分屏").click();
   await page.locator("dialog button").filter({ hasText: "PowerShell" }).click();
   await page.locator(".xterm").nth(1).waitFor();
+  const divider = page.getByRole("separator");
+  await divider.press("ArrowRight");
+  assert.equal(await divider.getAttribute("aria-valuenow"), "55");
+  const bar = await divider.boundingBox();
+  await page.mouse.move(bar.x + 3, bar.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(bar.x + 54, bar.y + 30, { steps: 6 });
+  await page.mouse.up();
+  assert(+(await divider.getAttribute("aria-valuenow")) > 55);
+  await btn("聚焦窗格").click();
+  assert.equal(await page.locator(".console:visible").count(), 1);
+  assert.equal(await page.locator(".xterm").count(), 2);
+  await page.keyboard.press("Control+Alt+ArrowLeft");
+  await page
+    .locator(".console:visible strong")
+    .filter({ hasText: "本地测试机" })
+    .waitFor();
+  await shot("workspace-focus");
+  page.once("dialog", (d) => d.accept("日常运维"));
+  await btn("保存工作区").click();
+  const workspace = await page.evaluate(
+    () => JSON.parse(localStorage.vault).workspaces[0],
+  );
+  assert.equal(workspace.focus, true);
+  assert.equal(workspace.selected, 0);
+  assert.equal(workspace.ids[1], "local:powershell");
+  assert(!JSON.stringify(workspace).includes("proxy.example.test"));
+  await page.keyboard.press("Control+Shift+Enter");
+  await divider.waitFor();
+  assert.deepEqual(
+    await page.evaluate(() => [window.startCount, window.stopCount ?? 0]),
+    [2, 0],
+  );
+  await shot("workspace-split");
+  await page.keyboard.press("Control+Shift+d");
+  await page.locator(".xterm").nth(2).waitFor();
+  assert.equal(await page.evaluate(() => window.lastSession.host.startup), "");
+  await page.keyboard.press("Control+PageUp");
+  await divider.waitFor();
+  await page.keyboard.press("Control+PageDown");
+  await divider.waitFor({ state: "hidden" });
+  page.once("dialog", (d) => d.accept());
+  await page.keyboard.press("Control+w");
+  await divider.waitFor();
+  await nav("工作区");
+  await btn("打开").click();
+  await page.locator(".xterm").nth(3).waitFor({ state: "attached" });
+  assert.equal(await page.locator(".console:visible").count(), 1);
+  await btn("显示全部窗格").click();
+  assert.equal(
+    await page.locator(".divider:visible").getAttribute("aria-valuenow"),
+    String(Math.round(workspace.sizes[0] * 50)),
+  );
+  page.once("dialog", (d) => d.accept());
+  await page.keyboard.press("Control+w");
+  await divider.waitFor();
   const picker = page.locator(".tabs select[name=language]");
   const terminals = await page.locator(".xterm").elementHandles();
   await picker.selectOption("ar");

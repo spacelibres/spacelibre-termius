@@ -373,5 +373,20 @@
   "Downloading and verifying…": "در حال دانلود و تأیید…",
   "Up to date": "به‌روز است",
   "Update failed. Try again later.": "به‌روزرسانی ناموفق بود. بعداً دوباره تلاش کنید.",
-  "Ready. Restarts automatically when idle.": "به‌روزرسانی آماده است. هنگام بی‌کاری برنامه خودکار راه‌اندازی مجدد می‌شود."
+  "Ready. Restarts automatically when idle.": "به‌روزرسانی آماده است. هنگام بی‌کاری برنامه خودکار راه‌اندازی مجدد می‌شود.",
+  "Focus pane": "تمرکز روی پنل",
+  "Show all panes": "نمایش همهٔ پنل‌ها",
+  "Resize panes": "تغییر اندازهٔ پنل‌ها",
+  "Switch pane": "تغییر پنل",
+  "Duplicate session": "تکثیر نشست",
+  "Save workspace": "ذخیرهٔ فضای کار",
+  "Switch tab": "تغییر زبانه",
+  "Paste multiple lines? This may execute commands.": "چند خط جای‌گذاری شود؟ ممکن است فرمان‌هایی اجرا شوند.",
+  "Copy to {host}": "کپی به {host}",
+  "Left panel": "پنل چپ",
+  "Previous prompt": "اعلان قبلی",
+  "Next prompt": "اعلان بعدی",
+  "Match case": "تطبیق بزرگی و کوچکی حروف",
+  "Whole word": "واژهٔ کامل",
+  "Mark line": "نشانه‌گذاری خط"
 }

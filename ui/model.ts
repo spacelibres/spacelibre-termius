@@ -12,6 +12,9 @@ export interface Identity extends Entry {
   cert: string;
 }
 export interface Group extends Entry {
+  proxyType?: string;
+  proxyHost?: string;
+  proxyPort?: number;
   identity: string;
   jump: string;
   port: number;
@@ -49,8 +52,12 @@ export interface Snippet extends Entry {
   folder: string;
 }
 export interface Workspace extends Entry {
+  // Additional local: entries contain only a shell kind.
   ids: string[];
   vertical: boolean;
+  sizes?: number[];
+  focus?: boolean;
+  selected?: number;
 }
 export interface Launch {
   kind: Kind;
@@ -145,8 +152,18 @@ export function effective(v: Vault, h: Host) {
   const identity = v.identities.find(
     (i) => i.id === (h.identity || groups.find((g) => g.identity)?.identity),
   );
+  const proxy =
+    h.protocol === "ssh"
+      ? h.proxyType
+        ? h
+        : groups.find((g) => g.proxyType)
+      : undefined;
+  const enabled = proxy?.proxyType && proxy.proxyType !== "direct";
   return {
     ...h,
+    proxyType: enabled ? proxy?.proxyType : "",
+    proxyHost: enabled ? proxy?.proxyHost : "",
+    proxyPort: enabled ? proxy?.proxyPort : 0,
     user: h.user || identity?.user || "",
     key: h.key || identity?.key || "",
     cert: h.cert || identity?.cert || "",

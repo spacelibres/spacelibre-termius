@@ -373,5 +373,20 @@
   "Downloading and verifying…": "Download und Prüfung laufen…",
   "Up to date": "Auf dem neuesten Stand",
   "Update failed. Try again later.": "Update fehlgeschlagen. Bitte später erneut versuchen.",
-  "Ready. Restarts automatically when idle.": "Bereit. Automatischer Neustart bei Inaktivität."
+  "Ready. Restarts automatically when idle.": "Bereit. Automatischer Neustart bei Inaktivität.",
+  "Focus pane": "Bereich fokussieren",
+  "Show all panes": "Alle Bereiche anzeigen",
+  "Resize panes": "Bereichsgröße ändern",
+  "Switch pane": "Bereich wechseln",
+  "Duplicate session": "Sitzung duplizieren",
+  "Save workspace": "Arbeitsbereich speichern",
+  "Switch tab": "Tab wechseln",
+  "Paste multiple lines? This may execute commands.": "Mehrere Zeilen einfügen? Dabei können Befehle ausgeführt werden.",
+  "Copy to {host}": "Nach {host} kopieren",
+  "Left panel": "Linker Bereich",
+  "Previous prompt": "Vorherige Eingabeaufforderung",
+  "Next prompt": "Nächste Eingabeaufforderung",
+  "Match case": "Groß- und Kleinschreibung beachten",
+  "Whole word": "Ganzes Wort",
+  "Mark line": "Zeile markieren"
 }

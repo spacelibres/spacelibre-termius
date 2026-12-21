@@ -215,6 +215,7 @@ impl App {
                                         Ok(b)=>b,Err(e)=>{reply(&proxy,r.rid,Err(e));return}
                                     }
                                 };
+                                let mut browser = spacelibre_termius::sftp::FilePair::new(browser);
                                 reply(&proxy, r.rid, Ok(Value::Null));
                                 while let Some(job) = jobs.recv().await {
                                     let progress=|bytes| {

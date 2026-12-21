@@ -373,5 +373,20 @@
   "Downloading and verifying…": "جارٍ التنزيل والتحقق…",
   "Up to date": "الإصدار محدّث",
   "Update failed. Try again later.": "تعذّر التحديث. حاول لاحقًا.",
-  "Ready. Restarts automatically when idle.": "التحديث جاهز. يُعاد التشغيل تلقائيًا عند الخمول."
+  "Ready. Restarts automatically when idle.": "التحديث جاهز. يُعاد التشغيل تلقائيًا عند الخمول.",
+  "Focus pane": "التركيز على الجزء",
+  "Show all panes": "إظهار كل الأجزاء",
+  "Resize panes": "تغيير حجم الأجزاء",
+  "Switch pane": "تبديل الجزء",
+  "Duplicate session": "تكرار الجلسة",
+  "Save workspace": "حفظ مساحة العمل",
+  "Switch tab": "تبديل علامة التبويب",
+  "Paste multiple lines? This may execute commands.": "هل تريد لصق عدة أسطر؟ قد يؤدي ذلك إلى تنفيذ أوامر.",
+  "Copy to {host}": "نسخ إلى {host}",
+  "Left panel": "اللوحة اليسرى",
+  "Previous prompt": "الموجّه السابق",
+  "Next prompt": "الموجّه التالي",
+  "Match case": "مطابقة حالة الأحرف",
+  "Whole word": "كلمة كاملة",
+  "Mark line": "وضع علامة على السطر"
 }

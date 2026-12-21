@@ -373,5 +373,20 @@
   "Downloading and verifying…": "İndiriliyor ve doğrulanıyor…",
   "Up to date": "Güncel",
   "Update failed. Try again later.": "Güncelleme başarısız oldu. Daha sonra tekrar deneyin.",
-  "Ready. Restarts automatically when idle.": "Güncelleme hazır. Boştayken otomatik olarak yeniden başlatılır."
+  "Ready. Restarts automatically when idle.": "Güncelleme hazır. Boştayken otomatik olarak yeniden başlatılır.",
+  "Focus pane": "Bölmeye odaklan",
+  "Show all panes": "Tüm bölmeleri göster",
+  "Resize panes": "Bölmeleri yeniden boyutlandır",
+  "Switch pane": "Bölme değiştir",
+  "Duplicate session": "Oturumu çoğalt",
+  "Save workspace": "Çalışma alanını kaydet",
+  "Switch tab": "Sekme değiştir",
+  "Paste multiple lines? This may execute commands.": "Birden çok satır yapıştırılsın mı? Komutlar çalışabilir.",
+  "Copy to {host}": "{host} konumuna kopyala",
+  "Left panel": "Sol panel",
+  "Previous prompt": "Önceki istem",
+  "Next prompt": "Sonraki istem",
+  "Match case": "Büyük/küçük harf duyarlı",
+  "Whole word": "Tam sözcük",
+  "Mark line": "Satırı işaretle"
 }

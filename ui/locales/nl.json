@@ -373,5 +373,20 @@
   "Downloading and verifying…": "Downloaden en verifiëren…",
   "Up to date": "Bijgewerkt",
   "Update failed. Try again later.": "Update mislukt. Probeer het later opnieuw.",
-  "Ready. Restarts automatically when idle.": "Klaar. Automatische herstart bij inactiviteit."
+  "Ready. Restarts automatically when idle.": "Klaar. Automatische herstart bij inactiviteit.",
+  "Focus pane": "Paneel uitlichten",
+  "Show all panes": "Alle panelen tonen",
+  "Resize panes": "Paneelgrootte wijzigen",
+  "Switch pane": "Wissel van paneel",
+  "Duplicate session": "Sessie dupliceren",
+  "Save workspace": "Werkruimte opslaan",
+  "Switch tab": "Tabblad wisselen",
+  "Paste multiple lines? This may execute commands.": "Meerdere regels plakken? Hierdoor kunnen opdrachten worden uitgevoerd.",
+  "Copy to {host}": "Kopiëren naar {host}",
+  "Left panel": "Linkerpaneel",
+  "Previous prompt": "Vorige prompt",
+  "Next prompt": "Volgende prompt",
+  "Match case": "Hoofdlettergevoelig",
+  "Whole word": "Heel woord",
+  "Mark line": "Regel markeren"
 }

@@ -373,5 +373,20 @@
   "Downloading and verifying…": "กำลังดาวน์โหลดและตรวจสอบ…",
   "Up to date": "เป็นเวอร์ชันล่าสุดแล้ว",
   "Update failed. Try again later.": "อัปเดตไม่สำเร็จ โปรดลองอีกครั้งภายหลัง",
-  "Ready. Restarts automatically when idle.": "อัปเดตพร้อมแล้ว แอปจะเริ่มใหม่อัตโนมัติเมื่อไม่มีการใช้งาน"
+  "Ready. Restarts automatically when idle.": "อัปเดตพร้อมแล้ว แอปจะเริ่มใหม่อัตโนมัติเมื่อไม่มีการใช้งาน",
+  "Focus pane": "โฟกัสบานหน้าต่าง",
+  "Show all panes": "แสดงทุกบานหน้าต่าง",
+  "Resize panes": "ปรับขนาดบานหน้าต่าง",
+  "Switch pane": "สลับบานหน้าต่าง",
+  "Duplicate session": "ทำสำเนาเซสชัน",
+  "Save workspace": "บันทึกพื้นที่ทำงาน",
+  "Switch tab": "สลับแท็บ",
+  "Paste multiple lines? This may execute commands.": "วางหลายบรรทัดหรือไม่ อาจมีการเรียกใช้คำสั่ง",
+  "Copy to {host}": "คัดลอกไปยัง {host}",
+  "Left panel": "แผงด้านซ้าย",
+  "Previous prompt": "พรอมต์ก่อนหน้า",
+  "Next prompt": "พรอมต์ถัดไป",
+  "Match case": "ตรงตามตัวพิมพ์",
+  "Whole word": "ทั้งคำ",
+  "Mark line": "ทำเครื่องหมายบรรทัด"
 }

@@ -1,7 +1,7 @@
 import { windows, platform } from "./bridge";
 import { tr } from "./i18n";
 import { useState } from "preact/hooks";
-import type { TargetedSubmitEvent } from "preact";
+import type { ComponentChildren, TargetedSubmitEvent } from "preact";
 import { Dialog, Field, PathField, actions } from "./controls";
 import {
   type Vault,
@@ -20,6 +20,29 @@ import {
 } from "./model";
 import { report, call } from "./bridge";
 
+function Choice({
+  name,
+  defaultValue,
+  required,
+  children,
+}: {
+  name: string;
+  defaultValue?: string;
+  required?: boolean;
+  children: ComponentChildren;
+}) {
+  const [value, setValue] = useState(defaultValue ?? "");
+  return (
+    <select
+      name={name}
+      value={value}
+      required={required}
+      onChange={(e) => setValue(e.currentTarget.value)}
+    >
+      {children}
+    </select>
+  );
+}
 export type Edit =
   | { type: "host"; item?: Host; group?: string }
   | { type: "group"; item?: Group; parent?: string }
@@ -31,12 +54,14 @@ export type Edit =
 
 export function Editor({
   edit,
+  shells,
   v,
   update,
   close,
   launch,
 }: {
   edit: Edit;
+  shells: Launch[];
   v: Vault;
   update: (value: Partial<Vault>) => void;
   close: () => void;
@@ -75,10 +100,26 @@ export function Editor({
     const f = new FormData(e.currentTarget);
     const val = (k: string) => String(f.get(k) || "").trim();
     const base = { id: item?.id || id(), name: val("name") || val("address") };
+    const proxy = {
+      proxyType: val("proxyType"),
+      proxyHost: val("proxyHost"),
+      proxyPort: Number(val("proxyPort")),
+    };
     const auth = { user: val("user"), key: val("key"), cert: val("cert") };
     try {
       if (edit.type !== "keygen" && !base.name)
         throw Error(tr("Enter a name."));
+      if (
+        proxy.proxyType &&
+        proxy.proxyType !== "direct" &&
+        (!proxy.proxyHost ||
+          !Number.isInteger(proxy.proxyPort) ||
+          proxy.proxyPort < 1 ||
+          proxy.proxyPort > 65535 ||
+          val("jump"))
+      ) {
+        throw Error(tr("Enter the proxy host and port and remove jump hosts."));
+      }
       switch (edit.type) {
         case "host": {
           const item: Host = {
@@ -100,16 +141,11 @@ export function Editor({
             env: val("env"),
             baud: Number(val("baud")) || 115200,
             credential: val("password") === "keep" ? host?.credential : "",
-            proxyType: val("proxyType"),
-            proxyHost: val("proxyHost"),
-            proxyPort: Number(val("proxyPort")),
+            ...proxy,
           };
           if (!item.address) throw Error(tr("Enter a host address."));
           const connection = effective(v, item);
-          if (
-            item.proxyType &&
-            (!item.proxyHost || !item.proxyPort || connection.jump)
-          )
+          if (connection.proxyType && connection.jump)
             throw Error(
               tr("Enter the proxy host and port and remove jump hosts."),
             );
@@ -125,15 +161,23 @@ export function Editor({
               throw Error(tr("A group cannot contain itself."));
             p = v.groups.find((g) => g.id === p)?.parent || "";
           }
-          update({
-            groups: upsert(v.groups, {
-              ...base,
-              parent: val("parent"),
-              port: Number(val("port")),
-              jump: val("jump"),
-              identity: val("identity"),
-            }),
+          const groups = upsert(v.groups, {
+            ...base,
+            ...proxy,
+            parent: val("parent"),
+            port: Number(val("port")),
+            jump: val("jump"),
+            identity: val("identity"),
           });
+          const next = { ...v, groups };
+          for (const host of v.hosts) {
+            const connection = effective(next, host);
+            if (connection.proxyType && connection.jump)
+              throw Error(
+                tr("Enter the proxy host and port and remove jump hosts."),
+              );
+          }
+          update({ groups });
           break;
         }
         case "identity":
@@ -163,10 +207,16 @@ export function Editor({
         case "workspace": {
           const ids = f.getAll("ids").map(String);
           if (!ids.length) throw Error(tr("Select at least one host."));
+          const prev = edit.item;
+          const same =
+            prev &&
+            ids.every((id) => prev.ids.includes(id)) &&
+            prev.ids.every((id) => ids.includes(id));
           update({
             workspaces: upsert(v.workspaces, {
+              ...(same ? prev : {}),
               ...base,
-              ids,
+              ids: same ? prev.ids : ids,
               vertical: f.has("vertical"),
             }),
           });
@@ -265,10 +315,10 @@ export function Editor({
               />
               <label>
                 {tr("Groups")}
-                <select name="group" defaultValue={host?.group || edit.group}>
+                <Choice name="group" defaultValue={host?.group || edit.group}>
                   <option value="">{tr("Ungrouped")}</option>
                   {names(v.groups)}
-                </select>
+                </Choice>
               </label>
               <Field
                 name="tags"
@@ -296,13 +346,13 @@ export function Editor({
             <>
               <label>
                 {tr("Parent group")}
-                <select
+                <Choice
                   name="parent"
                   defaultValue={group?.parent || edit.parent}
                 >
                   <option value="">{tr("Top level")}</option>
                   {names(v.groups.filter((g) => g.id !== group?.id))}
-                </select>
+                </Choice>
               </label>
               <Field
                 name="port"
@@ -318,14 +368,37 @@ export function Editor({
             <>
               <label class="full">
                 {tr("Identity")}
-                <select
+                <Choice
                   name="identity"
                   defaultValue={host?.identity || group?.identity}
                 >
                   <option value="">{tr("Inherit or enter manually")}</option>
                   {names(v.identities)}
-                </select>
+                </Choice>
               </label>
+              <label class="full">
+                {tr("Proxy type")}
+                <Choice
+                  name="proxyType"
+                  defaultValue={host?.proxyType || group?.proxyType || ""}
+                >
+                  <option value="">{tr("Inherit from group")}</option>
+                  <option value="direct">{tr("None")}</option>
+                  <option value="http">HTTP CONNECT</option>
+                  <option value="socks5">SOCKS5</option>
+                </Choice>
+              </label>
+              <Field
+                label={tr("Proxy host")}
+                name="proxyHost"
+                value={host?.proxyHost || group?.proxyHost}
+              />
+              <Field
+                type="number"
+                label={tr("Proxy port")}
+                name="proxyPort"
+                value={host?.proxyPort || group?.proxyPort || ""}
+              />
               <Field
                 full
                 label={tr("Jump hosts")}
@@ -367,7 +440,7 @@ export function Editor({
           {edit.type === "host" && proto === "ssh" && (
             <label class="full">
               {tr("Password login")}
-              <select
+              <Choice
                 name="password"
                 defaultValue={host?.credential ? "keep" : "none"}
               >
@@ -386,7 +459,7 @@ export function Editor({
                       " · " +
                       (platform === "macos" ? "Keychain" : "Secret Service")}
                 </option>
-              </select>
+              </Choice>
               <p>
                 {tr(
                   "Only for direct connections to verified hosts. This option uses password authentication only.",
@@ -398,25 +471,6 @@ export function Editor({
             <details class="full">
               <summary>{tr("Advanced settings")}</summary>
               <div class="fields">
-                <label class="full">
-                  {tr("Proxy type")}
-                  <select name="proxyType" defaultValue={host?.proxyType || ""}>
-                    <option value="">{tr("None")}</option>
-                    <option value="http">HTTP CONNECT</option>
-                    <option value="socks5">SOCKS5</option>
-                  </select>
-                </label>
-                <Field
-                  label={tr("Proxy host")}
-                  name="proxyHost"
-                  value={host?.proxyHost}
-                />
-                <Field
-                  type="number"
-                  label={tr("Proxy port")}
-                  name="proxyPort"
-                  value={host?.proxyPort || ""}
-                />
                 <Field
                   name="keepAlive"
                   label={tr("Keepalive interval in seconds")}
@@ -485,10 +539,10 @@ export function Editor({
             <>
               <label class="full">
                 {tr("SSH host")}
-                <select name="hostId" required defaultValue={rule?.hostId}>
+                <Choice name="hostId" required defaultValue={rule?.hostId}>
                   <option value="">{tr("Choose a saved SSH host")}</option>
                   {names(hosts)}
-                </select>
+                </Choice>
               </label>
               <label>
                 {tr("Forwarding type")}
@@ -539,10 +593,13 @@ export function Editor({
                 />
                 {tr("Stack vertically")}
               </label>
-              {v.hosts.length === 0 && (
-                <p class="full">{tr("Add a host first.")}</p>
-              )}
-              {v.hosts.map((h) => (
+              {[
+                ...v.hosts,
+                ...shells.map((s) => ({
+                  id: "local:" + s.kind,
+                  name: s.title,
+                })),
+              ].map((h) => (
                 <label class="check">
                   <input
                     type="checkbox"

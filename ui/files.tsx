@@ -57,7 +57,36 @@ function bytes(n: number) {
     units[unit]
   );
 }
-export function Files({ host, close }: { host: Host; close: () => void }) {
+export function Files({
+  host,
+  hosts,
+  close,
+}: {
+  host: Host;
+  hosts: Host[];
+  close: () => void;
+}) {
+  const [peer, setPeer] = useState<Host>();
+  const actionName = (server: boolean) =>
+    peer
+      ? format("Copy to {host}", { host: server ? peer.name : host.name })
+      : server
+        ? tr("Download")
+        : tr("Upload");
+  function changePeer(peer?: Host) {
+    if (busy) return;
+    endDrag();
+    void run(
+      tr("Connecting. Verify the host fingerprint or enter a passphrase…"),
+      async () => {
+        const list = await request<Listing>("peer", { peer: peer ?? null });
+        setQueue(undefined);
+        setPeer(peer);
+        left(list);
+        select({ local: new Set(), remote: new Set() });
+      },
+    );
+  }
   const [session] = useState(id);
   const [local, left] = useState(empty);
   const [remote, right] = useState(empty);
@@ -66,6 +95,21 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
     remote: new Set<string>(),
   });
   const [queue, setQueue] = useState<Batch>();
+  // Only accept a drag initiated by this browser, never an external path.
+  const drag = useRef<
+    | {
+        server: boolean;
+        rows: Row[];
+        from: string;
+        to: string;
+      }
+    | undefined
+  >(undefined);
+  const [over, highlight] = useState<boolean>();
+  const endDrag = () => {
+    drag.current = undefined;
+    highlight(undefined);
+  };
   const batchId = useRef(0);
   const stop = useRef(false);
   const [busy, pending] = useState(tr("Connecting…"));
@@ -98,7 +142,7 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
     return (
       server
         ? request<Listing>("list", { remote: path })
-        : request<Listing>("local", { local: path })
+        : request<Listing>(peer ? "peerList" : "local", { local: path })
     ).then((list) => {
       (server ? right : left)(list);
       select((cur) => ({ ...cur, [side(server)]: new Set<string>() }));
@@ -144,7 +188,7 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
   }
   function transfer(server: boolean, rows: Row[], resumeAt?: number) {
     if (!rows.length || busy || !local.path || !remote.path) return;
-    const action = server ? tr("Download") : tr("Upload");
+    const action = actionName(server);
     if (resumeAt !== undefined) {
       const item = rows[0];
       const details = [
@@ -176,8 +220,8 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
         let result: number | string;
         try {
           result = await request<number>(
-            server ? "download" : "upload",
-            { name, batch, resumeAt },
+            peer ? "copy" : server ? "download" : "upload",
+            { name, batch, resumeAt, toPeer: peer ? server : undefined },
             (bytes) => {
               setQueue((q) => q && { ...q, bytes });
             },
@@ -198,9 +242,11 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
         (stop.current
           ? tr("Transfer canceled")
           : done === rows.length
-            ? server
-              ? tr("Download complete")
-              : tr("Upload complete")
+            ? peer
+              ? tr("Completed")
+              : server
+                ? tr("Download complete")
+                : tr("Upload complete")
             : tr("Completed")) +
           " · " +
           done +
@@ -227,11 +273,7 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
   function transfers(q: Batch) {
     const i = q.results.length;
     const current = q.rows[i];
-    const action = q.offset
-      ? tr("Resume transfer")
-      : q.server
-        ? tr("Download")
-        : tr("Upload");
+    const action = q.offset ? tr("Resume transfer") : actionName(q.server);
     const failures = q.results.filter(
       (result) => typeof result === "string",
     ).length;
@@ -352,9 +394,45 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
     const choose = (items: Set<string>) =>
       select((cur) => ({ ...cur, [side(server)]: items }));
     const ready = !!remote.path && !!local.path && !busy;
+    const node = server ? host : peer;
+    const endpoint = node
+      ? (node.user ? node.user + "@" : "") +
+        (node.address.includes(":") ? "[" + node.address + "]" : node.address) +
+        ":" +
+        node.port
+      : "";
     const all = files.length > 0 && files.length === checked.size;
     return (
-      <section class="filepanel">
+      <section
+        class={"filepanel" + (over === server ? " drop-target" : "")}
+        onDragOver={(e) => {
+          if (!ready || !drag.current || drag.current.server === server) return;
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+          highlight(server);
+        }}
+        onDragLeave={(e) => {
+          if (!(
+            e.relatedTarget instanceof Node &&
+            e.currentTarget.contains(e.relatedTarget)
+          ))
+            highlight(undefined);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          const d = drag.current;
+          endDrag();
+          if (
+            !ready ||
+            !d ||
+            d.server === server ||
+            listing.path !== d.to ||
+            (server ? local : remote).path !== d.from
+          )
+            return;
+          transfer(d.server, d.rows);
+        }}
+      >
         <div class="row file-actions">
           <input
             type="checkbox"
@@ -369,7 +447,28 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
               choose(new Set(all ? [] : files.map((r) => r.name)))
             }
           />
-          <h3>{server ? tr("Remote") : tr("Local")}</h3>
+          {server || !hosts.length ? (
+            <h3>{server ? tr("Remote") : tr("Local")}</h3>
+          ) : (
+            <select
+              class="sftp-peer"
+              aria-label={tr("Left panel")}
+              disabled={!ready}
+              value={peer?.id ?? ""}
+              onChange={(e) => {
+                const target = hosts.find(
+                  (h) => h.id === e.currentTarget.value,
+                );
+                e.currentTarget.value = peer?.id ?? "";
+                changePeer(target);
+              }}
+            >
+              <option value="">{tr("Local")}</option>
+              {hosts.map((h) => (
+                <option value={h.id}>SFTP · {h.name}</option>
+              ))}
+            </select>
+          )}
           <small>{rows.length}</small>
           <div class="grow" />
           {checked.size > 0 && (
@@ -383,7 +482,7 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
                 )
               }
             >
-              {server ? tr("Download") : tr("Upload")} · {checked.size}
+              {actionName(server)} · {checked.size}
             </button>
           )}
           {server && (
@@ -401,6 +500,11 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
             onClick={() => cd(listing.path)}
           />
         </div>
+        {peer && (
+          <code class="file-endpoint" dir="ltr" title={endpoint}>
+            {endpoint}
+          </code>
+        )}
         <form
           class="line"
           onSubmit={(e) => {
@@ -416,7 +520,13 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
           />
           <input
             name="path"
-            aria-label={server ? tr("Remote path") : tr("Local path")}
+            aria-label={
+              server
+                ? tr("Remote path")
+                : peer
+                  ? tr("Left panel") + " · " + tr("Remote path")
+                  : tr("Local path")
+            }
             key={listing.path}
             defaultValue={listing.path}
             spellcheck={false}
@@ -429,7 +539,7 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
             const offset = sizes.get(name) ?? 0;
             const path =
               listing.path.replace(/[\\/]$/, "") +
-              (server || !windows ? "/" : "\\") +
+              (server || peer || !windows ? "/" : "\\") +
               name;
             return (
               <div class="file" key={name}>
@@ -451,6 +561,27 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
                 <button
                   class="plain grow"
                   title={name}
+                  draggable={ready && !dir && !link}
+                  onDragStart={(e) => {
+                    if (!ready || dir || link || !e.dataTransfer) {
+                      e.preventDefault();
+                      return;
+                    }
+                    e.dataTransfer.effectAllowed = "copy";
+                    e.dataTransfer.setData(
+                      "application/x-spacelibre-sftp",
+                      "files",
+                    );
+                    drag.current = {
+                      server,
+                      from: listing.path,
+                      to: (server ? local : remote).path,
+                      rows: checked.has(name)
+                        ? files.filter((f) => checked.has(f.name))
+                        : [row],
+                    };
+                  }}
+                  onDragEnd={endDrag}
                   disabled={!!busy || link || (!dir && !ready)}
                   onClick={() => (dir ? cd(path) : transfer(server, [row]))}
                 >
@@ -510,7 +641,7 @@ export function Files({ host, close }: { host: Host; close: () => void }) {
                     {!dir && (
                       <Btn
                         icon={server ? ArrowLeft : ArrowRight}
-                        title={server ? tr("Download") : tr("Upload")}
+                        title={actionName(server)}
                         disabled={!!busy || !remote.path || !local.path}
                         onClick={() => transfer(server, [row])}
                       />

@@ -373,5 +373,20 @@
   "Downloading and verifying…": "正在下载并校验…",
   "Up to date": "已是最新版本",
   "Update failed. Try again later.": "更新失败，请稍后重试。",
-  "Ready. Restarts automatically when idle.": "更新已就绪，空闲时自动重启。"
+  "Ready. Restarts automatically when idle.": "更新已就绪，空闲时自动重启。",
+  "Focus pane": "聚焦窗格",
+  "Show all panes": "显示全部窗格",
+  "Resize panes": "调整窗格大小",
+  "Switch pane": "切换窗格",
+  "Duplicate session": "复制会话",
+  "Save workspace": "保存工作区",
+  "Switch tab": "切换标签页",
+  "Paste multiple lines? This may execute commands.": "要粘贴多行内容吗？这可能会执行命令。",
+  "Copy to {host}": "复制到 {host}",
+  "Left panel": "左侧面板",
+  "Previous prompt": "上一个提示符",
+  "Next prompt": "下一个提示符",
+  "Match case": "区分大小写",
+  "Whole word": "全字匹配",
+  "Mark line": "标记当前行"
 }

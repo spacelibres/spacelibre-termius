@@ -373,5 +373,20 @@
   "Downloading and verifying…": "Mengunduh dan memverifikasi…",
   "Up to date": "Sudah versi terbaru",
   "Update failed. Try again later.": "Pembaruan gagal. Coba lagi nanti.",
-  "Ready. Restarts automatically when idle.": "Pembaruan siap. Aplikasi dimulai ulang otomatis saat tidak aktif."
+  "Ready. Restarts automatically when idle.": "Pembaruan siap. Aplikasi dimulai ulang otomatis saat tidak aktif.",
+  "Focus pane": "Fokus pada panel",
+  "Show all panes": "Tampilkan semua panel",
+  "Resize panes": "Ubah ukuran panel",
+  "Switch pane": "Ganti panel",
+  "Duplicate session": "Duplikat sesi",
+  "Save workspace": "Simpan ruang kerja",
+  "Switch tab": "Ganti tab",
+  "Paste multiple lines? This may execute commands.": "Tempel beberapa baris? Perintah dapat dijalankan.",
+  "Copy to {host}": "Salin ke {host}",
+  "Left panel": "Panel kiri",
+  "Previous prompt": "Prompt sebelumnya",
+  "Next prompt": "Prompt berikutnya",
+  "Match case": "Cocokkan huruf besar/kecil",
+  "Whole word": "Kata utuh",
+  "Mark line": "Tandai baris"
 }

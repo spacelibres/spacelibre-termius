@@ -1,4 +1,4 @@
-//! One OpenSSH subsystem process per file browser. Binary SFTP never passes
+//! One OpenSSH subsystem process per remote file panel. Binary SFTP never passes
 //! through ConPTY, which would transform its bytes as terminal data.
 use crate::connection::{Host, ssh};
 use crate::i18n::tr;
@@ -170,6 +170,105 @@ async fn list_local(dir: &str) -> Result<Value> {
 }
 
 const LIMIT: u64 = 1_048_576;
+
+/// Both SSH subprocesses belong to one file window. Keep paths and controls
+/// scoped to it; file contents travel in bounded buffers, never via JS.
+pub struct FilePair {
+    primary: Browser,
+    peer: Option<Browser>,
+}
+
+impl FilePair {
+    pub fn new(primary: Browser) -> Self {
+        Self {
+            primary,
+            peer: None,
+        }
+    }
+    pub async fn run(
+        &mut self,
+        p: &Value,
+        control: &mut watch::Receiver<Control>,
+        report: impl FnMut(u64),
+    ) -> Result<Value> {
+        let action = field(p, "action")?;
+        let reconnect = tr("Reconnect to SFTP.");
+        match action {
+            "peer" => {
+                if p["peer"].is_null() {
+                    let listing = list_local("").await?;
+                    self.peer = None;
+                    return Ok(listing);
+                }
+                let host: Host = serde_json::from_value(p["peer"].clone())?;
+                let peer = Browser::connect(&host).await?;
+                let listing = peer
+                    .run(&json!({"action":"list","remote":""}), control, report)
+                    .await?;
+                // Only switch the panel if both login and the first listing succeeded.
+                self.peer = Some(peer);
+                Ok(listing)
+            }
+            "peerList" => {
+                let peer = self.peer.as_ref().context(reconnect)?;
+                peer.run(
+                    &json!({"action":"list","remote":field(p,"local")?}),
+                    control,
+                    report,
+                )
+                .await
+            }
+            "copy" => {
+                let peer = self.peer.as_ref().context(reconnect)?;
+                let name = leaf(field(p, "name")?)?;
+                let left = join(field(p, "local")?, name)?;
+                let right = join(field(p, "remote")?, name)?;
+                let (from, source, to, target) = if p["toPeer"].as_bool().context(reconnect)? {
+                    (&self.primary.client, right, &peer.client, left)
+                } else {
+                    (&peer.client, left, &self.primary.client, right)
+                };
+                let batch = p["batch"].as_u64().context(reconnect)?;
+                checkpoint(control, batch).await?;
+                let meta = from.symlink_metadata(source.as_str()).await?;
+                ensure!(meta.is_regular(), tr("Not a regular file"));
+                let mut src = from.open(source).await?;
+                let mismatch = tr("The partial file does not match the source.");
+                if let Some(n) = p.get("resumeAt") {
+                    let offset = n.as_u64().context(mismatch)?;
+                    let existing = to.symlink_metadata(target.as_str()).await?;
+                    ensure!(
+                        existing.is_regular()
+                            && existing.size == Some(offset)
+                            && meta.size.is_some_and(|s| s > offset),
+                        mismatch
+                    );
+                    let mut dest = to
+                        .open_with_flags(
+                            target,
+                            OpenFlags::READ | OpenFlags::WRITE | OpenFlags::APPEND,
+                        )
+                        .await?;
+                    let bytes = resume(&mut src, &mut dest, offset, control, batch, report).await?;
+                    dest.close().await?;
+                    return Ok(json!(bytes));
+                }
+                let mut dest = to
+                    .open_with_flags(
+                        target,
+                        OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE,
+                    )
+                    .await
+                    .context(tr("The remote file already exists or cannot be written."))?;
+                let size = transfer(&mut src, &mut dest, control, batch, report).await?;
+                dest.close().await?;
+                Ok(json!(size))
+            }
+            "upload" | "download" | "local" if self.peer.is_some() => bail!(reconnect),
+            _ => self.primary.run(p, control, report).await,
+        }
+    }
+}
 
 impl Browser {
     pub async fn connect(h: &Host) -> Result<Self> {
@@ -566,6 +665,38 @@ async fn loopback_ssh_sftp() -> Result<()> {
         assert_eq!(fs::read(destination).await?, body.as_bytes());
         assert!(b.execute(&op).await.is_err());
     }
+    // Two independent OpenSSH subsystem sessions against the loopback server.
+    // No local destination is used in either direction.
+    let mut pair = FilePair::new(b);
+    let (_sender, mut ctrl) = watch::channel((0, TransferState::Running));
+    let other = base.join("remote").join("other");
+    fs::create_dir(&other).await?;
+    let mut op = json!({"action":"copy","name":"sample.txt","local":"/other","remote":"/","batch":1,"toPeer":true});
+    assert!(pair.run(&op, &mut ctrl, |_| {}).await.is_err());
+    pair.peer = Some(Browser::open(client("sftp")?).await?);
+    assert!(
+        pair.run(&call("download"), &mut ctrl, |_| {})
+            .await
+            .is_err()
+    );
+    assert_eq!(pair.run(&op, &mut ctrl, |_| {}).await?, body.len());
+    assert_eq!(fs::read(other.join("sample.txt")).await?, body.as_bytes());
+    assert!(pair.run(&op, &mut ctrl, |_| {}).await.is_err());
+    op["toPeer"] = json!(false);
+    op["resumeAt"] = json!(partial.len());
+    fs::write(&remote_file, &corrupt).await?;
+    assert!(pair.run(&op, &mut ctrl, |_| {}).await.is_err());
+    assert_eq!(fs::read(&remote_file).await?, corrupt);
+    fs::write(&remote_file, partial).await?;
+    assert_eq!(
+        pair.run(&op, &mut ctrl, |_| {}).await?,
+        body.len() - partial.len()
+    );
+    assert_eq!(fs::read(&remote_file).await?, body.as_bytes());
+    fs::remove_file(other.join("sample.txt")).await?;
+    fs::remove_dir(other).await?;
+    let b = pair.primary;
+    drop(pair.peer);
     let mut edit = call("write");
     edit["text"] = json!("changed");
     edit["original"] = json!("stale");

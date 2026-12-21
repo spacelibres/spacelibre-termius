@@ -373,5 +373,20 @@
   "Downloading and verifying…": "डाउनलोड और सत्यापन जारी है…",
   "Up to date": "नवीनतम संस्करण है",
   "Update failed. Try again later.": "अपडेट नहीं हुआ। बाद में फिर कोशिश करें।",
-  "Ready. Restarts automatically when idle.": "अपडेट तैयार है। निष्क्रिय होने पर ऐप अपने आप फिर शुरू होगा।"
+  "Ready. Restarts automatically when idle.": "अपडेट तैयार है। निष्क्रिय होने पर ऐप अपने आप फिर शुरू होगा।",
+  "Focus pane": "पैन पर फ़ोकस करें",
+  "Show all panes": "सभी पैन दिखाएँ",
+  "Resize panes": "पैन का आकार बदलें",
+  "Switch pane": "पैन बदलें",
+  "Duplicate session": "सत्र की प्रतिलिपि बनाएँ",
+  "Save workspace": "कार्यक्षेत्र सहेजें",
+  "Switch tab": "टैब बदलें",
+  "Paste multiple lines? This may execute commands.": "कई पंक्तियाँ पेस्ट करें? इससे कमांड चल सकते हैं।",
+  "Copy to {host}": "{host} पर कॉपी करें",
+  "Left panel": "बायाँ पैनल",
+  "Previous prompt": "पिछला प्रॉम्प्ट",
+  "Next prompt": "अगला प्रॉम्प्ट",
+  "Match case": "बड़े और छोटे अक्षरों का मिलान",
+  "Whole word": "पूरा शब्द",
+  "Mark line": "पंक्ति चिह्नित करें"
 }
