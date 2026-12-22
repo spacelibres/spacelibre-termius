@@ -1,5 +1,5 @@
 import { request } from "node:http";
-import { randomBytes, createHmac } from "node:crypto";
+import { randomBytes, createHmac, createHash } from "node:crypto";
 import { chromium } from "playwright";
 import {
   mkdtempSync,
@@ -355,6 +355,7 @@ try {
     channel: process.env.BROWSER_CHANNEL || "chrome",
   });
   const errors = [];
+  let deniedLogins = 0;
   const open = async () => {
     const page = await browser.newPage({
       locale: "zh-CN",
@@ -363,6 +364,14 @@ try {
     page.setDefaultTimeout(process.env.CI ? 20000 : 8000);
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (msg) => {
+      if (
+        msg.type() === "error" &&
+        msg.location().url === url + "/api/v1/session" &&
+        msg.text().includes("403 (Forbidden)")
+      ) {
+        deniedLogins++;
+        return;
+      }
       if (msg.type() === "error") errors.push(msg.text().slice(0, 160));
     });
     const binary = page.waitForResponse((r) => r.url().endsWith(".wasm"));
@@ -609,7 +618,47 @@ try {
     bob,
   );
   assert.ok(denied);
-  await a.locator(".web-nav .endpoint").click();
+  // Start from a saved personal endpoint in a fresh page. Only the separate
+  // signed-in gateway session can authorize this matching target.
+  const pc = "PC." + randomBytes(32).toString("base64url");
+  const once = randomBytes(12).toString("base64url");
+  const syncPc = async (body) => {
+    const r = await fetch(url + "/api/v1/desktop", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + pc,
+      },
+      body: JSON.stringify(body),
+    });
+    assert.equal(r.status, 200);
+  };
+  await syncPc({
+    op: "quick",
+    os: "Windows",
+    digest: createHash("sha256")
+      .update("spacelibre-quick-v1/" + once)
+      .digest("base64url"),
+  });
+  await syncPc({
+    op: "sync",
+    hosts: [
+      {
+        host: {
+          address: "127.0.0.1",
+          port: Number(port),
+          name: "Personal host",
+          user: "test",
+        },
+        requests: [],
+      },
+    ],
+  });
+  await a.goto(url + "/quick");
+  await a.locator("[name=quickPassword]").fill(once);
+  await a.locator(".sync-row button").click();
+  await a.locator(".web-nav .endpoint").waitFor();
+  await syncPc({ op: "stop" });
   const waitText = async (text) => {
     try {
       await a.waitForFunction(
@@ -791,6 +840,11 @@ try {
   await login(b, "bob", bob);
   await b.locator("[role=alert]").waitFor();
   assert.deepEqual(errors, []);
+  assert.equal(
+    deniedLogins,
+    2,
+    "Wrong token and disabled account must each be denied",
+  );
   console.log(
     "WASM, 23 locales, TOTP, trusted proxy, inventory, vault sync, conflicts, team ACL, shared SSH, pinned managed key, revocation and audit OK",
   );

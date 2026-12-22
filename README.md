@@ -12,9 +12,9 @@ The Linux [website services](docs/updates.md) run directly from the Rust gateway
 
 ## Pair a desktop
 
-1. Select **Device sync** on the desktop. It generates a one-time password, tries to copy it and opens [Quick sign-in](https://termius.spacelibre.cn/quick) in your default browser. Paste it in the single field within five minutes. Sign-in happens immediately. No account, registration or invitation is required. If needed, expand **One-time password** to copy manually or open the link yourself. Use **Quick sign-in** again for a fresh password.
-2. Select saved SSH profiles on the desktop and click **Sync selected**. The browser shows the device OS, source IP, shared hosts and connection requests. Use **Refresh** or wait ten seconds. This read-only view lasts up to eight hours. An unpaired device uses a temporary space. **Stop sync** removes it. An existing pairing uses its own data. See [privacy and limits](docs/web.md#device-sync).
-3. For account pairing, **Stop sync** first, choose **Generate password** and use **Device sync** in the [signed-in account portal](https://termius.spacelibre.cn/). Check OS and IP before approval. Personal bookmarks never grant gateway SSH access. Keep passwords private.
+1. Select **Device sync**. On first use, paste the one-time password into [Quick sign-in](https://termius.spacelibre.cn/quick) within five minutes. No registration or invitation is required. Expand **One-time password** if copying fails. Returning browsers resume for up to 30 days. If signed out, choose **Quick sign-in** on the desktop for a new password.
+2. Choose **Sync all SSH hosts automatically** to include existing and future saved SSH profiles and their connection request history, or **Sync selected** to share a subset. Keys and SSH passwords stay local. In a personal PC space, generate a **Recovery code** on the website and keep it private. Paste it at Quick sign-in on a different browser or under **Recovery code** in a new desktop's sync panel. Review recovered addresses before adding them.
+3. For browser-only SSH, use the [web portal](https://termius.spacelibre.cn/) or **Web SSH** on a saved row. The gateway checks the signed-in account's grants. A recovery code restores records only. To pair a desktop to an existing account, save the personal recovery code before **Stop sync**, then **Generate password** and approve it in the portal after checking the IP and OS. [Sessions, recovery and limits](docs/web.md#device-sync).
 
 ## Website and operator skills
 

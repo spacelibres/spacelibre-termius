@@ -5,7 +5,7 @@ import { languages, tr, setLanguage, type Preference } from "../ui/i18n";
 import { theme, names } from "../ui/theme";
 import { Console, type Pane } from "../ui/terminal";
 import { initial, id } from "../ui/model";
-import { Btn, I } from "../ui/controls";
+import { Btn, I, type SyncHost } from "../ui/controls";
 import {
   Sun,
   Moon,
@@ -93,6 +93,9 @@ function bridge(socket: WebSocket, core: Client, channel: Channel) {
 }
 function App() {
   const channel = useRef<Channel | undefined>(undefined);
+  const [quick, showQuick] = useState(location.pathname === "/quick");
+  const [checking, check] = useState(location.pathname === "/");
+  const desired = useRef<SyncHost | undefined>(undefined);
   const [register, registration] = useState(false);
   const [archive, setArchive] = useState<{ title: string; body: string }>();
   const [access, setAccess] = useState<Access>();
@@ -109,14 +112,56 @@ function App() {
     dark: matchMedia("(prefers-color-scheme: dark)").matches,
   });
   const w = words();
+  async function session(op: string, fields?: Record<string, string>) {
+    const r = await fetch("/api/v1/session", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(12000),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op, ...fields }),
+    });
+    if (!r.ok) throw Error();
+    return r.json();
+  }
+  async function resume(allowSync: boolean) {
+    check(true);
+    try {
+      const saved = await session("resume");
+      if (saved.account) openSocket({ resume: true });
+      else if (allowSync && saved.quick) {
+        history.replaceState(null, "", "/quick");
+        showQuick(true);
+      }
+    } catch {
+      fail("disconnected");
+    } finally {
+      check(false);
+    }
+  }
+  function webSSH(target?: SyncHost) {
+    desired.current = target;
+    history.replaceState(null, "", "/");
+    showQuick(false);
+    void resume(false);
+  }
+  useEffect(() => {
+    if (location.pathname === "/") void resume(true);
+    const restore = (ev: PageTransitionEvent) => {
+      if (ev.persisted) location.reload();
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
   const [sso, setSSO] = useState({ enabled: false, ready: false });
   useEffect(() => {
-    if (location.pathname === "/quick") return;
+    if (quick || location.pathname === "/downloads") return;
     void fetch("/saml/status", { cache: "no-store" })
       .then((r) => r.json())
       .then(setSSO)
       .catch(() => {});
-  }, []);
+  }, [quick]);
   useLayoutEffect(
     () =>
       theme(
@@ -167,7 +212,16 @@ function App() {
     pending(false);
     collapse(false);
   }
-  function login(form: HTMLFormElement) {
+  async function signOut() {
+    try {
+      await session("logout");
+      desired.current = undefined;
+      logout();
+    } catch {
+      tell(tr("Failed"));
+    }
+  }
+  async function login(form: HTMLFormElement) {
     if (busy) return;
     if (!window.isSecureContext) {
       fail("invalid");
@@ -181,19 +235,34 @@ function App() {
     form.reset();
     pending(true);
     fail(undefined);
+    if (!token) {
+      openSocket({ account, token, otp });
+      return;
+    }
+    try {
+      await session("login", { account, token, otp });
+      openSocket({ resume: true });
+    } catch {
+      pending(false);
+      fail("invalid");
+    } finally {
+      token = "";
+      otp = "";
+    }
+  }
+  function openSocket(first: Record<string, unknown>) {
+    pending(true);
     const connection = new WebSocket(endpoint);
     socket.current = connection;
     let core: Client | undefined;
     const timer = setTimeout(() => connection.close(), 12000);
     connection.onopen = () => {
-      connection.send(JSON.stringify({ account, token, otp }));
-      token = "";
-      otp = "";
+      connection.send(JSON.stringify(first));
+      first = {};
     };
     connection.onclose = () => {
       clearTimeout(timer);
-      token = "";
-      otp = "";
+      first = {};
       core?.free();
       if (socket.current === connection) {
         logout();
@@ -211,6 +280,23 @@ function App() {
         channel.current = new Channel(connection);
         bridge(connection, core, channel.current);
         setAccess(access);
+        const selected = desired.current;
+        desired.current = undefined;
+        if (selected) {
+          const allowed = (access.targets as Target[]).find(
+            (t) =>
+              t.address.toLowerCase() === selected.address.toLowerCase() &&
+              t.port === selected.port &&
+              t.user === selected.user,
+          );
+          if (allowed) connect(allowed);
+          else
+            window.dispatchEvent(
+              new CustomEvent("notice", {
+                detail: tr("Requires a host grant"),
+              }),
+            );
+        }
         pending(false);
       } catch {
         connection.close();
@@ -305,7 +391,7 @@ function App() {
           clear={() => setArchive(undefined)}
         />
         <code>{access.account}</code>
-        <Btn title={w.logout} icon={LogOut} onClick={logout} />
+        <Btn title={w.logout} icon={LogOut} onClick={() => void signOut()} />
       </div>
       <div class="web-content">
         {!collapsed && (
@@ -432,6 +518,10 @@ function App() {
   ) : (
     <div class="web-login">
       <div class="web-top">
+        <div class="sync-brand">
+          <img alt="spacelibre" src={mark(v.palette, v.dark)} />
+          <b>SSH</b>
+        </div>
         <Links />
         <div class="grow" />
         {options}
@@ -447,8 +537,10 @@ function App() {
           </div>
           <code>v{__VERSION__} · MCP</code>
         </div>
-        {location.pathname === "/quick" ? (
-          <QuickSignIn />
+        {checking ? (
+          <section class="quick-loading">{tr("Connecting…")}</section>
+        ) : quick ? (
+          <QuickSignIn webSSH={webSSH} />
         ) : location.pathname === "/downloads" ? (
           <Downloads />
         ) : register ? (
@@ -461,6 +553,13 @@ function App() {
             }}
           >
             <h1>{w.login}</h1>
+            {desired.current && (
+              <code dir="ltr">
+                {desired.current.user}@{desired.current.address}:
+                {desired.current.port}
+              </code>
+            )}
+            <small>{tr("Stay signed in for up to 30 days")}</small>
             {sso.enabled && (
               <a class="saml-link" href="/saml/login">
                 SAML SSO · {sso.ready ? "✓" : w.login}

@@ -92,6 +92,15 @@ try {
               rows: [],
               approved: [],
             };
+          if (payload.intent === "all") {
+            window.sentAll = payload.profiles;
+            result = {
+              account: "PC",
+              approved: payload.profiles,
+              rows: [],
+              all: true,
+            };
+          }
           if (payload.intent === "begin")
             result = {
               code: "demo-00000000000",
@@ -226,6 +235,21 @@ try {
   await page.getByRole("status").filter({ hasText: "已复制" }).waitFor();
   await page.locator(".sync-option input").waitFor();
   assert.equal(await page.locator(".sync-option input").isChecked(), false);
+  await btn("自动同步全部 SSH 主机 · 1").click();
+  await page.waitForFunction(() => window.sentAll?.length === 1);
+  assert.deepEqual(
+    await page.evaluate(() => Object.keys(window.sentAll[0].host).sort()),
+    ["address", "name", "port", "user"],
+  );
+  await page.locator(".sync-option input:checked").waitFor();
+  await page.evaluate(() => {
+    window.quickOpen = undefined;
+    window.copied = "unchanged";
+  });
+  await nav("主机");
+  await nav("设备同步");
+  await page.waitForFunction(() => window.quickOpen);
+  assert.equal(await page.evaluate(() => window.quickOpen.copied), "unchanged");
   await btn("停止同步").click();
   await btn("生成密码").click();
   await page.getByText(/Windows · IP 192.0.2.1/).waitFor();

@@ -2,6 +2,7 @@ import { download_catalog } from "./pkg/spacelibre_web";
 import { useEffect, useState, useRef } from "preact/hooks";
 import {
   DeviceRows,
+  formatDate,
   type SyncHost,
   type SyncRow,
   Dialog,
@@ -10,6 +11,11 @@ import {
 import { currentLocale, tr } from "../ui/i18n";
 import {
   Users,
+  Server,
+  History,
+  RefreshCw,
+  Search,
+  LogOut,
   BookOpen,
   Laptop,
   Monitor,
@@ -199,79 +205,92 @@ type QuickView = {
   peer: { os: string; ip: string };
   rows: SyncRow[];
 };
-export function QuickSignIn() {
+export function QuickSignIn({ webSSH }: { webSSH: (host?: SyncHost) => void }) {
   const w = words();
   const [view, setView] = useState<QuickView>();
   const [bad, fail] = useState(false);
-  const [busy, wait] = useState(false);
+  const [busy, wait] = useState(true);
   const [query, filter] = useState("");
-  const session = useRef("");
+  const [code, showCode] = useState("");
+  const [historyView, timeline] = useState(false);
   const sending = useRef(false);
   const input = useRef<HTMLInputElement>(null);
-  const request = async (
-    op: "login" | "records" | "logout",
+  async function request(
+    op: "login" | "records" | "logout" | "recovery" | "clear" | "resume",
     password?: string,
-  ) => {
-    const bearer = session.current;
-    if (sending.current && op !== "logout") return;
+    initial = false,
+  ) {
+    if (sending.current) return;
     sending.current = true;
     if (op !== "records") wait(true);
-    if (op === "logout") {
-      session.current = "";
-      setView(undefined);
-      filter("");
-    }
     try {
-      const reply = await fetch("/api/v1/quick", {
+      const r = await fetch("/api/v1/quick", {
         method: "POST",
         cache: "no-store",
-        credentials: "omit",
+        credentials: "same-origin",
         redirect: "error",
-        headers: {
-          "Content-Type": "application/json",
-          ...(bearer ? { Authorization: "Bearer " + bearer } : {}),
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ op, password }),
         signal: AbortSignal.timeout(12000),
       });
-      if (!reply.ok) throw Error();
-      if (op !== "logout") {
-        const { token, ...info } = await reply.json();
-        if (op === "login") session.current = token;
-        else if (session.current !== bearer) return;
+      if (!r.ok) {
+        if (r.status === 403 && op === "records") {
+          setView(undefined);
+          showCode("");
+          filter("");
+        }
+        throw Error();
+      }
+      if (op === "logout" || op === "clear") {
+        setView(undefined);
+        showCode("");
+        filter("");
+      } else {
+        const data = await r.json();
+        if (!data) return;
+        const { recovery, ...info } = data;
+        if (recovery) showCode(recovery);
         setView(info);
       }
       fail(false);
     } catch {
-      if (op === "records" && session.current !== bearer) return;
-      session.current = "";
-      setView(undefined);
-      filter("");
-      fail(true);
+      fail(!initial);
     } finally {
       sending.current = false;
       wait(false);
     }
-  };
+  }
+  useEffect(() => {
+    void request("resume", undefined, true);
+  }, []);
+  useEffect(() => {
+    if (!code) return;
+    const timer = setTimeout(() => showCode(""), 60000);
+    return () => clearTimeout(timer);
+  }, [code]);
+  useEffect(() => {
+    if (!view) {
+      if (!busy) input.current?.focus();
+      return;
+    }
+    const timer = setInterval(() => void request("records"), 10000);
+    return () => clearInterval(timer);
+  }, [!!view, busy]);
   function login() {
     const field = input.current;
     const value = field?.value.trim();
     if (!field || !value || sending.current) return;
     field.value = "";
-    if (!/^[A-Za-z0-9_-]{16}$/.test(value)) {
+    if (
+      !/^(?:[A-Za-z0-9_-]{16}|[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})$/.test(
+        value,
+      )
+    ) {
       fail(true);
       return;
     }
     void request("login", value);
   }
-  useEffect(() => {
-    if (!view) {
-      input.current?.focus();
-      return;
-    }
-    const timer = setInterval(() => void request("records"), 10000);
-    return () => clearInterval(timer);
-  }, [!!view]);
   if (!view)
     return (
       <form
@@ -285,17 +304,18 @@ export function QuickSignIn() {
         <h1>{tr("Quick sign-in")}</h1>
         <div>{tr("Paste the one-time password here within 5 minutes.")}</div>
         <label>
-          {tr("One-time password")}
+          {tr("One-time password")} / {tr("Recovery code")}
           <input
-            autoComplete="off"
             ref={input}
             type="password"
-            required
             name="quickPassword"
+            autoComplete="off"
+            required
             dir="ltr"
             disabled={busy}
             onInput={(e) => {
-              if (e.currentTarget.value.trim().length === 16) login();
+              if ([16, 87].includes(e.currentTarget.value.trim().length))
+                login();
             }}
           />
         </label>
@@ -304,7 +324,10 @@ export function QuickSignIn() {
           {busy ? tr("Connecting…") : w.login}
           <I icon={ArrowRight} />
         </button>
-        <small>{tr("Read-only device session · up to 8 hours")}</small>
+        <small>{tr("Stay signed in for up to 30 days")}</small>
+        <button type="button" onClick={() => webSSH()}>
+          Web SSH · {w.login}
+        </button>
       </form>
     );
   const rows = view.rows.filter((r) =>
@@ -313,37 +336,222 @@ export function QuickSignIn() {
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
-  return (
-    <section class="quick-workspace">
-      <div class="sync-actions">
+  const visits = rows
+    .flatMap((row) => row.visits.map((event) => ({ row, event })))
+    .sort((a, b) => b.event.date - a.event.date);
+  const items = historyView
+    ? visits
+    : rows.map((row) => ({ row, event: undefined }));
+  const headline = (
+    <div class="sync-heading">
+      <div class="device-title">
         <h1>{tr("Device sync")}</h1>
-        <div class="grow" />
-        <button onClick={() => void request("logout")}>{w.logout}</button>
+        <span class="device-meta">
+          <I icon={Monitor} size={16} />
+          <bdi dir="ltr">
+            {view.account} · {view.peer.os}
+          </bdi>
+          <code dir="ltr">IP {view.peer.ip}</code>
+        </span>
       </div>
-      <div>
-        <strong dir="ltr">{view.account}</strong> ·{" "}
-        <bdi dir="ltr">
-          {view.peer.os} · IP {view.peer.ip}
-        </bdi>
-      </div>
-      <small>{tr("Read-only device session · up to 8 hours")}</small>
       <div class="sync-actions">
-        <input
-          aria-label={tr("Filter hosts")}
-          placeholder={tr("Filter hosts")}
-          value={query}
-          onInput={(e) => filter(e.currentTarget.value)}
-        />
-        <button onClick={() => void request("records")}>{tr("Refresh")}</button>
+        {view.account === "PC" && (
+          <button
+            class="recovery"
+            disabled={busy}
+            onClick={() => {
+              if (
+                confirm(
+                  tr("Replace the recovery code? Save the new code privately."),
+                )
+              )
+                void request("recovery");
+            }}
+          >
+            <I icon={KeyRound} size={16} />
+            {tr("Recovery code")}
+          </button>
+        )}
+        <button class="primary" onClick={() => webSSH()}>
+          <I icon={Terminal} />
+          Web SSH
+        </button>
+        <button
+          class="sync-logout"
+          title={w.logout}
+          aria-label={w.logout}
+          disabled={busy}
+          onClick={() => void request("logout")}
+        >
+          <I icon={LogOut} size={17} />
+          <span>{w.logout}</span>
+        </button>
       </div>
-      {view.rows.length === 0 ? (
-        <p>{tr("Select hosts in the desktop app and choose Sync selected.")}</p>
-      ) : rows.length ? (
-        <DeviceRows rows={rows} action={() => null} />
-      ) : (
-        <p>{tr("No matching hosts")}</p>
+    </div>
+  );
+  return (
+    <main class="quick-workspace">
+      {headline}
+      {code && (
+        <label class="recovery-copy">
+          {tr("Recovery code")}
+          <input
+            dir="ltr"
+            autoComplete="off"
+            name="recovery"
+            readOnly
+            value={code}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        </label>
       )}
-    </section>
+      {bad && <span role="alert">{tr("Failed")}</span>}
+      <div class="host-tools">
+        <div class="host-switch">
+          <button aria-pressed={!historyView} onClick={() => timeline(false)}>
+            <I icon={Server} size={17} />
+            {tr("Hosts")}
+            <b>{rows.length}</b>
+          </button>
+          <button aria-pressed={historyView} onClick={() => timeline(true)}>
+            <I icon={History} size={17} />
+            {tr("Connection history")}
+            <b>{visits.length}</b>
+          </button>
+        </div>
+        <div class="host-search">
+          <label>
+            <I icon={Search} size={16} />
+            <input
+              type="search"
+              aria-label={tr("Filter hosts")}
+              placeholder={tr("Filter hosts")}
+              value={query}
+              onInput={(e) => filter(e.currentTarget.value)}
+            />
+          </label>
+          <button
+            class="sync-refresh"
+            title={tr("Refresh")}
+            aria-label={tr("Refresh")}
+            disabled={busy}
+            onClick={() => void request("records")}
+          >
+            <I icon={RefreshCw} size={17} />
+          </button>
+        </div>
+      </div>
+      <div
+        class="host-grid"
+        key={historyView ? "history" : "hosts"}
+        tabIndex={0}
+      >
+        <div class="host-columns">
+          <span>{tr("Hosts")}</span>
+          <span>{tr("Host address")}</span>
+          <span>{tr("Connection history")}</span>
+          <span>SSH</span>
+          <span />
+        </div>
+        {!items.length ? (
+          <div class="sync-empty">
+            <I icon={historyView ? History : Server} size={34} />
+            <p>
+              {view.rows.length === 0
+                ? tr(
+                    "Select hosts in the desktop app and choose Sync selected.",
+                  )
+                : rows.length
+                  ? tr("No connection history")
+                  : tr("No matching hosts")}
+            </p>
+          </div>
+        ) : (
+          items.map(({ row: { host, grant, visits }, event }, n) => (
+            <article
+              class="sync-row"
+              key={JSON.stringify([
+                host.address,
+                host.port,
+                host.user,
+                event?.date,
+                event ? n : null,
+              ])}
+            >
+              <div class="host-label">
+                <span>
+                  <I
+                    icon={event ? (event.web ? Tablet : Monitor) : Server}
+                    size={18}
+                  />
+                </span>
+                <b dir="auto">{host.name}</b>
+              </div>
+              <code class="host-addr" dir="ltr">
+                {host.user && host.user + "@"}
+                {host.address.includes(":")
+                  ? "[" + host.address + "]"
+                  : host.address}
+                :{host.port}
+              </code>
+              <div class="host-log">
+                {event ? (
+                  <span>
+                    {formatDate(event.date)} · {event.web ? "Web" : "PC"}
+                  </span>
+                ) : visits.length ? (
+                  <details>
+                    <summary>
+                      <span>{formatDate(visits[0].date)}</span>{" "}
+                      <b>{visits.length}</b>
+                    </summary>
+                    <div>
+                      {visits.map((e) => (
+                        <div>
+                          {formatDate(e.date)} · {e.web ? "Web" : "PC"}
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                ) : (
+                  <span>{tr("No connection history")}</span>
+                )}
+              </div>
+              <span class={"host-scope" + (grant ? " granted" : "")}>
+                <I icon={grant ? CircleCheck : KeyRound} size={14} />
+                {grant ? "Web · " + grant : tr("Requires a host grant")}
+              </span>
+              <button
+                class="host-open"
+                title="Web SSH"
+                disabled={busy}
+                onClick={() => webSSH(host)}
+              >
+                <I icon={Terminal} size={16} />
+                {tr("Connect")}
+              </button>
+            </article>
+          ))
+        )}
+      </div>
+      <footer class="sync-foot">
+        <span>
+          <I icon={KeyRound} size={14} />
+          {tr("Stay signed in for up to 30 days")}
+        </span>
+        {view.account === "PC" && (
+          <button
+            class="clear-sync"
+            disabled={busy}
+            onClick={() => {
+              if (confirm(tr("Clear synced data") + "?")) void request("clear");
+            }}
+          >
+            {tr("Clear synced data")}
+          </button>
+        )}
+      </footer>
+    </main>
   );
 }
 
@@ -593,7 +801,7 @@ export function Portal({
                 </small>
                 <small>
                   {tr(
-                    "Pairing replaces the previous desktop and lasts up to 8 hours.",
+                    "Pairing replaces the previous desktop and lasts up to 30 days.",
                   )}
                 </small>
                 <form
@@ -614,7 +822,7 @@ export function Portal({
                             tr("Pair desktop"),
                             info.os + " · IP " + info.ip,
                             tr(
-                              "Pairing replaces the previous desktop and lasts up to 8 hours.",
+                              "Pairing replaces the previous desktop and lasts up to 30 days.",
                             ),
                           ].join("\n"),
                         )

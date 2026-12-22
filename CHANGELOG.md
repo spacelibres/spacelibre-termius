@@ -4,6 +4,19 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.49] - 2026-12-22
+
+### Stay signed in, recover SSH hosts and connect from the browser
+
+- Persist separate, revocable browser sessions and server-side personal records. Remember desktop sync choices, support automatic sync for all saved SSH hosts and request history, and let another browser or PC restore records with a private recovery code.
+- Open Web SSH from a saved row using the gateway account's exact host grant. Record browser requests even without a desktop. Keep secrets out of bookmarks. Update 23 locales, operator skills and the bilingual guides.
+- Give hosts and connection history the full width after sign-in, with search, sticky headers and a mobile layout.
+
+### Verification
+
+- Passed the Windows release suite, SSH/SFTP, WASM, 23 locales, HTTPS mobile launcher and isolated NSIS installation, launch and uninstall. Two independent gateway processes retained the test account, desktop, browser, host and history. Chromium checked recovery, denied and granted Web SSH and both themes with 13 hosts and 31 requests.
+- Initial compilation, concurrent desktop test state and unexpected browser permission responses were fixed and retested. GitHub builds, production checks and the 0.0.48 upgrade await publication. Windows publisher signing, Apple notarization and physical mobile devices were not verified.
+
 ## [0.0.48] - 2026-12-22
 
 ### Open the browser for one-time device sign-in

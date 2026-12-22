@@ -164,7 +164,7 @@ function Locked({
   );
 }
 type SyncProfile = { id: string; host: SyncHost };
-type Linked = { account: string; rows: SyncRow[] };
+type Linked = { account: string; rows: SyncRow[]; all?: boolean };
 function syncProfiles(v: Vault): SyncProfile[] {
   return v.hosts
     .filter((h) => h.protocol === "ssh")
@@ -276,6 +276,8 @@ function App({ vault }: { vault: Vault }) {
   async function syncDevices(
     intent:
       | "quick"
+      | "restore"
+      | "all"
       | "begin"
       | "poll"
       | "cancel"
@@ -283,6 +285,7 @@ function App({ vault }: { vault: Vault }) {
       | "refresh"
       | "select"
       | "stop",
+    recovery?: string,
   ) {
     if (locked) return;
     if (working.current) {
@@ -303,6 +306,7 @@ function App({ vault }: { vault: Vault }) {
         | null
       >("desktopLink", {
         profiles: syncProfiles(current),
+        recovery,
         intent,
         selected: intent === "select" ? selected : [],
         history: current.history
@@ -327,12 +331,16 @@ function App({ vault }: { vault: Vault }) {
         } catch {
           markFailed(true);
         }
-      } else if (!data) showPassword("");
+      } else if (!data || intent === "restore") showPassword("");
       if (data?.peer) setPeer(data.peer);
       if (data && !data.code) {
         link(data);
         approve(data.approved);
-        if (intent !== "refresh") selectDevices(data.approved);
+        if (
+          intent !== "refresh" ||
+          (data.all && JSON.stringify(selected) === JSON.stringify(approved))
+        )
+          selectDevices(data.approved);
         setLastSync(Date.now());
       } else if (!data) {
         link(undefined);
@@ -446,7 +454,12 @@ function App({ vault }: { vault: Vault }) {
     selectGroup("");
     favorites(false);
     if (p === "known") reloadKnown();
-    if (p === "devices" && !password) void syncDevices("quick");
+    if (p === "devices" && !password && !locked) {
+      if (linked) {
+        void syncDevices("refresh");
+        void call("openQuick").catch(() => markFailed(true));
+      } else void syncDevices("quick");
+    }
   }
   function switchTab(t?: Tab) {
     cast(false);
@@ -1367,7 +1380,19 @@ function App({ vault }: { vault: Vault }) {
                   </button>
                   <button
                     disabled={syncing}
-                    onClick={() => void syncDevices("stop")}
+                    onClick={() => {
+                      if (
+                        linked.account === "PC" &&
+                        linked.rows.length &&
+                        !confirm(
+                          tr(
+                            "Save a recovery code before stopping. Without it, you may lose these records. Stop sync?",
+                          ),
+                        )
+                      )
+                        return;
+                      void syncDevices("stop");
+                    }}
                   >
                     {tr("Stop sync")}
                   </button>
@@ -1379,9 +1404,46 @@ function App({ vault }: { vault: Vault }) {
                 "The gateway can read selected names, addresses, users, ports and SSH request times. No keys or passwords.",
               )}
             </small>
+            {(!linked ||
+              (linked.account === "PC" &&
+                !linked.rows.length &&
+                !linked.all)) &&
+              !password && (
+                <details class="sync-list">
+                  <summary>{tr("Recovery code")}</summary>
+                  <form
+                    class="sync-actions"
+                    autoComplete="off"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const form = e.currentTarget;
+                      const code = String(
+                        new FormData(form).get("recovery") ?? "",
+                      ).trim();
+                      form.reset();
+                      if (code) void syncDevices("restore", code);
+                    }}
+                  >
+                    <input
+                      name="recovery"
+                      dir="ltr"
+                      type="password"
+                      required
+                      autoComplete="off"
+                      aria-label={tr("Recovery code")}
+                    />
+                    <button disabled={syncing} type="submit">
+                      {tr("Import hosts")}
+                    </button>
+                  </form>
+                </details>
+              )}
+            {openFailed && !quickPassword && (
+              <span role="alert">https://termius.spacelibre.cn/quick</span>
+            )}
             {quickPassword && (
               <section class="sync-list">
-                <small>{tr("Read-only device session · up to 8 hours")}</small>
+                <small>{tr("Stay signed in for up to 30 days")}</small>
                 <div class="sync-actions">
                   <details open={!copied}>
                     <summary>{tr("One-time password")} · 5 min</summary>
@@ -1419,7 +1481,7 @@ function App({ vault }: { vault: Vault }) {
               <section class="sync-list">
                 <small>
                   {tr(
-                    "Pairing replaces the previous desktop and lasts up to 8 hours.",
+                    "Pairing replaces the previous desktop and lasts up to 30 days.",
                   )}
                 </small>
                 <p>
@@ -1472,12 +1534,20 @@ function App({ vault }: { vault: Vault }) {
               </section>
             ) : (
               <>
-                {profiles.length > 0 && (
+                {(profiles.length > 0 || linked.all) && (
                   <section class="sync-list">
                     <div class="sync-actions">
                       <strong>{tr("Local vault")} · SSH</strong>
                       <button
                         class="primary"
+                        disabled={syncing || profiles.length > 100}
+                        onClick={() => void syncDevices("all")}
+                      >
+                        {linked.all && <I icon={Check} />}
+                        {tr("Sync all SSH hosts automatically")} ·{" "}
+                        {profiles.length}
+                      </button>
+                      <button
                         disabled={syncing || selected.length > 100}
                         onClick={() => void syncDevices("select")}
                       >
@@ -1489,6 +1559,7 @@ function App({ vault }: { vault: Vault }) {
                         <input
                           type="checkbox"
                           disabled={syncing}
+                          aria-label={p.host.name}
                           checked={selected.some((x) => x.id === p.id)}
                           onChange={(e) =>
                             selectDevices(

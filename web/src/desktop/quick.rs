@@ -1,7 +1,10 @@
-//! Password-only browser access to a device's sync view. This namespace cannot
-//! authenticate a WebSocket, a gateway account, MCP or an SSH target.
+//! Durable private device workspaces. Browser tickets, recovery codes and
+//! desktop keys are independent capabilities. None is a gateway SSH grant.
 use super::{Book, Service, accounts, portal, storage, store};
-use crate::records::{Action, Peer, quick_digest};
+use crate::{
+    records::{Action, Peer, quick_digest},
+    remember,
+};
 use anyhow::{Context, Result, ensure};
 use axum::{
     Json,
@@ -9,43 +12,133 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
+    fs,
     path::{Path, PathBuf},
     sync::{LazyLock, Mutex, MutexGuard},
 };
+use subtle::ConstantTimeEq;
 
-struct Workspace {
-    peer: Peer,
+const RETAIN: u64 = 180 * 86400;
+#[derive(Serialize, Deserialize)]
+struct Ticket {
+    digest: String,
     expires: u64,
-    password: Option<(String, u64)>,
-    browser: Option<String>,
+}
+#[derive(Serialize, Deserialize)]
+struct Workspace {
+    id: String,
+    peer: Peer,
+    devices: Vec<Ticket>,
+    browsers: Vec<Ticket>,
     owner: Option<(String, String)>,
+    recovery: Option<String>,
     guest: Book,
 }
-
-type Spaces = HashMap<(PathBuf, String), Workspace>;
-fn spaces() -> Result<MutexGuard<'static, Spaces>> {
-    static STATE: LazyLock<Mutex<Spaces>> = LazyLock::new(Default::default);
-    let mut all = STATE.lock().map_err(|_| anyhow::anyhow!("busy"))?;
-    let now = store::now();
-    all.retain(|_, v| v.expires > now);
-    Ok(all)
+struct Password {
+    digest: String,
+    expires: u64,
+}
+type Pending = HashMap<(PathBuf, String), Password>;
+fn pending() -> Result<MutexGuard<'static, Pending>> {
+    static STATE: LazyLock<Mutex<Pending>> = LazyLock::new(Default::default);
+    let mut map = STATE.lock().map_err(|_| anyhow::anyhow!("busy"))?;
+    map.retain(|_, p| p.expires > store::now());
+    Ok(map)
 }
 
-pub(super) fn revoke(dir: &Path, name: &str) -> Result<()> {
-    spaces()?.retain(|(d, _), w| d != dir || w.owner.as_ref().is_none_or(|(n, _)| n != name));
+fn key(s: &str) -> bool {
+    s.len() == 43 && spacelibre_web::identifier(s)
+}
+fn parts(s: &str) -> Result<(&str, &str)> {
+    let (id, secret) = s.split_once('.').context("missing key")?;
+    ensure!(key(id) && key(secret));
+    Ok((id, secret))
+}
+fn device_id(bearer: &str) -> Result<String> {
+    let (_, secret) = bearer.split_once('.').context("device")?;
+    if key(secret) {
+        return Ok(accounts::hash(bearer));
+    }
+    ensure!(bearer.starts_with("PC."));
+    Ok(parts(secret)?.0.to_owned())
+}
+fn path(dir: &Path, id: &str) -> Result<PathBuf> {
+    ensure!(key(id));
+    Ok(dir.join("device-spaces").join(format!("{id}.json")))
+}
+fn matches(digest: &str, secret: &str) -> bool {
+    bool::from(digest.as_bytes().ct_eq(accounts::hash(secret).as_bytes()))
+}
+fn ticket(list: &[Ticket], value: &str) -> bool {
+    list.iter()
+        .any(|t| t.expires > store::now() && matches(&t.digest, value))
+}
+fn add(list: &mut Vec<Ticket>, value: &str, age: u64) {
+    list.retain(|t| t.expires > store::now() && !matches(&t.digest, value));
+    if list.len() >= 8 {
+        list.remove(0);
+    }
+    list.push(Ticket {
+        digest: accounts::hash(value),
+        expires: store::now() + age,
+    });
+}
+
+// Called under the same gateway lock as account changes and sync merges.
+fn reserve(dir: &Path, peer: Peer) -> Result<()> {
+    static NEW: LazyLock<Mutex<Vec<(std::net::IpAddr, u64)>>> = LazyLock::new(Default::default);
+    let mut recent = NEW.lock().map_err(|_| anyhow::anyhow!("busy"))?;
+    recent.retain(|(_, end)| *end > store::now());
+    ensure!(recent.len() < 256 && recent.iter().filter(|(ip, _)| *ip == peer.ip).count() < 16);
+    let base = dir.join("device-spaces");
+    fs::create_dir_all(&base)?;
+    let mut count = 0;
+    for item in fs::read_dir(base)? {
+        let item = item?;
+        if item.file_type()?.is_file()
+            && item
+                .path()
+                .file_stem()
+                .and_then(|n| n.to_str())
+                .is_some_and(key)
+            && item.path().extension().is_some_and(|ext| ext == "json")
+        {
+            if item
+                .metadata()?
+                .modified()?
+                .elapsed()
+                .is_ok_and(|d| d.as_secs() > RETAIN)
+            {
+                fs::remove_file(item.path())?;
+            } else {
+                count += 1;
+            }
+        }
+    }
+    ensure!(count < 4096);
+    recent.push((peer.ip, store::now() + 3600));
     Ok(())
 }
-
-fn location(dir: &Path, bearer: &str) -> (PathBuf, String) {
-    (dir.to_owned(), accounts::hash(bearer))
-}
-
 impl Workspace {
-    // Caller holds the account lock while checking a persistent device.
+    fn load(dir: &Path, id: &str) -> Result<Self> {
+        let p = path(dir, id)?;
+        ensure!(
+            fs::metadata(&p)?
+                .modified()?
+                .elapsed()
+                .is_ok_and(|d| d.as_secs() <= RETAIN)
+        );
+        let w: Self = serde_json::from_slice(&fs::read(p)?)?;
+        ensure!(w.id == id);
+        Ok(w)
+    }
+    fn save(&self, dir: &Path) -> Result<()> {
+        store::save(&path(dir, &self.id)?, self)
+    }
     fn view(&self, dir: &Path) -> Result<Value> {
         let (account, rows) = if let Some((name, digest)) = &self.owner {
             let owner = portal::device_owner(dir, name, digest)?;
@@ -56,65 +149,117 @@ impl Workspace {
         };
         Ok(json!({"account":account,"rows":rows,"peer":self.peer}))
     }
+    fn recover(dir: &Path, code: &str) -> Result<Self> {
+        let (id, secret) = parts(code)?;
+        let w = Self::load(dir, id)?;
+        ensure!(w.owner.is_none() && w.recovery.as_ref().is_some_and(|d| matches(d, secret)));
+        Ok(w)
+    }
 }
 
-// PC is outside the lowercase gateway account namespace. There is no durable
-// guest account, grant, SSH relay or registration credential.
+// Paired accounts use a deterministic, separate namespace and are always
+// checked against the original device grant on every browser request.
+fn paired_id(name: &str) -> String {
+    accounts::hash(&format!("linked/{name}"))
+}
+pub(super) fn revoke(dir: &Path, name: &str) -> Result<()> {
+    let id = paired_id(name);
+    pending()?.remove(&(dir.to_owned(), id.clone()));
+    super::remove(&path(dir, &id)?)
+}
+
 pub(super) fn issue(dir: &Path, bearer: &str, peer: Peer, digest: String) -> Result<Value> {
+    ensure!(key(&digest));
+    let _guard = store::lock(dir)?;
     let (name, secret) = bearer.split_once('.').context("device")?;
-    ensure!(secret.len() == 43 && spacelibre_web::identifier(secret));
-    ensure!(digest.len() == 43 && spacelibre_web::identifier(&digest));
-    let _lock = store::lock(dir)?;
-    let owner = if name == "PC" {
-        None
+    let (id, owner, age) = if name == "PC" {
+        (device_id(bearer)?, None, RETAIN)
     } else {
+        ensure!(key(secret));
         accounts::account_file(dir, name)?;
         let hash = accounts::hash(secret);
         portal::device_owner(dir, name, &hash)?;
-        Some((name.to_owned(), hash))
+        (
+            paired_id(name),
+            Some((name.to_owned(), hash)),
+            remember::MONTH,
+        )
     };
-    let now = store::now();
-    let mut all = spaces()?;
-    let key = location(dir, bearer);
-    ensure!(
-        !all.values()
-            .any(|w| w.password.as_ref().is_some_and(|(d, _)| d == &digest))
-    );
-    if !all.contains_key(&key) {
-        ensure!(all.len() < 256 && all.values().filter(|w| w.peer.ip == peer.ip).count() < 16);
-    }
-    let space = all.entry(key).or_insert_with(|| Workspace {
-        peer,
-        expires: now + 8 * 3600,
-        password: None,
-        browser: None,
-        owner,
-        guest: Book::default(),
-    });
+    let mut map = pending()?;
+    ensure!(map.len() < 512 && !map.values().any(|p| p.digest == digest));
+    let mut space = if path(dir, &id)?.try_exists()? {
+        let w = Workspace::load(dir, &id)?;
+        ensure!(w.owner == owner && ticket(&w.devices, bearer));
+        w
+    } else {
+        ensure!(key(secret));
+        reserve(dir, peer)?;
+        let mut w = Workspace {
+            id: id.clone(),
+            peer,
+            owner,
+            devices: vec![],
+            browsers: vec![],
+            recovery: None,
+            guest: Book::default(),
+        };
+        add(&mut w.devices, bearer, age);
+        w
+    };
     space.peer = peer;
     let mut data = space.view(dir)?;
-    data["expires"] = json!(space.expires);
-    space.password = Some((digest, now + 300));
+    data["expires"] = json!(
+        space
+            .devices
+            .iter()
+            .find(|t| matches(&t.digest, bearer))
+            .context("device")?
+            .expires
+    );
+    space.save(dir)?;
+    map.insert(
+        (dir.to_owned(), id),
+        Password {
+            digest,
+            expires: store::now() + 300,
+        },
+    );
     Ok(data)
 }
 
+pub(super) fn restore(dir: &Path, bearer: &str, peer: Peer, code: &str) -> Result<Value> {
+    let secret = bearer.strip_prefix("PC.").context("desktop")?;
+    ensure!(key(secret));
+    let _guard = store::lock(dir)?;
+    let mut w = Workspace::recover(dir, code)?;
+    let session = format!("PC.{}.{}", w.id, secret);
+    add(&mut w.devices, &session, RETAIN);
+    w.peer = peer;
+    w.save(dir)?;
+    Ok(json!({"account":"PC","session":session,"rows":w.guest.rows(&accounts::Account::default())}))
+}
 pub(super) fn desktop(dir: &Path, bearer: &str, action: Action) -> Result<Value> {
-    let mut all = spaces()?;
-    let key = location(dir, bearer);
-    let space = all.get_mut(&key).context("inactive")?;
-    ensure!(space.owner.is_none());
+    let _guard = store::lock(dir)?;
+    let id = device_id(bearer)?;
+    let mut w = Workspace::load(dir, &id)?;
+    ensure!(w.owner.is_none() && ticket(&w.devices, bearer));
     match action {
         Action::Stop => {
-            all.remove(&key);
+            pending()?.remove(&(dir.to_owned(), id.clone()));
+            w.browsers.clear();
+            w.devices.retain(|t| !matches(&t.digest, bearer));
+            if w.devices.is_empty() && w.recovery.is_none() {
+                super::remove(&path(dir, &id)?)?
+            } else {
+                w.save(dir)?
+            }
             Ok(Value::Null)
         }
         Action::Sync { hosts } => {
-            if !hosts.is_empty() {
-                let mut next = space.guest.clone();
-                next.merge(hosts)?;
-                space.guest = next;
+            if w.guest.merge(hosts)? {
+                w.save(dir)?;
             }
-            Ok(json!({"account":"PC","rows":space.guest.rows(&accounts::Account::default())}))
+            Ok(json!({"account":"PC","rows":w.guest.rows(&accounts::Account::default())}))
         }
         _ => anyhow::bail!("unknown action"),
     }
@@ -123,58 +268,91 @@ pub(super) fn desktop(dir: &Path, bearer: &str, action: Action) -> Result<Value>
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Browser {
+    Resume,
     Login { password: String },
     Records,
     Logout,
+    Recovery,
+    Clear,
 }
 
 fn browser(dir: &Path, bearer: &str, action: Browser) -> Result<Value> {
-    let _lock = store::lock(dir)?;
-    let mut all = spaces()?;
+    let _guard = store::lock(dir)?;
     if let Browser::Login { password } = action {
-        ensure!(password.len() == 16 && spacelibre_web::identifier(&password));
-        let hash = quick_digest(&password);
-        let (_, space) = all
-            .iter_mut()
-            .find(|((d, _), w)| {
-                d == dir
-                    && w.password
-                        .as_ref()
-                        .is_some_and(|(secret, end)| *end > store::now() && *secret == hash)
-            })
-            .context("invalid")?;
-        space.password = None;
-        let mut data = space.view(dir)?;
-        let token = portal::random()?;
-        space.browser = Some(accounts::hash(&token));
+        let mut w = if password.len() == 16 && spacelibre_web::identifier(&password) {
+            let digest = quick_digest(&password);
+            let mut map = pending()?;
+            let key = map
+                .iter()
+                .find(|((d, _), p)| {
+                    d == dir
+                        && p.expires > store::now()
+                        && bool::from(p.digest.as_bytes().ct_eq(digest.as_bytes()))
+                })
+                .map(|(k, _)| k.clone())
+                .context("invalid")?;
+            map.remove(&key);
+            Workspace::load(dir, &key.1)?
+        } else {
+            Workspace::recover(dir, &password)?
+        };
+        let mut data = w.view(dir)?;
+        let token = format!("{}.{}", w.id, portal::random()?);
+        add(&mut w.browsers, &token, remember::MONTH);
+        w.save(dir)?;
         data["token"] = json!(token);
         return Ok(data);
     }
-    ensure!(bearer.len() == 43);
-    let hash = accounts::hash(bearer);
-    let (_, space) = all
-        .iter_mut()
-        .find(|((d, _), w)| d == dir && w.browser.as_ref() == Some(&hash))
-        .context("invalid")?;
+    let (id, _) = parts(bearer)?;
+    let mut w = Workspace::load(dir, id)?;
+    ensure!(ticket(&w.browsers, bearer));
     if matches!(action, Browser::Logout) {
-        space.browser = None;
+        w.browsers.retain(|t| !matches(&t.digest, bearer));
+        w.save(dir)?;
         return Ok(Value::Null);
     }
-    space.view(dir)
+    let mut data = w.view(dir)?;
+    if matches!(action, Browser::Recovery) {
+        ensure!(w.owner.is_none());
+        let secret = portal::random()?;
+        w.recovery = Some(accounts::hash(&secret));
+        w.save(dir)?;
+        data["recovery"] = json!(format!("{id}.{secret}"));
+    }
+    if matches!(action, Browser::Clear) {
+        ensure!(w.owner.is_none());
+        pending()?.remove(&(dir.to_owned(), id.to_owned()));
+        super::remove(&path(dir, id)?)?;
+        return Ok(Value::Null);
+    }
+    Ok(data)
 }
 
 pub async fn http(State(s): State<Service>, h: HeaderMap, Json(action): Json<Browser>) -> Response {
     if h.get(header::ORIGIN).is_none_or(|v| v != s.origin.as_str()) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let bearer = h
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.strip_prefix("Bearer "))
-        .unwrap_or_default()
-        .to_owned();
+    let bearer = remember::get(&s.origin, &h, remember::QUICK).unwrap_or_default();
+    let resume = matches!(action, Browser::Resume);
+    let exit = matches!(action, Browser::Logout | Browser::Clear);
+    let login = matches!(action, Browser::Login { .. });
     match storage(move || browser(&s.dir, &bearer, action)).await {
-        Ok(data) => ([("cache-control", "no-store")], Json(data)).into_response(),
+        Ok(mut data) => {
+            let token = data.as_object_mut().and_then(|m| m.remove("token"));
+            let mut r = ([("cache-control", "no-store")], Json(data)).into_response();
+            if exit || login {
+                let value = token.as_ref().and_then(Value::as_str).unwrap_or_default();
+                let age = if login { remember::MONTH } else { 0 };
+                r.headers_mut().insert(
+                    header::SET_COOKIE,
+                    remember::cookie(&s.origin, remember::QUICK, value, age)
+                        .parse()
+                        .unwrap(),
+                );
+            }
+            r
+        }
+        Err(_) if resume => ([("cache-control", "no-store")], Json(Value::Null)).into_response(),
         Err(_) => StatusCode::FORBIDDEN.into_response(),
     }
 }
@@ -243,19 +421,66 @@ mod tests {
         assert!(browser(dir, bearer, Browser::Records).is_err());
         let expired = password();
         issue(dir, &two, peer(), quick_digest(&expired))?;
-        spaces()?
-            .get_mut(&location(dir, &two))
+        pending()?
+            .get_mut(&(dir.to_owned(), device_id(&two)?))
             .unwrap()
-            .password
-            .as_mut()
-            .unwrap()
-            .1 = 0;
+            .expires = 0;
         assert!(login(dir, &expired).is_err());
-        spaces()?.get_mut(&location(dir, &two)).unwrap().expires = 0;
+        let mut space = Workspace::load(dir, &device_id(&two)?)?;
+        space.devices[0].expires = 0;
+        space.save(dir)?;
         assert!(desktop(dir, &two, Action::Sync { hosts: vec![] }).is_err());
         Ok(())
     }
 
+    #[test]
+    fn independent_browsers_and_new_desktop_recover_saved_records() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path();
+        let pc = format!("PC.{}", portal::random()?);
+        let code = password();
+        issue(dir, &pc, peer(), quick_digest(&code))?;
+        let first = login(dir, &code)?;
+        let session = first["token"].as_str().unwrap();
+        let sync = || {
+            serde_json::from_value::<Action>(json!({"op":"sync","hosts":[{"host":{"name":"Cloud","address":"demo.invalid","user":"one","port":22},"requests":[{"id":"req","date":1234}]}]})).unwrap()
+        };
+        desktop(dir, &pc, sync())?;
+        let secret = browser(dir, session, Browser::Recovery)?["recovery"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(browser(dir, &secret, Browser::Records).is_err());
+        pending()?.retain(|(d, _), _| d != dir);
+        assert_eq!(
+            browser(dir, session, Browser::Records)?["rows"][0]["visits"][0]["date"],
+            1234
+        );
+        let other = login(dir, &secret)?;
+        let tab = other["token"].as_str().unwrap();
+        assert_eq!(other["rows"][0]["host"]["name"], "Cloud");
+        browser(dir, session, Browser::Logout)?;
+        assert!(browser(dir, session, Browser::Records).is_err());
+        let two = restore(dir, &format!("PC.{}", portal::random()?), peer(), &secret)?;
+        let second = two["session"].as_str().unwrap();
+        assert_eq!(
+            desktop(dir, second, sync())?["rows"][0]["visits"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let raw = fs::read_to_string(path(dir, &device_id(&pc)?)?)?;
+        for value in [session, tab, &pc, &secret, second] {
+            assert!(!raw.contains(value));
+        }
+        browser(dir, tab, Browser::Recovery)?;
+        assert!(login(dir, &secret).is_err());
+        browser(dir, tab, Browser::Clear)?;
+        assert!(desktop(dir, second, sync()).is_err());
+        assert!(browser(dir, tab, Browser::Records).is_err());
+        Ok(())
+    }
     #[test]
     fn existing_pairing_does_not_grant_an_account_session() -> Result<()> {
         let tmp = tempfile::tempdir()?;

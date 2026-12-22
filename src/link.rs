@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{sync::Mutex, time::Duration};
 
-#[derive(Deserialize, serde::Serialize, PartialEq)]
+#[derive(Clone, Deserialize, serde::Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Profile {
     id: String,
@@ -24,6 +24,8 @@ struct Launch {
 struct Input {
     #[serde(default)]
     intent: String,
+    #[serde(default)]
+    recovery: String,
     profiles: Vec<Profile>,
     selected: Vec<Profile>,
     history: Vec<Launch>,
@@ -78,6 +80,13 @@ fn send(bearer: &str, action: &Action) -> Result<Vec<u8>> {
 }
 
 fn valid(value: &str) -> bool {
+    if let Some((id, secret)) = value.strip_prefix("PC.").and_then(|v| v.split_once('.')) {
+        return [id, secret].iter().all(|s| {
+            s.len() == 43
+                && s.bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+        });
+    }
     value.split_once('.').is_some_and(|(name, code)| {
         (1..=64).contains(&name.len())
             && code.len() == 43
@@ -100,8 +109,11 @@ struct Device {
     bearer: String,
     expires: u64,
     selected: Vec<Profile>,
+    #[serde(default)]
+    all: bool,
 }
 
+const PERSONAL_AGE: u64 = 180 * 86400;
 const QUICK_URL: &str = "https://termius.spacelibre.cn/quick";
 
 // The WebView never supplies a target or any part of the command line.
@@ -154,7 +166,7 @@ fn process(
     let mut pending = PROOF.try_lock().map_err(|_| anyhow::anyhow!("busy"))?;
     let mut input: Input = serde_json::from_value(payload)?;
     let mode = input.intent.as_str();
-    if matches!(mode, "begin" | "quick") {
+    if matches!(mode, "begin" | "quick" | "restore") {
         let mut random = [0; 32];
         SystemRandom::new()
             .fill(&mut random)
@@ -166,6 +178,40 @@ fn process(
             "linux" => Os::Linux,
             _ => anyhow::bail!("OS"),
         };
+        if mode == "restore" {
+            if path.try_exists()? {
+                let saved: Device = serde_json::from_value(vault::load(path)?)?;
+                ensure!(saved.bearer.starts_with("PC.") && saved.selected.is_empty() && !saved.all);
+            }
+            // A new machine gets its own device key. Never send that machine's
+            // local hosts until the user has approved a sync in this workspace.
+            ensure!(input.recovery.len() == 87 && valid(&format!("PC.{}", input.recovery)));
+            let id = input.recovery.split_once('.').context("code")?.0.to_owned();
+            let reply = send(
+                &format!("PC.{proof}"),
+                &Action::Restore {
+                    os,
+                    code: input.recovery,
+                },
+            )?;
+            let mut data: Snapshot = serde_json::from_slice(&reply)?;
+            let bearer = data.session.take().context("device")?;
+            ensure!(
+                data.account == "PC"
+                    && bearer == format!("PC.{id}.{proof}")
+                    && data.rows.iter().all(|r| r.host.valid())
+            );
+            let device = Device {
+                schema: 1,
+                bearer,
+                expires: now()? + PERSONAL_AGE,
+                selected: vec![],
+                all: false,
+            };
+            vault::save(path, &serde_json::to_value(device)?)?;
+            *pending = None;
+            return Ok(json!({"account":"PC","approved":[],"rows":data.rows,"all":false}));
+        }
         if mode == "quick" {
             *pending = None;
             let mut saved: Option<Device> = if path.try_exists()? {
@@ -188,7 +234,8 @@ fn process(
                 Device {
                     schema: 1,
                     bearer: format!("PC.{}", URL_SAFE_NO_PAD.encode(secret)),
-                    expires: now()? + 8 * 3600,
+                    expires: now()? + PERSONAL_AGE,
+                    all: false,
                     selected: vec![],
                 }
             };
@@ -212,11 +259,15 @@ fn process(
                 device.bearer.starts_with(&format!("{}.", data.account))
                     && data.rows.iter().all(|r| r.host.valid())
             );
-            device.expires = device.expires.min(data.expires);
+            device.expires = if device.bearer.starts_with("PC.") {
+                data.expires
+            } else {
+                device.expires.min(data.expires)
+            };
             device.selected.retain(|p| input.profiles.contains(p));
             vault::save(path, &serde_json::to_value(&device)?)?;
             return Ok(
-                json!({"account":data.account,"peer":data.peer,"quick":password,"approved":device.selected,"rows":data.rows}),
+                json!({"account":data.account,"peer":data.peer,"quick":password,"all":device.all,"approved":device.selected,"rows":data.rows}),
             );
         }
         let peer: Peer = serde_json::from_slice(&send(&proof, &Action::Begin { os })?)?;
@@ -242,30 +293,54 @@ fn process(
         let device = Device {
             schema: 1,
             bearer,
-            expires: now()? + 8 * 3600,
+            expires: now()? + 30 * 86400,
+            all: false,
             selected: vec![],
         };
         (data, device, true)
     } else {
-        ensure!(matches!(mode, "resume" | "select" | "refresh" | "stop"));
+        ensure!(matches!(
+            mode,
+            "resume" | "select" | "all" | "refresh" | "stop"
+        ));
         if !path.try_exists()? {
             return Ok(Value::Null);
         }
         let mut device: Device = serde_json::from_value(vault::load(path)?)?;
         if mode == "stop" || device.expires <= now()? {
-            std::fs::remove_file(path)?;
             if mode == "stop" {
-                send(&device.bearer, &Action::Stop)?;
+                let result = send(&device.bearer, &Action::Stop);
+                if let Err(e) = result
+                    && !matches!(
+                        e.downcast_ref::<ureq::Error>(),
+                        Some(ureq::Error::StatusCode(403))
+                    )
+                {
+                    return Err(e);
+                }
             }
+            std::fs::remove_file(path)?;
             return Ok(Value::Null);
         }
-        if mode != "select" {
+        if matches!(mode, "all" | "select") {
+            device.all = mode == "all";
+        }
+        if device.all {
+            input.selected = input.profiles.clone();
+        } else if mode != "select" {
             input.selected = std::mem::take(&mut device.selected);
         }
         let previous = input.selected.len();
         input.selected.retain(|p| input.profiles.contains(p));
-        let write = mode == "select" || input.selected.len() != previous;
+        let write = matches!(mode, "all" | "select")
+            || input.selected.len() != previous
+            || (device.all && input.selected != device.selected);
+        ensure!(input.selected.len() <= 100);
         let hosts = project(&input)?;
+        ensure!(hosts.iter().map(|u| u.requests.len()).sum::<usize>() <= 300);
+        for h in &hosts {
+            ensure!(h.host.valid());
+        }
         device.selected = input.selected;
         let reply = send(&device.bearer, &Action::Sync { hosts });
         if reply.as_ref().is_err_and(|e| {
@@ -292,7 +367,7 @@ fn process(
     if write {
         vault::save(path, &serde_json::to_value(&device)?)?;
     }
-    Ok(json!({"account":data.account,"rows":rows,"approved":device.selected}))
+    Ok(json!({"account":data.account,"rows":rows,"approved":device.selected,"all":device.all}))
 }
 #[test]
 fn only_approved_ssh_fields_leave_this_device() {
@@ -312,9 +387,49 @@ fn only_approved_ssh_fields_leave_this_device() {
     assert!(!valid("password"));
 }
 
+// These two tests drive the same process-wide pairing state as the single desktop window.
+#[cfg(all(windows, test))]
+static TEST_DEVICE: Mutex<()> = Mutex::new(());
+#[cfg(windows)]
+#[test]
+fn recover_on_another_machine_without_uploading_its_local_profiles() -> Result<()> {
+    let _guard = TEST_DEVICE.lock().unwrap();
+    let tmp = tempfile::tempdir()?;
+    let path = tmp.path().join("device.bin");
+    let id = "s".repeat(43);
+    let key = format!("{id}.{}", "k".repeat(43));
+    let profile = json!({"id":"unapproved","host":{"name":"Private","address":"hidden.invalid","user":"dev","port":22}});
+    let data = process(
+        &path,
+        json!({"intent":"restore","profiles":[profile],"selected":[],"history":[],"recovery":key}),
+        |bearer, action| {
+            let Action::Restore { code, .. } = action else {
+                anyhow::bail!("unexpected upload")
+            };
+            assert_eq!(code, &key);
+            let secret = bearer.strip_prefix("PC.").unwrap();
+            Ok(serde_json::to_vec(
+                &json!({"account":"PC","rows":[],"session":format!("PC.{id}.{secret}")}),
+            )?)
+        },
+    )?;
+    assert_eq!(data["approved"], json!([]));
+    assert!(!data.to_string().contains(&key));
+    process(
+        &path,
+        json!({"intent":"resume","profiles":[profile],"selected":[],"history":[]}),
+        |bearer, action| {
+            assert!(bearer.starts_with(&format!("PC.{id}.")));
+            assert!(matches!(action,Action::Sync{hosts} if hosts.is_empty()));
+            Ok(serde_json::to_vec(&json!({"account":"PC","rows":[]}))?)
+        },
+    )?;
+    Ok(())
+}
 #[cfg(windows)]
 #[test]
 fn resume_only_the_same_device_and_consent() -> Result<()> {
+    let _guard = TEST_DEVICE.lock().unwrap();
     let tmp = tempfile::tempdir()?;
     let path = tmp.path().join("device.bin");
     let token = format!("user.{}", "x".repeat(43));
@@ -348,7 +463,7 @@ fn resume_only_the_same_device_and_consent() -> Result<()> {
                 *code.borrow_mut() = digest.clone();
                 json!({"peer":{"os":os,"ip":"192.0.2.5"},"account":"user","rows":[],"expires":now()?+600})
             }
-            Action::Cancel => unreachable!(),
+            Action::Restore { .. } | Action::Cancel => unreachable!(),
         };
         Ok(serde_json::to_vec(&reply)?)
     };
@@ -384,6 +499,12 @@ fn resume_only_the_same_device_and_consent() -> Result<()> {
     call("refresh", "changed.invalid")?;
     call("resume", host)?;
     assert_eq!(*sizes.borrow(), vec![1, 1, 0, 0]);
+    assert_eq!(call("all", host)?["all"], true);
+    assert_eq!(
+        call("refresh", "new.invalid")?["approved"][0]["host"]["address"],
+        "new.invalid"
+    );
+    assert_eq!(call("select", host)?["all"], false);
     call("stop", host)?;
     assert!(!path.exists());
     Ok(())

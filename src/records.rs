@@ -80,6 +80,7 @@ pub struct Upload {
 pub enum Action {
     Begin { os: Os },
     Quick { os: Os, digest: String },
+    Restore { os: Os, code: String },
     Poll,
     Cancel,
     Sync { hosts: Vec<Upload> },

@@ -267,24 +267,6 @@ body {
 .saml-link:hover {
   border-color: var(--primaryOnLight);
 }
-.quick-workspace {
-  padding: clamp(22px, 3vw, 32px);
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  max-height: 74dvh;
-  overflow: auto;
-  overflow-wrap: anywhere;
-}
-.quick-workspace .sync-actions input {
-  flex: 1 1 130px;
-  min-width: 0;
-}
-.quick-workspace .sync-endpoint code {
-  user-select: text;
-}
 .quick-login input {
   width: 100%;
 }
@@ -293,6 +275,482 @@ body {
   white-space: normal;
   color: var(--dim);
 }
+.sync-brand {
+  display: none;
+}
+.quick-loading {
+  padding: 40px;
+  flex: 1;
+}
+.web-login:has(.quick-workspace) {
+  --gutter: clamp(16px, 2.5vw, 48px);
+  padding: 0;
+  background: var(--bg);
+  overflow: auto;
+}
+.web-login:has(.quick-workspace) > .web-top {
+  max-width: none;
+  margin: 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  padding: 10px var(--gutter);
+  flex: none;
+}
+.web-login:has(.quick-workspace) .sync-brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-inline-end: 12px;
+}
+.web-top .sync-brand img {
+  width: 148px;
+  display: block;
+}
+.sync-brand b {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 16px;
+  font:
+    700 16px Consolas,
+    monospace;
+}
+.web-login .signin:has(.quick-workspace) {
+  flex: 1 0 400px;
+  min-height: 0;
+  width: 100%;
+  margin: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+.signin:has(.quick-workspace) .brand-panel {
+  display: none;
+}
+.quick-workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--gutter);
+  overflow-wrap: anywhere;
+}
+.quick-workspace
+  :is(
+    .sync-heading,
+    .device-title,
+    .device-meta,
+    .host-tools,
+    .host-switch,
+    .host-search,
+    .sync-foot,
+    .sync-foot span,
+    .host-label,
+    .host-scope,
+    .recovery-copy
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.sync-heading,
+.host-tools,
+.sync-foot {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.sync-heading {
+  padding: 16px 0;
+}
+.quick-workspace .device-title {
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.signin .quick-workspace h1 {
+  margin: 0;
+  font-size: 24px;
+  letter-spacing: -0.025em;
+}
+.quick-workspace .device-meta {
+  color: var(--dim);
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.device-meta code {
+  font-size: 13px;
+  user-select: text;
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 10px;
+}
+.quick-workspace .sync-actions {
+  gap: 8px;
+}
+.signin .quick-workspace .sync-actions button {
+  min-height: 38px;
+  width: auto;
+}
+.sync-actions .sync-logout,
+.sync-foot .clear-sync {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--dim);
+}
+.sync-actions .sync-logout:hover,
+.sync-foot .clear-sync:hover {
+  color: var(--bad);
+  background: var(--panel);
+  border-color: var(--border);
+}
+.quick-workspace .recovery-copy {
+  margin-bottom: 16px;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.recovery-copy input {
+  font:
+    14px Consolas,
+    monospace;
+  flex: 1;
+  min-width: 160px;
+  max-width: 100%;
+}
+.host-tools {
+  padding: 10px 18px 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px 14px 0 0;
+}
+.quick-workspace .host-switch {
+  gap: 16px;
+  align-self: stretch;
+}
+.host-switch button {
+  border: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--dim);
+  box-shadow: none;
+  min-height: 48px;
+  height: auto;
+  padding: 2px 4px 11px;
+  font-weight: 600;
+  white-space: normal;
+}
+.host-switch button[aria-pressed="true"] {
+  color: var(--action);
+  border-bottom-color: var(--action);
+}
+.host-switch b,
+.host-log b {
+  background: var(--bg);
+  color: var(--dim);
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: 12px;
+  font-size: 12px;
+  text-align: center;
+}
+.host-switch [aria-pressed="true"] b,
+.host-log b {
+  background: var(--tint);
+  color: var(--action);
+}
+.quick-workspace .host-search {
+  padding-bottom: 10px;
+  gap: 8px;
+}
+.host-search label {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+.host-search label svg {
+  position: absolute;
+  inset-inline-start: 12px;
+  inset-block-start: 11px;
+  color: var(--dim);
+}
+.signin .host-search input {
+  min-height: 38px;
+  width: clamp(225px, 24vw, 450px);
+  padding-inline-start: 36px;
+  min-width: 0;
+}
+.host-search button {
+  height: 38px;
+  width: 38px;
+  flex: none;
+  padding: 0;
+}
+.host-grid {
+  flex: 1;
+  overflow: auto;
+  min-height: 160px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+  --host-layout: minmax(0, 1.1fr) minmax(0, 1.5fr) minmax(0, 1.25fr)
+    minmax(0, 1fr) minmax(96px, 0.65fr);
+}
+.host-columns,
+.host-grid .sync-row {
+  display: grid;
+  grid-template-columns: var(--host-layout);
+  gap: 20px;
+  padding: 9px 20px;
+  align-items: center;
+  min-width: 0;
+}
+.host-columns {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: color-mix(in srgb, var(--bg) 75%, var(--panel));
+  color: var(--dim);
+  font-weight: 600;
+  font-size: 13px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.host-grid .sync-row {
+  border: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  min-height: 56px;
+}
+.host-grid .sync-row:hover,
+.host-grid .sync-row:focus-within {
+  background: color-mix(in srgb, var(--tint) 58%, var(--panel));
+}
+.host-label span {
+  display: grid;
+  place-items: center;
+  background: var(--tint);
+  color: var(--action);
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex: none;
+}
+.host-label b {
+  font-size: 15px;
+}
+.host-addr {
+  user-select: text;
+  font:
+    14px/1.5 Consolas,
+    monospace;
+  min-width: 0;
+  text-align: match-parent;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.host-grid .host-log,
+.host-grid .host-log details {
+  color: var(--dim);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.host-log summary {
+  padding: 0;
+  color: var(--fg);
+}
+.host-log summary::marker {
+  color: var(--action);
+}
+.host-log summary:hover {
+  color: var(--action);
+}
+.host-log b {
+  display: inline-block;
+  vertical-align: middle;
+  line-height: 1.35;
+  margin-inline-start: 3px;
+}
+.host-log details > div {
+  max-height: 200px;
+  overflow: auto;
+  padding: 8px 0;
+}
+.host-grid .host-scope {
+  color: var(--dim);
+  font-size: 13px;
+  gap: 6px;
+}
+.host-scope svg {
+  flex: none;
+}
+.host-grid .granted {
+  color: var(--action);
+}
+.host-open {
+  justify-self: end;
+  color: var(--action);
+  font-weight: 600;
+  background: var(--tint);
+  border-color: transparent;
+  box-shadow: none;
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: 36px;
+}
+.host-open:hover {
+  color: var(--on);
+  background: var(--button);
+}
+.sync-empty {
+  display: grid;
+  justify-items: center;
+  padding: 64px 24px;
+  color: var(--dim);
+  text-align: center;
+}
+.quick-workspace .sync-foot {
+  font-size: 13px;
+  color: var(--dim);
+  margin-top: 0;
+  border: 0;
+  min-height: 44px;
+  padding-block: 4px;
+}
+.quick-workspace .sync-foot span {
+  gap: 7px;
+}
+.sync-foot .clear-sync {
+  font-size: 13px;
+}
+@media (max-width: 960px) {
+  .web-login:has(.quick-workspace) .portal-links {
+    display: none;
+  }
+  .host-grid {
+    --host-layout: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr)
+      minmax(0, 0.8fr) minmax(80px, 0.6fr);
+  }
+  .host-columns,
+  .host-grid .sync-row {
+    padding-inline: 14px;
+    gap: 12px;
+  }
+}
+@media (max-width: 760px) {
+  .web-login:has(.quick-workspace) {
+    --gutter: 12px;
+  }
+  .web-login:has(.quick-workspace) > .web-top {
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding-block: 8px;
+  }
+  .web-login:has(.quick-workspace) .web-options {
+    width: auto;
+    justify-content: flex-end;
+  }
+  .web-login:has(.quick-workspace) .sync-brand {
+    margin: 0;
+  }
+  .web-top .sync-brand img {
+    width: 110px;
+  }
+  .sync-brand b,
+  .sync-logout span,
+  .host-columns {
+    display: none;
+  }
+  .web-login:has(.quick-workspace) .web-options select {
+    width: min(23vw, 120px);
+  }
+  .web-login .signin:has(.quick-workspace) {
+    flex-basis: 510px;
+  }
+  .quick-workspace .sync-heading {
+    gap: 10px;
+    padding: 14px 0;
+  }
+  .quick-workspace .device-title {
+    gap: 8px 12px;
+  }
+  .signin .quick-workspace h1 {
+    font-size: 20px;
+  }
+  .quick-workspace .device-meta,
+  .device-meta code {
+    font-size: 12px;
+  }
+  .sync-heading .sync-actions {
+    width: 100%;
+  }
+  .sync-actions .sync-logout {
+    margin-inline-start: auto;
+  }
+  .quick-workspace .host-tools {
+    padding: 0 12px;
+    gap: 0;
+  }
+  .quick-workspace .host-search {
+    width: 100%;
+    padding: 10px 0 0;
+    order: -1;
+  }
+  .signin .host-search input {
+    width: 100%;
+  }
+  .quick-workspace .host-switch {
+    gap: 10px;
+  }
+  .host-switch button {
+    padding: 10px 2px 8px;
+    min-height: 44px;
+  }
+  .host-grid .sync-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label action" "address address" "history history" "scope scope";
+    padding: 14px;
+    gap: 5px 8px;
+  }
+  .host-label {
+    grid-area: label;
+  }
+  .host-label span {
+    width: 30px;
+    height: 30px;
+  }
+  .host-addr {
+    grid-area: address;
+  }
+  .host-open {
+    grid-area: action;
+  }
+  .host-log {
+    grid-area: history;
+  }
+  .host-scope {
+    grid-area: scope;
+  }
+  .quick-workspace .sync-foot {
+    gap: 2px 8px;
+  }
+  .sync-foot .clear-sync {
+    padding-inline: 0;
+  }
+}
+@media (max-width: 460px) {
+  .web-login:has(.quick-workspace) .web-options select {
+    width: 20vw;
+  }
+  .host-switch button svg {
+    display: none;
+  }
+}
+
 .signin h1 {
   font-size: 26px;
   margin: 0 0 8px;

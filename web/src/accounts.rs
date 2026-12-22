@@ -93,6 +93,12 @@ pub fn hash(token: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(token))
 }
 impl Account {
+    pub fn privileged_session(&self) -> bool {
+        self.portal_admin
+            || self.totp.is_some()
+            || self.support_agent
+            || !self.managed_keys.is_empty()
+    }
     pub fn new_token(token: &str) -> Self {
         Self {
             token_hash: hash(token),

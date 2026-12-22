@@ -15,6 +15,7 @@ mod mirror;
 mod portal;
 #[path = "../../src/records.rs"]
 mod records;
+mod remember;
 mod services;
 mod store;
 mod support;
@@ -23,7 +24,7 @@ mod terminal;
 #[path = "../../updates/mod.rs"]
 mod updates;
 mod vanta;
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use axum::{
     Router,
     extract::{
@@ -136,13 +137,14 @@ async fn upgrade(
     let Ok(permit) = service.capacity.clone().try_acquire_owned() else {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     };
+    let saved = remember::get(&service.origin, &headers, remember::LOGIN);
     let identity = federation::consume(&service, &headers)
         .or_else(|| api::sso(&service, &headers).map(|mail| (mail, u64::MAX)));
     ws.max_message_size(100_000)
         .max_frame_size(100_000)
         .on_upgrade(move |socket| async move {
             let _permit = permit;
-            let _ = session(socket, service, identity).await;
+            let _ = session(socket, service, identity, saved).await;
         })
 }
 
@@ -178,22 +180,38 @@ async fn session(
     mut ws: WebSocket,
     service: Service,
     identity: Option<(String, u64)>,
+    saved: Option<String>,
 ) -> Result<()> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let Some(Ok(Message::Text(text))) = timeout(Duration::from_secs(8), ws.recv()).await? else {
         bail!("Login required")
     };
-    let credentials: Login = serde_json::from_str(&text)?;
-    let deadline = identity.as_ref().map_or(u64::MAX, |(_, t)| *t);
+    let resume =
+        serde_json::from_str::<serde_json::Value>(&text)? == serde_json::json!({"resume":true});
+    let saved = if resume {
+        Some(saved.context("Browser login required")?)
+    } else {
+        None
+    };
+    let deadline = if resume {
+        u64::MAX
+    } else {
+        identity.as_ref().map_or(u64::MAX, |(_, t)| *t)
+    };
     ensure!(deadline > store::now());
-    let account = credentials.account.clone();
     let auth_service = service.clone();
-    let account_data = storage(move || {
-        api::login(
+    let ticket = saved.clone();
+    let (account, account_data) = storage(move || {
+        if let Some(t) = ticket {
+            return remember::redeem(&auth_service.dir, &t);
+        }
+        let credentials: Login = serde_json::from_str(&text)?;
+        let user = api::login(
             &auth_service,
             &credentials,
             identity.as_ref().map(|(m, _)| m.as_str()),
-        )
+        )?;
+        Ok((credentials.account, user))
     })
     .await?;
     let fingerprint = account_data.fingerprint()?;
@@ -238,9 +256,16 @@ async fn session(
         let dir = service.dir.clone();
         let user = account.clone();
         let fingerprint = fingerprint.clone();
+        let ticket = saved.clone();
         storage(move || {
             ensure!(deadline > store::now());
-            let fresh = accounts::read(&dir, &user)?;
+            let fresh = if let Some(t) = ticket {
+                let (name, a) = remember::redeem(&dir, &t)?;
+                ensure!(name == user);
+                a
+            } else {
+                accounts::read(&dir, &user)?
+            };
             ensure!(fresh.enabled() && fresh.fingerprint()? == fingerprint);
             if let Some(target) = start {
                 if fresh.managed_keys.contains(&target) {
@@ -456,6 +481,7 @@ async fn run() -> Result<()> {
         .route("/session", get(upgrade))
         .route("/api/v1/version", get(version))
         .route("/api/v1/register", post(portal::register))
+        .route("/api/v1/session", post(remember::http))
         .route("/api/v1/quick", post(desktop::quick::http))
         .route("/mcp", post(portal::http))
         .route("/api/v1/hosts", post(api::hosts))

@@ -8,9 +8,9 @@ The 2026-12-21 review used [Termius workspaces](https://termius.com/blog/workspa
 
 ## Desktop pairing and records
 
-Select [Device sync](web.md#device-sync) to open the default browser and paste a one-time password. The read-only browser view works without registration. New devices have a temporary space. A paired desktop keeps its selected hosts. Use standard sign-in for gateway SSH and account management. Windows uses ShellExecuteW on a fixed HTTPS URL, macOS uses open and Linux uses xdg-open. Clipboard or browser restrictions can require manual copying or navigation.
+[Device sync](web.md#device-sync) opens the default browser. First sign-in uses one password without an invitation. Reopening an active desktop link leaves the clipboard untouched. Choose automatic synchronization for all current and future SSH hosts or approve specific profiles. The desktop protects its key and choice in `device.bin`. Recover a personal space with its private recovery code. Web SSH uses the gateway account's own grant. Windows uses ShellExecuteW on a fixed HTTPS URL, macOS uses open and Linux uses xdg-open. A blocked clipboard or browser can require manual copying or navigation.
 
-Rust tests cover credentials and scope. Desktop UI tests verify the password copy request precedes the fixed browser action. Chromium covers automatic submission, replay, logout, anonymous synchronization and narrow RTL layout. These tests do not control the user's default browser or clipboard.
+Rust tests cover credentials, automatic sync, restoration and revocation. The desktop UI tests copy and launch requests. Chromium covers remembered sessions, another browser, logout, denial of ungranted hosts, SSH through a disposable local gateway and narrow RTL layout. No control of the user's clipboard or default browser is needed for these tests.
 
 ## Rust website services
 

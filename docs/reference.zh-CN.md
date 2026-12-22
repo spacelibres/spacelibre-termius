@@ -2,7 +2,7 @@
 
 [English](reference.md) · **简体中文**
 
-源码版本 `0.0.48`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
+源码版本 `0.0.49`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
 
 ## 桌面端与更新
 
@@ -78,6 +78,7 @@ spacelibre-gateway [command] [arguments...]
 | GET | `/session` | `upgrade` |
 | GET | `/api/v1/version` | `version` |
 | POST | `/api/v1/register` | `portal::register` |
+| POST | `/api/v1/session` | `remember::http` |
 | POST | `/api/v1/quick` | `desktop::quick::http` |
 | POST | `/mcp` | `portal::http` |
 | POST | `/api/v1/hosts` | `api::hosts` |

@@ -231,7 +231,32 @@ try {
   await page.locator(".portal-content [role=alert]").waitFor();
   await page.keyboard.press("Escape");
   await page.reload();
+  await page.locator(".portal-admin").waitFor();
+  const operatorCookie = (await page.context().cookies()).find(
+    (c) => c.name === "sl-login",
+  );
+  assert.ok(
+    operatorCookie?.httpOnly &&
+      operatorCookie.sameSite === "Strict" &&
+      operatorCookie.expires > Date.now() / 1000,
+  );
+  await page.locator("button[title='Sign out']").click();
+  await page.locator("input[name=account]").waitFor();
+  const revoked = await fetch(url + "/api/v1/session", {
+    method: "POST",
+    headers: {
+      Origin: url,
+      Cookie: "sl-login=" + operatorCookie.value,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ op: "resume" }),
+  });
+  assert.equal(revoked.status, 200);
+  assert.equal((await revoked.json()).account, "");
+  await page.reload();
   await signIn("member", member);
+  await page.reload();
+  await page.locator(".portal-mcp").waitFor();
   assert.equal(await page.locator(".portal-admin").count(), 0);
   const denied = await page.evaluate(
     (token) =>
@@ -318,15 +343,118 @@ try {
               user: "me",
               port: 2222,
             },
-            requests: [{ id: "e", date: 123456 }],
+            requests: [{ id: "e", date: Date.now() - 720000 }],
           },
         ],
       })
     ).status,
     200,
   );
-  await fresh.locator(".quick-workspace button").last().click();
+  await fresh.locator(".sync-refresh").click();
   await fresh.getByText("me@guest.invalid:2222").waitFor();
+  await fresh.reload();
+  await fresh.getByText("me@guest.invalid:2222").waitFor();
+  await fresh.goto(url);
+  await fresh.getByText("me@guest.invalid:2222").waitFor();
+  const ticket = (await fresh.context().cookies()).find(
+    (c) => c.name === "sl-sync",
+  );
+  assert.ok(
+    ticket?.httpOnly &&
+      ticket.sameSite === "Strict" &&
+      ticket.expires > Date.now() / 1000 + 29 * 86400,
+  );
+  assert.equal(
+    await fresh.evaluate(() => document.cookie.includes("sl-sync")),
+    false,
+  );
+  fresh.on("dialog", (d) => d.accept());
+  await fresh.locator(".recovery").click();
+  const recovery = await fresh.locator("[name=recovery]").inputValue();
+  assert.equal(recovery.length, 87);
+  const second = await browser.newPage({ locale: "en-US" });
+  await second.goto(url + "/quick");
+  await second.locator("[name=quickPassword]").fill(recovery);
+  await second.getByText("me@guest.invalid:2222").waitFor();
+  await second.locator(".sync-row summary").waitFor();
+  await second.locator(".sync-row button").click();
+  await second.locator("input[name=account]").fill("member");
+  await second.locator("input[name=token]").fill(member);
+  await second.locator("form button.primary").click();
+  await second.locator(".endpoint").waitFor();
+  assert.equal(await second.locator(".panes").count(), 0);
+  await second.goto(url + "/quick");
+  await second.locator(".sync-row").waitFor();
+  await second.locator(".sync-logout").click();
+  await second.locator("input[name=quickPassword]").waitFor();
+  await second.close();
+  await fresh.reload();
+  await fresh.getByText("me@guest.invalid:2222").waitFor();
+  const catalog = [
+    "Production API",
+    "Build runner",
+    "Metrics",
+    "Database replica",
+    "Backup NAS",
+    "Documentation",
+    "Edge router",
+    "QA sandbox",
+    "Demo",
+    "Monitoring",
+    "Staging",
+    "Worker",
+  ].map((name, i) => ({
+    host: {
+      name,
+      user: ["ops", "build", "dev"][i % 3],
+      address:
+        [
+          "api",
+          "build",
+          "metrics",
+          "db",
+          "backup",
+          "docs",
+          "edge",
+          "qa",
+          "demo",
+          "monitor",
+          "staging",
+          "worker",
+        ][i] + ".example.org",
+      port: i % 3 ? 22 : 2200,
+    },
+    requests: Array.from({ length: 1 + (i % 4) }, (_, j) => ({
+      id: "r-" + i + "-" + j,
+      date: Date.now() - (i + 1) * 75000 - j * 3600000,
+    })),
+  }));
+  assert.equal((await desktop(pc, { op: "sync", hosts: catalog })).status, 200);
+  await fresh.locator(".sync-refresh").click();
+  await fresh.getByText("Build runner", { exact: true }).waitFor();
+  assert.equal(await fresh.locator(".sync-row").count(), 13);
+  assert.equal(await fresh.locator(".brand-panel").isVisible(), false);
+  const grid = fresh.locator(".host-grid");
+  const wide = await grid.boundingBox();
+  assert.ok(wide.width >= 1280 * 0.92 && wide.height >= 820 * 0.65);
+  await fresh.mouse.move(0, 0);
+  await fresh.waitForTimeout(200);
+  await fresh.screenshot({ path: "output/playwright/recovered-hosts.png" });
+  await fresh.locator(".host-switch button").last().click();
+  assert.equal(await fresh.locator(".sync-row").count(), 31);
+  await fresh.locator(".host-search input").fill("build.example");
+  assert.equal(await fresh.locator(".sync-row").count(), 2);
+  await fresh.locator(".host-search input").fill("");
+  await fresh.locator(".host-switch button").first().click();
+  await fresh.locator(".sync-row summary").first().click();
+  await fresh.locator(".web-options button").click();
+  await fresh.waitForFunction(
+    () => document.documentElement.dataset.mode === "dark",
+  );
+  await fresh.waitForTimeout(240);
+  await fresh.screenshot({ path: "output/playwright/recovered-dark.png" });
+  await fresh.locator(".web-options button").click();
+  await fresh.locator(".sync-row summary").first().click();
   await fresh.setViewportSize({ width: 390, height: 844 });
   await fresh.locator("select[name=language]").selectOption("ar");
   await fresh.waitForFunction(() => document.documentElement.dir === "rtl");
@@ -335,11 +463,35 @@ try {
       .locator(".quick-workspace")
       .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
   );
+  assert.ok(
+    await grid.evaluate(
+      (e) =>
+        e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight > e.clientHeight,
+    ),
+  );
+  await fresh.mouse.move(0, 0);
+  await fresh.waitForTimeout(200);
   await fresh.screenshot({ path: "output/playwright/quick-mobile.png" });
-  await fresh.locator(".quick-workspace button").first().click();
+  await fresh.locator(".sync-logout").click();
   await input.waitFor();
   await input.fill(password);
   await fresh.locator(".quick-login [role=alert]").waitFor();
+  await fresh.reload();
+  await fresh.locator("input[name=quickPassword]").waitFor();
+  assert.equal(
+    (
+      await fetch(url + "/api/v1/quick", {
+        method: "POST",
+        headers: {
+          Origin: url,
+          Cookie: "sl-sync=" + ticket.value,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ op: "records" }),
+      })
+    ).status,
+    403,
+  );
   await fresh.close();
   assert.equal((await desktop(pc, { op: "stop" })).status, 200);
   const proof = randomBytes(32).toString("base64url");
@@ -380,6 +532,15 @@ try {
       await desktop(device.session, {
         op: "sync",
         hosts: [{ host: { ...host, key: "never" }, requests: [] }],
+      })
+    ).status,
+    422,
+  );
+  assert.equal(
+    (
+      await desktop(device.session, {
+        op: "sync",
+        hosts: [{ host: { ...host, port: 0 }, requests: [] }],
       })
     ).status,
     422,

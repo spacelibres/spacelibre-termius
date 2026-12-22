@@ -49,6 +49,16 @@ fn endpoint(t: &Target) -> Host {
     }
 }
 
+// Reject a malformed or over-quota upload without invalidating a valid device.
+#[derive(Debug)]
+struct InvalidUpload;
+impl std::fmt::Display for InvalidUpload {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Invalid sync upload")
+    }
+}
+impl std::error::Error for InvalidUpload {}
+
 impl Book {
     fn load(path: &Path) -> Result<Self> {
         if !path.try_exists()? {
@@ -58,6 +68,10 @@ impl Book {
     }
 
     fn merge(&mut self, uploads: Vec<Upload>) -> Result<bool> {
+        self.merge_checked(uploads).context(InvalidUpload)
+    }
+
+    fn merge_checked(&mut self, uploads: Vec<Upload>) -> Result<bool> {
         ensure!(
             uploads.len() <= 100 && uploads.iter().map(|u| u.requests.len()).sum::<usize>() <= 300
         );
@@ -65,7 +79,12 @@ impl Book {
         for Upload { host, requests } in uploads {
             ensure!(host.valid());
             let k = key(&host);
-            if !self.hosts.iter().any(|h| h.same(&host)) {
+            if let Some(existing) = self.hosts.iter_mut().find(|h| h.same(&host)) {
+                if existing.name != host.name {
+                    existing.name = host.name;
+                    changed = true;
+                }
+            } else {
                 ensure!(self.hosts.len() < 100);
                 self.hosts.push(host);
                 changed = true;
@@ -224,16 +243,11 @@ pub fn manage(dir: &Path, name: &str, account: &Account, op: &str, code: &str) -
     }
 }
 
-// Recording follows the linked session lifetime. Never block SSH on a corrupt record file.
+// Browser-only accounts also retain their SSH request history. Never block SSH on a corrupt record file.
 pub fn record(dir: &Path, name: &str, account: &Account, id: &str) -> Result<()> {
-    let session = dir.join(format!("device-{name}.json"));
-    if !session.try_exists()? {
-        return Ok(());
-    }
     let _lock = store::lock(dir)?;
-    if portal::active(&session, name, account)?.is_none() {
-        return Ok(());
-    }
+    let current = accounts::read(dir, name)?;
+    ensure!(current.enabled() && current.fingerprint()? == account.fingerprint()?);
     let target = account
         .targets
         .iter()
@@ -294,7 +308,13 @@ fn handshake(dir: &Path, proof: &str, action: Action, ip: std::net::IpAddr) -> R
     store::audit(dir, &name, "desktop.pair", "")?;
     let session = dir.join(format!("device-{name}.json"));
     quick::revoke(dir, &name)?;
-    let token = portal::issue(&session, &name, &account, 8 * 3600, Some(peer))?;
+    let token = portal::issue(
+        &session,
+        &name,
+        &account,
+        crate::remember::MONTH,
+        Some(peer),
+    )?;
     Ok(json!({"account":name,"session":format!("{name}.{token}"),"rows":book.rows(&account)}))
 }
 
@@ -304,6 +324,9 @@ fn exchange(dir: &Path, bearer: &str, action: Action, ip: std::net::IpAddr) -> R
     }
     if let Action::Quick { os, digest } = action {
         return quick::issue(dir, bearer, crate::records::Peer { os, ip }, digest);
+    }
+    if let Action::Restore { os, code } = action {
+        return quick::restore(dir, bearer, crate::records::Peer { os, ip }, &code);
     }
     if bearer.starts_with("PC.") {
         return quick::desktop(dir, bearer, action);
@@ -361,6 +384,13 @@ pub async fn http(
     };
     match storage(move || exchange(&s.dir, &bearer, action, ip)).await {
         Ok(v) => ([("cache-control", "no-store")], Json(v)).into_response(),
+        Err(e) if e.is::<InvalidUpload>() => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
+        Err(e)
+            if e.downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() != std::io::ErrorKind::NotFound) =>
+        {
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
         Err(_) => StatusCode::FORBIDDEN.into_response(),
     }
 }
