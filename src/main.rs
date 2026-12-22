@@ -3,6 +3,8 @@
 mod activate;
 mod askpass;
 mod hello;
+mod link;
+mod records;
 #[path = "../updates/mod.rs"]
 mod updates;
 use spacelibre_termius::i18n::tr;
@@ -228,6 +230,17 @@ impl App {
             "engine" => {
                 let proxy = self.proxy.clone();
                 thread::spawn(move || reply(&proxy, r.rid, spacelibre_termius::engine::report()));
+            }
+            "desktopLink" => {
+                let proxy = self.proxy.clone();
+                let path = self.path.with_file_name("device.bin");
+                thread::spawn(move || {
+                    reply(
+                        &proxy,
+                        r.rid,
+                        link::run(&path, r.payload).map_err(|_| anyhow::anyhow!(tr("Failed"))),
+                    );
+                });
             }
             "updates" => {
                 let proxy = self.proxy.clone();

@@ -1231,6 +1231,68 @@ dialog footer button,
 .palette button {
   min-height: 58px;
 }
+.sync-view,
+.sync-list,
+.sync-endpoint,
+.sync-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.sync-view {
+  max-width: 860px;
+  gap: 20px;
+}
+.sync-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.sync-actions button,
+.portal-launch .sync-actions button {
+  flex: none;
+  white-space: normal;
+  min-height: 36px;
+  height: auto;
+}
+.sync-endpoint {
+  flex: 1 1 160px;
+  gap: 3px;
+}
+.sync-view small,
+.sync-list small,
+.sync-endpoint code {
+  color: var(--dim);
+}
+.sync-row,
+.sync-option {
+  border-top: 1px solid var(--border);
+  padding-block: 12px 2px;
+}
+.sync-row {
+  gap: 7px;
+}
+.sync-row details {
+  line-height: 1.8;
+  font-size: 14px;
+}
+.sync-row summary,
+.sync-option {
+  cursor: pointer;
+}
+.sync-option {
+  flex-direction: row;
+}
+.sync-view input[name="pair"] {
+  font: 18px monospace;
+  user-select: text;
+  width: min(320px, 100%);
+}
+.sync-view [role="alert"] {
+  color: var(--bad);
+}
 .sessionbar select {
   max-width: 210px;
 }

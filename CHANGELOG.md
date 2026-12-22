@@ -4,6 +4,16 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.47] - 2026-12-22
+
+### Pair desktops and sync selected SSH hosts and connection requests
+
+- Generate a single-use password on the desktop. Confirm OS and source IP on the signed-in site. Resume a protected, time-limited pairing after restart. Merge selected SSH hosts and request times by user, address and port with separate gateway grants, revocation and clearing.
+
+### Verification
+
+- Passed focused Rust tests for peer information, single redemption, consent, Windows protected restart, account isolation, merging and revocation. Passed the Windows release suite, including 23 locales, WASM, MCP, SSH/SFTP, mobile HTTPS, and separate isolated NSIS setup, launch and uninstall. Used disposable accounts. Hosted CI, site activation and upgrade checks await publication. No Windows publisher signature, Apple notarization or physical mobile acceptance.
+
 ## [0.0.46] - 2026-12-22
 
 ### Preserve website installer names and dark navigation contrast

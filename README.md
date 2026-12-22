@@ -10,6 +10,12 @@ Administrators can [bind a dedicated SSH key](docs/web.md#managed-ssh-identities
 
 The Linux [website services](docs/updates.md) run directly from the Rust gateway. The GitHub hook and the SSH service have separate accounts. No Python runtime is required on the gateway. See [implementation boundaries](docs/maintenance.md) for WebView, WASM, mobile and development tools.
 
+## Pair a desktop
+
+1. In the desktop sidebar, select **Device sync → Generate password**. In [your signed-in browser](https://termius.spacelibre.cn/), open **Device sync**, paste the single-use password within five minutes and select **Pair desktop**. Compare the OS and IP shown on both screens before accepting. Never approve a password sent by someone else.
+2. Confirm the account on the desktop. Check only the saved SSH profiles you want and select **Sync selected**. Expand **Connection history** to see PC and Web requests together. **Add host** saves a new local profile without touching an existing one. Use **Connect** with your local identity. The website still needs an explicit gateway grant.
+3. **Stop sync** revokes the link. **Clear synced data** on the site also erases the personal copies. Local originals and gateway grants remain. [Limits and privacy](docs/web.md#device-sync).
+
 ## Website and operator skills
 
 Open [termius.spacelibre.cn](https://termius.spacelibre.cn) for invited registration, SSH login, team and host grants and MCP access. Administrators can add a host, create a team and inspect a member’s grants from **User management**. Catalog changes require signing in again. The mobile launcher starts with this editable HTTPS address. A person with access to the gateway can see terminal data. Use only gateways you trust. Desktop connections remain local. See [registration and MCP](docs/web.md).
@@ -84,7 +90,7 @@ To copy between two servers, choose a saved SSH host on the left. Check both acc
 
 Each desktop installer includes a gateway. Open **spacelibre SSH Web** on Windows, choose `1` to add an account, `2` to grant a host and `3` to serve the [local login page](http://127.0.0.1:8787). The [gateway guide](docs/web.md) covers other platforms, HTTPS, SAML, TOTP, shared sessions, team access, encrypted text and log vaults, auditing and [mobile clients](docs/web.md#mobile-clients).
 
-The Rust WebAssembly client uses xterm.js. The gateway runs OpenSSH and can see terminal input and passwords. Only deploy it in a trusted environment. Desktop hosts and credentials stay local. [Optional services](docs/web.md#optional-services) include Ansible inventory, cloud synchronization, Vanta, Ollama, OpenAI, Stripe and support tickets.
+The Rust WebAssembly client uses xterm.js. The gateway runs OpenSSH and can see terminal input and passwords. Only deploy it in a trusted environment. Desktop hosts stay local unless selected for sync. Credentials remain on the device. [Optional services](docs/web.md#optional-services) include Ansible inventory, cloud synchronization, Vanta, Ollama, OpenAI, Stripe and support tickets.
 
 ## Automatic updates
 

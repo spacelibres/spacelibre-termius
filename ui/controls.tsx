@@ -194,5 +194,73 @@ export function actions(close: () => void, submit = tr("Save")) {
     </footer>
   );
 }
+export type SyncHost = {
+  name: string;
+  address: string;
+  user: string;
+  port: number;
+};
+export type SyncRow = {
+  host: SyncHost;
+  matched?: string;
+  grant?: string;
+  local: boolean;
+  visits: { date: number; web: boolean }[];
+};
+export function Endpoint({ host }: { host: SyncHost }) {
+  return (
+    <span class="sync-endpoint">
+      <b dir="auto">{host.name}</b>
+      <code dir="ltr">
+        {host.user && host.user + "@"}
+        {host.address.includes(":") ? "[" + host.address + "]" : host.address}:
+        {host.port}
+      </code>
+    </span>
+  );
+}
+export function DeviceRows({
+  rows,
+  action,
+}: {
+  rows: SyncRow[];
+  action: (row: SyncRow) => ComponentChildren;
+}) {
+  return (
+    <section class="sync-list">
+      <strong>
+        {tr("Hosts")} · {rows.length}
+      </strong>
+      {rows.map((row) => (
+        <article
+          class="sync-row"
+          key={JSON.stringify([row.host.address, row.host.port, row.host.user])}
+        >
+          <div class="sync-actions">
+            <Endpoint host={row.host} />
+            {action(row)}
+          </div>
+          <small>
+            {row.local && "PC · "}
+            {row.grant ? "Web · " + row.grant : tr("Requires a host grant")}
+          </small>
+          {row.visits.length > 0 && (
+            <details>
+              <summary>
+                {tr("Connection history")} · {row.visits.length} ·{" "}
+                {formatDate(row.visits[0].date)}
+              </summary>
+              {row.visits.map((v) => (
+                <div>
+                  <bdi>{v.web ? "Web" : "PC"}</bdi> · {formatDate(v.date)}
+                </div>
+              ))}
+            </details>
+          )}
+        </article>
+      ))}
+    </section>
+  );
+}
 export const formatDate = (date: number) =>
   new Date(date).toLocaleString(currentLocale(), { hour12: false });

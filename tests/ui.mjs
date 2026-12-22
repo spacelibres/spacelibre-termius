@@ -80,6 +80,34 @@ try {
                   },
                 ]
               : null;
+        if (op === "desktopLink") {
+          if (payload.intent === "begin")
+            result = {
+              code: "demo-00000000000",
+              peer: { os: "Windows", ip: "192.0.2.1" },
+            };
+          if (["poll", "refresh", "select"].includes(payload.intent)) {
+            if (payload.intent === "select")
+              window.sentProfiles = payload.selected;
+            result = {
+              account: "alice",
+              approved: window.sentProfiles || [],
+              rows: [
+                {
+                  grant: "web",
+                  local: false,
+                  host: {
+                    name: "Web",
+                    user: "user",
+                    address: "server.invalid",
+                    port: 22,
+                  },
+                  visits: [{ date: 1700000000000, web: true }],
+                },
+              ],
+            };
+          }
+        }
         if (op === "updates") {
           window.updateState ??= { auto: true, stage: "current", version: "" };
           if (payload === "on" || payload === "off")
@@ -178,6 +206,23 @@ try {
   await page.reload();
   await page.getByText("dev@127.0.0.1:2202").waitFor();
   await shot("hosts");
+  await nav("设备同步");
+  await btn("生成密码").click();
+  await page.getByText(/Windows · IP 192.0.2.1/).waitFor();
+  await page.locator(".sync-option input").waitFor({ timeout: 10000 });
+  await page.locator(".sync-option input").check();
+  await btn("同步所选主机 · 1").click();
+  await page.waitForFunction(() => window.sentProfiles?.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.sentProfiles[0].host), {
+    name: "本地测试机",
+    user: "dev",
+    address: "127.0.0.1",
+    port: 2202,
+  });
+  await page.getByText("user@server.invalid:22").waitFor();
+  await shot("sync-desktop");
+  await btn("停止同步").click();
+  await nav("主机");
   await checkLanguages(page, shot);
   await page.setViewportSize({ width: 1280, height: 820 });
   await btn("浏览 SFTP").click();

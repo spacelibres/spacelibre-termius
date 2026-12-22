@@ -66,6 +66,7 @@ import {
   id,
   quick,
   parseConfig,
+  newHost,
   upsert,
   type Host,
   type Vault,
@@ -84,6 +85,7 @@ import { Files } from "./files";
 import { Divider } from "./divider";
 import { Updates, useUpdateRestart } from "./updates";
 import { Journal, Composer } from "./journal";
+import { DeviceRows, Endpoint, type SyncHost, type SyncRow } from "./controls";
 declare const __VERSION__: string;
 interface KnownHost {
   host: string;
@@ -102,6 +104,7 @@ const getPages = () =>
     known: [tr("Known hosts"), ShieldCheck],
     history: [tr("Connection history"), History],
     logs: [tr("Session logs"), ScrollText],
+    devices: [tr("Device sync"), FolderSync],
     settings: [tr("Settings"), Settings],
   }) satisfies Record<string, [string, IconNode]>;
 type Page = keyof ReturnType<typeof getPages>;
@@ -160,7 +163,25 @@ function Locked({
     </dialog>
   );
 }
+type SyncProfile = { id: string; host: SyncHost };
+type Linked = { account: string; rows: SyncRow[] };
+function syncProfiles(v: Vault): SyncProfile[] {
+  return v.hosts
+    .filter((h) => h.protocol === "ssh")
+    .map((h) => {
+      const { name, address, user, port } = effective(v, h);
+      return { id: h.id, host: { name, address, user, port } };
+    });
+}
+
 function App({ vault }: { vault: Vault }) {
+  const [linked, link] = useState<Linked>();
+  const [selected, selectDevices] = useState<SyncProfile[]>([]);
+  const [approved, approve] = useState<SyncProfile[]>([]);
+  const [syncError, setSyncError] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const working = useRef(false);
+  const [lastSync, setLastSync] = useState(0);
   const [locked, lock] = useState(false);
   const [v, set] = useState(vault);
   const ref = useRef(vault);
@@ -241,6 +262,75 @@ function App({ vault }: { vault: Vault }) {
       .then(() => setError(""))
       .catch((e) => setError(errorText(e)));
   }
+  const [password, setPassword] = useState("");
+  const [peer, setPeer] = useState<{ ip: string; os: string }>();
+  async function syncDevices(
+    intent:
+      "begin" | "poll" | "cancel" | "resume" | "refresh" | "select" | "stop",
+  ) {
+    if (working.current || locked) return;
+    working.current = true;
+    setSyncing(true);
+    const current = ref.current;
+    try {
+      const data = await call<
+        | (Linked & {
+            code?: string;
+            approved: SyncProfile[];
+            peer?: { ip: string; os: string };
+          })
+        | null
+      >("desktopLink", {
+        profiles: syncProfiles(current),
+        intent,
+        selected: intent === "select" ? selected : [],
+        history: current.history
+          .filter((r) => r.kind === "ssh" && r.hostId)
+          .map(({ id, date, hostId }) => ({ id, date, hostId })),
+      });
+      setPassword(data?.code || "");
+      if (data?.peer) setPeer(data.peer);
+      if (data && !data.code) {
+        link(data);
+        approve(data.approved);
+        if (intent !== "refresh") selectDevices(data.approved);
+        setLastSync(Date.now());
+      } else if (!data) {
+        link(undefined);
+        selectDevices([]);
+        approve([]);
+      }
+      setSyncError(false);
+    } catch {
+      if (intent === "stop" || intent === "refresh" || intent === "cancel") {
+        link(undefined);
+        selectDevices([]);
+        approve([]);
+      }
+      setPassword("");
+      setSyncError(true);
+    } finally {
+      working.current = false;
+      setSyncing(false);
+    }
+  }
+  useEffect(() => {
+    if (window.ipc) void syncDevices("resume");
+  }, []);
+  useEffect(() => {
+    if ((!linked && !password) || locked || syncError) return;
+    const timer = window.setInterval(
+      () => void syncDevices(password ? "poll" : "refresh"),
+      password ? 3000 : 15000,
+    );
+    return () => window.clearInterval(timer);
+  }, [linked, locked, syncError, password]);
+  useEffect(() => {
+    const available = syncProfiles(v).map((p) => JSON.stringify(p));
+    const keep = (p: SyncProfile) => available.includes(JSON.stringify(p));
+    selectDevices((prev) => prev.filter(keep));
+    approve((prev) => prev.filter(keep));
+  }, [v.hosts, v.groups, v.identities]);
   const reloadKnown = () =>
     call<KnownHost[]>("known")
       .then(keys)
@@ -1202,6 +1292,184 @@ function App({ vault }: { vault: Vault }) {
               />
             )}
           </>
+        );
+      }
+      case "devices": {
+        const profiles = syncProfiles(v);
+        return (
+          <section class="sync-view">
+            <div class="sync-actions">
+              <code dir="ltr">termius.spacelibre.cn</code>
+              {linked && (
+                <>
+                  <strong dir="ltr">{linked.account}</strong>
+                  <small>{formatDate(lastSync)}</small>
+                  <button
+                    disabled={syncing}
+                    onClick={() => void syncDevices("refresh")}
+                  >
+                    {tr("Refresh")}
+                  </button>
+                  <button
+                    disabled={syncing}
+                    onClick={() => void syncDevices("stop")}
+                  >
+                    {tr("Stop sync")}
+                  </button>
+                </>
+              )}
+            </div>
+            <small>
+              {tr(
+                "The gateway can read selected names, addresses, users, ports and SSH request times. No keys or passwords.",
+              )}
+            </small>
+            {syncError && (
+              <span role="alert">
+                {tr("Sync failed. Retry or pair again.")}
+              </span>
+            )}
+            {!linked ? (
+              <section class="sync-list">
+                <small>
+                  {tr(
+                    "Pairing replaces the previous desktop and lasts up to 8 hours.",
+                  )}
+                </small>
+                <p>
+                  {tr(
+                    "Paste the desktop password on the website under Device sync within 5 minutes.",
+                  )}
+                </p>
+                {password ? (
+                  <div class="sync-actions">
+                    <label>
+                      {tr("One-time password")} ·{" "}
+                      <bdi dir="ltr">
+                        {peer?.os} · IP {peer?.ip}
+                      </bdi>
+                      <input
+                        name="pair"
+                        readOnly
+                        dir="ltr"
+                        autoComplete="off"
+                        value={password}
+                        onFocus={(e) => e.currentTarget.select()}
+                      />
+                    </label>
+                    <button
+                      disabled={syncing}
+                      onClick={() => void syncDevices("cancel")}
+                    >
+                      {tr("Cancel")}
+                    </button>
+                  </div>
+                ) : (
+                  <div class="sync-actions">
+                    <button
+                      class="primary"
+                      disabled={syncing}
+                      onClick={() => void syncDevices("begin")}
+                    >
+                      {tr("Generate password")}
+                    </button>
+                    {syncError && (
+                      <button
+                        disabled={syncing}
+                        onClick={() => void syncDevices("resume")}
+                      >
+                        {tr("Retry")}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+            ) : (
+              <>
+                {profiles.length > 0 && (
+                  <section class="sync-list">
+                    <div class="sync-actions">
+                      <strong>{tr("Local vault")} · SSH</strong>
+                      <button
+                        class="primary"
+                        disabled={syncing || selected.length > 100}
+                        onClick={() => void syncDevices("select")}
+                      >
+                        {tr("Sync selected")} · {selected.length}
+                      </button>
+                    </div>
+                    {profiles.map((p) => (
+                      <label class="sync-actions sync-option" key={p.id}>
+                        <input
+                          type="checkbox"
+                          disabled={syncing}
+                          checked={selected.some((x) => x.id === p.id)}
+                          onChange={(e) =>
+                            selectDevices(
+                              e.currentTarget.checked
+                                ? [...selected, p]
+                                : selected.filter((x) => x.id !== p.id),
+                            )
+                          }
+                        />
+                        <Endpoint host={p.host} />
+                        {approved.some((x) => x.id === p.id) && (
+                          <I icon={Check} />
+                        )}
+                      </label>
+                    ))}
+                  </section>
+                )}
+                <DeviceRows
+                  rows={linked.rows}
+                  action={({ host, matched }) => {
+                    const existing = v.hosts.find((h) =>
+                      profiles.some(
+                        (p) =>
+                          p.id === h.id &&
+                          (!matched || p.id === matched) &&
+                          p.host.user === host.user &&
+                          p.host.address.toLowerCase() ===
+                            host.address.toLowerCase() &&
+                          p.host.port === host.port,
+                      ),
+                    );
+                    return existing ? (
+                      <button onClick={() => launch([launchFor(v, existing)])}>
+                        {tr("Connect")}
+                      </button>
+                    ) : (
+                      <button
+                        disabled={syncing}
+                        onClick={() => {
+                          if (
+                            !confirm(
+                              tr("Add host") +
+                                " · " +
+                                host.name +
+                                " · " +
+                                host.user +
+                                "@" +
+                                host.address +
+                                ":" +
+                                host.port +
+                                "?",
+                            )
+                          )
+                            return;
+                          const saved = { ...newHost(), ...host };
+                          update({ hosts: [...ref.current.hosts, saved] });
+                          void syncDevices("refresh");
+                        }}
+                      >
+                        {tr("Add host")}
+                      </button>
+                    );
+                  }}
+                />
+              </>
+            )}
+          </section>
         );
       }
       case "settings":

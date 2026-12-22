@@ -21,7 +21,7 @@ use subtle::ConstantTimeEq;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Change {
-    action: String,
+    pub action: String,
     #[serde(default)]
     account: String,
     #[serde(default)]
@@ -34,6 +34,8 @@ pub struct Change {
 
 #[derive(Serialize, Deserialize)]
 struct Ticket {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    peer: Option<crate::records::Peer>,
     digest: String,
     expires: u64,
     issuer: String,
@@ -46,11 +48,18 @@ fn random() -> Result<String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-fn issue(path: &Path, issuer: &str, account: &Account, lifetime: u64) -> Result<String> {
+pub fn issue(
+    path: &Path,
+    issuer: &str,
+    account: &Account,
+    lifetime: u64,
+    peer: Option<crate::records::Peer>,
+) -> Result<String> {
     let secret = random()?;
     store::save(
         path,
         &Ticket {
+            peer,
             digest: accounts::hash(&secret),
             expires: store::now() + lifetime,
             issuer: issuer.to_owned(),
@@ -60,7 +69,19 @@ fn issue(path: &Path, issuer: &str, account: &Account, lifetime: u64) -> Result<
     Ok(secret)
 }
 
-fn redeem(dir: &Path, path: &Path, secret: &str) -> Result<(String, Account)> {
+pub fn active(path: &Path, name: &str, account: &Account) -> Result<Option<crate::records::Peer>> {
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    let t: Ticket = serde_json::from_slice(&fs::read(path)?)?;
+    Ok(
+        (t.issuer == name && t.expires > store::now() && t.fingerprint == account.fingerprint()?)
+            .then_some(t.peer)
+            .flatten(),
+    )
+}
+
+pub fn redeem(dir: &Path, path: &Path, secret: &str) -> Result<(String, Account)> {
     ensure!(secret.len() == 43);
     let ticket: Ticket = serde_json::from_slice(&fs::read(path)?)?;
     ensure!(
@@ -84,9 +105,12 @@ pub fn command(dir: &Path, actor: &str, session: &Account, op: Change) -> Result
     let action = op.action.as_str();
     let key = dir.join(format!("mcp-{actor}.json"));
     match action {
+        "pair_preview" | "pair_approve" | "pair_revoke" | "records_clear" | "records" => {
+            return crate::desktop::manage(dir, actor, &admin, action, &op.resource);
+        }
         "mcp_issue" => {
             store::audit(dir, actor, "mcp.issue", "")?;
-            return Ok(json!({"token":format!("{actor}.{}",issue(&key,actor,&admin,3600)?)}));
+            return Ok(json!({"token":format!("{actor}.{}",issue(&key,actor,&admin,3600,None)?)}));
         }
         "mcp_revoke" => {
             store::audit(dir, actor, "mcp.revoke", "")?;
@@ -198,7 +222,7 @@ pub fn command(dir: &Path, actor: &str, session: &Account, op: Change) -> Result
             fs::remove_file(invite)?;
             return Ok(Value::Null);
         }
-        return Ok(json!({"token":issue(&invite,actor,&admin,900)?}));
+        return Ok(json!({"token":issue(&invite,actor,&admin,900,None)?}));
     }
     let mut a = accounts::read(dir, name)?;
     ensure!(!a.portal_admin);

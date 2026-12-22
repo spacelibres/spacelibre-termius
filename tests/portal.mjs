@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -255,6 +256,92 @@ try {
     member,
   );
   assert.equal(denied, true);
+  const desktop = (token, body) =>
+    fetch(url + "/api/v1/desktop", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token,
+        "X-Forwarded-For": "192.0.2.41",
+      },
+      body: JSON.stringify(body),
+    });
+  const proof = randomBytes(32).toString("base64url");
+  const code = createHash("sha256")
+    .update(proof)
+    .digest()
+    .subarray(0, 12)
+    .toString("base64url");
+  assert.deepEqual(
+    await (await desktop(proof, { op: "begin", os: "Windows" })).json(),
+    { ip: "127.0.0.1", os: "Windows" },
+  );
+  assert.equal((await desktop(code, { op: "poll" })).status, 403);
+  assert.deepEqual(await (await desktop(proof, { op: "poll" })).json(), {
+    pending: true,
+  });
+  await page.locator(".portal-device").click();
+  await page.locator("input[name=pair]").fill(code);
+  const prompted = page.waitForEvent("dialog");
+  await page.locator(".portal-content form .primary").click();
+  assert.match((await prompted).message(), /Windows · IP 127.0.0.1/);
+  await page.locator(".portal-content [role=status]").waitFor();
+  const device = await (await desktop(proof, { op: "poll" })).json();
+  assert.equal(device.account, "member");
+  assert.equal((await desktop(proof, { op: "poll" })).status, 403);
+  const host = {
+    name: "Laptop",
+    user: "dev",
+    address: "desktop.invalid",
+    port: 2200,
+  };
+  const request = {
+    op: "sync",
+    hosts: [{ host, requests: [{ id: "e1", date: Date.now() }] }],
+  };
+  assert.equal(
+    (
+      await desktop(device.session, {
+        op: "sync",
+        hosts: [{ host: { ...host, key: "never" }, requests: [] }],
+      })
+    ).status,
+    422,
+  );
+  const reply = await (await desktop(device.session, request)).json();
+  assert.equal(reply.rows.length, 2);
+  assert.equal(reply.rows[0].grant, null);
+  assert.equal(reply.rows[0].visits.length, 1);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page
+    .locator(".device-peer")
+    .getByText(/Windows/)
+    .waitFor();
+  await page.getByText("dev@desktop.invalid:2200").waitFor();
+  assert.equal(
+    await page
+      .locator(".sync-row")
+      .filter({ hasText: "Laptop" })
+      .locator("button")
+      .count(),
+    0,
+  );
+  assert.equal(await page.locator(".endpoint").count(), 1);
+  await page.screenshot({ path: "output/playwright/sync-web.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await page
+      .locator(".portal-content")
+      .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+  );
+  await page.screenshot({ path: "output/playwright/sync-mobile.png" });
+  await page.setViewportSize({ width: 1366, height: 830 });
+  await page.getByRole("button", { name: "Clear synced data" }).click();
+  await page
+    .getByText("dev@desktop.invalid:2200")
+    .waitFor({ state: "detached" });
+  assert.equal((await desktop(device.session, request)).status, 403);
+  await page.keyboard.press("Escape");
   await page.locator(".portal-mcp").click();
   await page.locator(".portal-actions .primary").click();
   const mcp = await page.locator("[name=issued]").inputValue();
@@ -301,7 +388,8 @@ try {
   await page.locator("[role=status]").waitFor();
   assert.equal((await call(mcp)).status, 401);
   const log = cli("audit");
-  for (const s of [admin, invite, member, mcp]) assert.ok(!log.includes(s));
+  for (const s of [admin, invite, member, mcp, proof, code, device.session])
+    assert.ok(!log.includes(s));
   console.log(
     "Operator, one-time registration, scoped host and team grants, denial, MCP HTTP, revocation and audit redaction passed",
   );

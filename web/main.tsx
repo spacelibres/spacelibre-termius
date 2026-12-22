@@ -335,6 +335,14 @@ function App() {
               admin={access.admin}
               teams={access.teams}
               targets={access.targets}
+              connect={
+                tabs.length < 8
+                  ? (grant) => {
+                      const target = access.targets.find((t) => t.id === grant);
+                      if (target) connect(target);
+                    }
+                  : undefined
+              }
             />
             <Support
               channel={channel.current!}

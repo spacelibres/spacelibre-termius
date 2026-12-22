@@ -4,6 +4,7 @@ mod assistant;
 mod billing;
 mod cloud;
 mod deployment;
+mod desktop;
 #[path = "../../src/engine.rs"]
 mod engine;
 mod federation;
@@ -12,6 +13,8 @@ mod mcp;
 mod menu;
 mod mirror;
 mod portal;
+#[path = "../../src/records.rs"]
+mod records;
 mod services;
 mod store;
 mod support;
@@ -246,6 +249,7 @@ async fn session(
                 } else {
                     store::audit(&dir, &user, "terminal.request", &target)?;
                 }
+                let _ = desktop::record(&dir, &user, &fresh, &target);
             }
             Ok(())
         })
@@ -273,7 +277,8 @@ async fn session(
                     }else{
                        let call:team::Call=serde_json::from_str(&raw)?;
                        check_account(None).await?;
-                       if !matches!(call.request,team::Request::List|team::Request::Sync{..}){last=Instant::now();}
+                       if !matches!(call.request,team::Request::List|team::Request::Sync{..})
+                          && !matches!(&call.request,team::Request::Portal{change} if change.action=="records"){last=Instant::now();}
                        if let team::Request::Ai{prompt}=call.request{
                          if !assistant::submit(&peer,assistant.as_ref(),&service.ai_slots,call.rpc,prompt){
                             send(&mut ws,serde_json::json!({"rpc":call.rpc,"error":true})).await?;
@@ -456,6 +461,10 @@ async fn run() -> Result<()> {
         .route("/api/v1/inventory", post(api::inventory))
         .layer(axum::extract::DefaultBodyLimit::max(4096))
         .route(
+            "/api/v1/desktop",
+            post(desktop::http).layer(axum::extract::DefaultBodyLimit::max(192 * 1024)),
+        )
+        .route(
             "/api/v1/stripe/webhook",
             post(billing::webhook).layer(axum::extract::DefaultBodyLimit::max(512 * 1024)),
         )
@@ -467,7 +476,8 @@ async fn run() -> Result<()> {
             post(federation::acs).layer(axum::extract::DefaultBodyLimit::max(512 * 1024)),
         )
         .fallback(get(resource))
-        .with_state(service);
+        .with_state(service)
+        .into_make_service_with_connect_info::<std::net::SocketAddr>();
     println!(
         "spacelibre SSH Web {} · {origin}",
         env!("CARGO_PKG_VERSION")

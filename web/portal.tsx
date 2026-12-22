@@ -1,6 +1,12 @@
 import { download_catalog } from "./pkg/spacelibre_web";
 import { useEffect, useState } from "preact/hooks";
-import { Dialog, I } from "../ui/controls";
+import {
+  DeviceRows,
+  type SyncHost,
+  type SyncRow,
+  Dialog,
+  I,
+} from "../ui/controls";
 import { currentLocale, tr } from "../ui/i18n";
 import {
   Users,
@@ -273,11 +279,13 @@ export function Portal({
   admin,
   teams,
   targets,
+  connect,
 }: {
   channel: Channel;
   admin: boolean;
   teams: Teams;
   targets: { id: string; name: string }[];
+  connect?: (grant: string) => void;
 }) {
   const w = words(),
     p = portalWords(),
@@ -290,6 +298,41 @@ export function Portal({
     [busy, wait] = useState(false),
     [status, show] = useState(""),
     [token, save] = useState("");
+  const [draft, prefill] = useState<SyncHost>();
+  const [rows, showRows] = useState<SyncRow[]>([]);
+  type Peer = { ip: string; os: string };
+  const [peer, setPeer] = useState<Peer>();
+  useEffect(() => {
+    if (mode !== "devices" || busy) return;
+    let live = true,
+      reading = false;
+    const load = async () => {
+      if (reading) return;
+      reading = true;
+      try {
+        const data = await channel.call<{ rows: SyncRow[]; peer?: Peer }>(
+          "portal",
+          {
+            change: { action: "records" },
+          },
+        );
+        if (live) {
+          showRows(data.rows);
+          setPeer(data.peer);
+        }
+      } catch {
+        if (live) show("error");
+      } finally {
+        reading = false;
+      }
+    };
+    void load();
+    const timer = setInterval(load, 10000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [channel, mode, busy]);
   const call = (action: string, params = {}) =>
     channel.call<any>("portal", { change: { action, ...params } });
   const read = async (where: number) => {
@@ -334,6 +377,16 @@ export function Portal({
   const team = ["read", "write", "remove"].includes(action);
   return (
     <div class="portal-launch">
+      <button
+        class="portal-device"
+        onClick={() => {
+          reset();
+          open("devices");
+        }}
+      >
+        <I icon={Laptop} size={16} />
+        {tr("Device sync")}
+      </button>
       {admin && (
         <button
           class="portal-admin"
@@ -357,19 +410,155 @@ export function Portal({
       </button>
       {mode && (
         <Dialog
-          title={mode === "users" ? p.manage : "MCP"}
+          title={
+            mode === "devices"
+              ? tr("Device sync")
+              : mode === "users"
+                ? p.manage
+                : "MCP"
+          }
           close={() => {
             if (!busy) {
               reset();
               open("");
               list(undefined);
+              prefill(undefined);
+              showRows([]);
+              setPeer(undefined);
               choose("");
               select("invite");
             }
           }}
         >
           <section class="portal-content">
-            {mode === "mcp" ? (
+            {mode === "devices" ? (
+              <>
+                <small>
+                  {tr(
+                    "The gateway can read selected names, addresses, users, ports and SSH request times. No keys or passwords.",
+                  )}
+                </small>
+                <small>
+                  {tr(
+                    "Pairing replaces the previous desktop and lasts up to 8 hours.",
+                  )}
+                </small>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const field = e.currentTarget.elements.namedItem(
+                      "pair",
+                    ) as HTMLInputElement;
+                    const resource = field.value.trim();
+                    field.value = "";
+                    void change(async () => {
+                      const info: Peer = await call("pair_preview", {
+                        resource,
+                      });
+                      if (
+                        !confirm(
+                          [
+                            tr("Pair desktop"),
+                            info.os + " · IP " + info.ip,
+                            tr(
+                              "Pairing replaces the previous desktop and lasts up to 8 hours.",
+                            ),
+                          ].join("\n"),
+                        )
+                      )
+                        return;
+                      await call("pair_approve", { resource });
+                      show("ok");
+                    });
+                  }}
+                >
+                  <label>
+                    {tr("One-time password")} · PC
+                    <input
+                      name="pair"
+                      type="password"
+                      dir="ltr"
+                      autoComplete="off"
+                      required
+                      minLength={16}
+                      maxLength={16}
+                      pattern={"[A-Za-z0-9_\\-]{16}"}
+                    />
+                  </label>
+                  <button class="primary" disabled={busy}>
+                    {tr("Pair desktop")}
+                  </button>
+                </form>
+                {peer && (
+                  <code dir="ltr" class="device-peer">
+                    {peer.os} · IP {peer.ip}
+                  </code>
+                )}
+                <div class="sync-actions">
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      void change(async () => {
+                        showRows((await call("records")).rows);
+                      })
+                    }
+                  >
+                    {tr("Refresh")}
+                  </button>
+                  {(["pair_revoke", "records_clear"] as const).map((op) => {
+                    const label =
+                      op === "pair_revoke"
+                        ? tr("Stop sync")
+                        : tr("Clear synced data");
+                    return (
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          if (confirm(label + "?"))
+                            void change(async () => {
+                              await call(op);
+                              show("ok");
+                            });
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <DeviceRows
+                  rows={rows}
+                  action={({ grant, host }) =>
+                    grant ? (
+                      <button
+                        disabled={!connect || busy}
+                        onClick={() => {
+                          open("");
+                          reset();
+                          connect?.(grant);
+                        }}
+                      >
+                        {tr("Connect")}
+                      </button>
+                    ) : (
+                      admin && (
+                        <button
+                          disabled={busy}
+                          onClick={() => {
+                            prefill(host);
+                            select("new_host");
+                            open("users");
+                            void change(() => read(0));
+                          }}
+                        >
+                          {tr("Add host")}
+                        </button>
+                      )
+                    )
+                  }
+                />
+              </>
+            ) : mode === "mcp" ? (
               <>
                 <code dir="ltr">{location.origin}/mcp</code>
                 <small>Bearer · {w.hosts} · 60 min</small>
@@ -469,6 +658,7 @@ export function Portal({
                     aria-label={p.manage}
                     value={action}
                     onChange={(e) => {
+                      prefill(undefined);
                       select(e.currentTarget.value);
                       reset();
                     }}
@@ -493,13 +683,19 @@ export function Portal({
                     <>
                       <label>
                         {tr("Name")}
-                        <input required name="label" maxLength={128} />
+                        <input
+                          required
+                          name="label"
+                          defaultValue={draft?.name}
+                          maxLength={128}
+                        />
                       </label>
                       <label>
                         {tr("Host address")}
                         <input
                           required
                           name="address"
+                          defaultValue={draft?.address}
                           dir="ltr"
                           autoComplete="off"
                           maxLength={255}
@@ -513,7 +709,7 @@ export function Portal({
                           type="number"
                           min={1}
                           max={65535}
-                          defaultValue={22}
+                          defaultValue={draft?.port ?? 22}
                         />
                       </label>
                       <label>
@@ -521,6 +717,7 @@ export function Portal({
                         <input
                           required
                           name="user"
+                          defaultValue={draft?.user}
                           dir="ltr"
                           autoComplete="off"
                           maxLength={255}

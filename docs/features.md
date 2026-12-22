@@ -6,6 +6,10 @@ The Windows reference was Microsoft Store package `Crystalnix.Termius` 10.4.1.0 
 
 The 2026-12-21 review used [Termius workspaces](https://termius.com/blog/workspaces-focus-without-losing-context), [Windows Terminal panes](https://learn.microsoft.com/en-us/windows/terminal/panes), [prompt integration](https://learn.microsoft.com/en-us/windows/terminal/tutorials/shell-integration) and [iTerm2](https://iterm2.com/documentation-shell-integration.html) as references for layouts, duplication and prompt navigation. See [desktop usage](../README.md#first-connection).
 
+## Desktop pairing and records
+
+Generate a password in [Device sync](web.md#device-sync), compare IP and OS, then approve from a signed-in browser. Native Rust handles HTTPS, protected session storage and field selection. Share only selected SSH endpoints and connection requests. Both sides show times and origins by host. Add missing profiles explicitly, preserving local keys and grant controls. Requests do not prove authentication. Disposable Windows tests cover restoration and revocation. Browser tests cover pairing and narrow screens.
+
 ## Rust website services
 
 Three Linux systemd units run the Rust gateway. The isolated download worker publishes a verified copy of the release on the [website](https://termius.spacelibre.cn/downloads). Offline tests simulate interrupted transport, a corrupted final archive, rollback and duplicate publication. Browser tests check all six suggested filenames without server filename headers, dark header text, six download links, RTL layout, invalid versions, right-click selection copying, single paste and rejection of multiline input. The release receiver verifies the unparsed event, repository and stable tag. Tests cover replay, malformed tags, oversized payloads and reconnects during idle detection. Windows retries transient rename errors during activation. Tests cover bounded retries and non-retryable errors. See [updates](updates.md).
