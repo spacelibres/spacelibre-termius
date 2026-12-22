@@ -4,6 +4,19 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.51] - 2026-12-22
+
+### Request and approve Web SSH hosts in the browser
+
+- Request access from Device sync or the idle Web SSH sidebar, see status, cancel or withdraw. Administrators can approve, decline or revoke under Host access and use Approve and connect in the same browser.
+- The Rust gateway checks session scope, exact bookmarks, limits, expiry and stale decisions. New approvals leave existing connections intact. Update 23 locales, operator skills and both guides.
+
+### Verification
+
+- Clippy, five quick-session Rust tests, WASM and gateway builds, portal, MCP and browser tests passed. Covered two-browser requests, cancellation, refusal, denied self-approval, expiry, stale decisions, direct approval, loopback SSH and live revocation. Fixed a Rust borrow error and a multi-tab test context error before rerunning. Vite reported a main script over 500 kB.
+- Documentation, Windows release checks, SSH/SFTP, desktop, 23 locales and RTL, mobile launchers, runtime checks and isolated install, startup and removal passed. Two channel checks require publication.
+- No user hosts, production administrator approvals or physical phones were tested.
+
 ## [0.0.50] - 2026-12-22
 
 ### Open Web SSH directly after Quick sign-in

@@ -31,6 +31,8 @@ import {
   Links,
   Downloads,
   QuickSignIn,
+  GrantControl,
+  type ReviewAccess,
   docs,
 } from "./portal";
 import { portalWords } from "./portal-words";
@@ -56,7 +58,7 @@ interface Target {
   address: string;
 }
 interface Access {
-  quick?: { pc: string | null; blocked: SyncHost[] };
+  quick?: ReviewAccess & { pc: string | null; blocked: SyncHost[] };
   admin: boolean;
   ai?: Model;
   agent: boolean;
@@ -169,7 +171,8 @@ function App() {
     void resume(false);
   }
   useEffect(() => {
-    if (location.pathname === "/") void resume(true);
+    if (location.pathname === "/")
+      void resume(!new URLSearchParams(location.search).has("account"));
     else if (quick && location.hash === "#ssh") webSSH(undefined, true);
     const restore = (ev: PageTransitionEvent) => {
       if (ev.persisted) location.reload();
@@ -458,6 +461,20 @@ function App() {
                     {t.user}@{t.address}:{t.port}
                   </code>
                   <small>{tr("Requires a host grant")}</small>
+                  {tabs.length ? (
+                    <a href="/quick" target="_blank" rel="noopener noreferrer">
+                      {tr("Device sync")}
+                    </a>
+                  ) : (
+                    <GrantControl
+                      access={access.quick!}
+                      host={t}
+                      updated={(_, connect) => {
+                        backToSync();
+                        if (connect) webSSH(t, true);
+                      }}
+                    />
+                  )}
                 </span>
               </div>
             ))}

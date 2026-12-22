@@ -1,5 +1,6 @@
 //! Durable private device workspaces. Browser tickets, recovery codes and
 //! desktop keys are independent capabilities. None is a gateway SSH grant.
+pub mod review;
 pub mod shell;
 use super::{Book, Service, accounts, portal, storage, store};
 use crate::{
@@ -40,6 +41,8 @@ struct Workspace {
     guest: Book,
     #[serde(default)]
     ssh_id: Option<String>,
+    #[serde(default)]
+    reviews: Vec<review::Review>,
 }
 struct Password {
     digest: String,
@@ -150,11 +153,12 @@ impl Workspace {
     }
     fn view(&self, dir: &Path) -> Result<Value> {
         let (account, rows) = if let Some((name, digest)) = &self.owner {
-            let owner = portal::device_owner(dir, name, digest)?;
+            let mut owner = portal::device_owner(dir, name, digest)?;
             let book = Book::load(&dir.join(format!("records-{name}.json")))?;
+            self.extend(&book, &mut owner)?;
             (name.as_str(), book.rows(&owner))
         } else {
-            ("PC", self.guest.rows(&self.personal_grants(dir)?))
+            ("PC", self.guest.rows(&self.approved(dir)?))
         };
         Ok(json!({"account":account,"rows":rows,"peer":self.peer}))
     }
@@ -212,6 +216,7 @@ pub(super) fn issue(dir: &Path, bearer: &str, peer: Peer, digest: String) -> Res
             recovery: None,
             guest: Book::default(),
             ssh_id: None,
+            reviews: vec![],
         };
         add(&mut w.devices, bearer, age);
         w
@@ -246,7 +251,7 @@ pub(super) fn restore(dir: &Path, bearer: &str, peer: Peer, code: &str) -> Resul
     add(&mut w.devices, &session, RETAIN);
     w.peer = peer;
     w.save(dir)?;
-    Ok(json!({"account":"PC","session":session,"rows":w.guest.rows(&w.personal_grants(dir)?)}))
+    Ok(json!({"account":"PC","session":session,"rows":w.guest.rows(&w.approved(dir)?)}))
 }
 pub(super) fn desktop(dir: &Path, bearer: &str, action: Action) -> Result<Value> {
     let _guard = store::lock(dir)?;
@@ -269,7 +274,7 @@ pub(super) fn desktop(dir: &Path, bearer: &str, action: Action) -> Result<Value>
             if w.guest.merge(hosts)? {
                 w.save(dir)?;
             }
-            Ok(json!({"account":"PC","rows":w.guest.rows(&w.personal_grants(dir)?)}))
+            Ok(json!({"account":"PC","rows":w.guest.rows(&w.approved(dir)?)}))
         }
         _ => anyhow::bail!("unknown action"),
     }
@@ -281,13 +286,21 @@ pub enum Browser {
     Resume,
     Login { password: String },
     Records,
+    HostRequest { host: crate::records::Host },
+    HostAllow { host: crate::records::Host },
+    HostCancel { id: String },
     Logout,
     Recovery,
     Clear,
 }
 
+#[cfg(test)]
 fn browser(dir: &Path, bearer: &str, action: Browser) -> Result<Value> {
+    browser_as(dir, bearer, action, None)
+}
+fn browser_as(dir: &Path, bearer: &str, action: Browser, saved: Option<&str>) -> Result<Value> {
     let _guard = store::lock(dir)?;
+    let operator = review::operator(dir, saved);
     if let Browser::Login { password } = action {
         let mut w = if password.len() == 16 && spacelibre_web::identifier(&password) {
             let digest = quick_digest(&password);
@@ -306,7 +319,7 @@ fn browser(dir: &Path, bearer: &str, action: Browser) -> Result<Value> {
         } else {
             Workspace::recover(dir, &password)?
         };
-        let mut data = w.view(dir)?;
+        let mut data = w.browser_view(dir, operator.is_some())?;
         let token = format!("{}.{}", w.id, portal::random()?);
         add(&mut w.browsers, &token, remember::MONTH);
         w.save(dir)?;
@@ -314,13 +327,23 @@ fn browser(dir: &Path, bearer: &str, action: Browser) -> Result<Value> {
         return Ok(data);
     }
     let mut w = Workspace::from_browser(dir, bearer)?;
+    match &action {
+        Browser::HostRequest { host } => w.submit(dir, host, None)?,
+        Browser::HostAllow { host } => w.submit(
+            dir,
+            host,
+            Some(operator.as_deref().context("Administrator required")?),
+        )?,
+        Browser::HostCancel { id } => w.cancel(dir, id)?,
+        _ => {}
+    }
     let id = w.id.as_str();
     if matches!(action, Browser::Logout) {
         w.browsers.retain(|t| !matches(&t.digest, bearer));
         w.save(dir)?;
         return Ok(Value::Null);
     }
-    let mut data = w.view(dir)?;
+    let mut data = w.browser_view(dir, operator.is_some())?;
     if matches!(action, Browser::Recovery) {
         ensure!(w.owner.is_none());
         let secret = portal::random()?;
@@ -345,7 +368,8 @@ pub async fn http(State(s): State<Service>, h: HeaderMap, Json(action): Json<Bro
     let resume = matches!(action, Browser::Resume);
     let exit = matches!(action, Browser::Logout | Browser::Clear);
     let login = matches!(action, Browser::Login { .. });
-    match storage(move || browser(&s.dir, &bearer, action)).await {
+    let saved = remember::get(&s.origin, &h, remember::LOGIN);
+    match storage(move || browser_as(&s.dir, &bearer, action, saved.as_deref())).await {
         Ok(mut data) => {
             let token = data.as_object_mut().and_then(|m| m.remove("token"));
             let mut r = ([("cache-control", "no-store")], Json(data)).into_response();
@@ -458,7 +482,7 @@ mod tests {
         assert!(shell::open(dir, &pc, None).is_err());
         let (user, empty, meta) = shell::open(dir, bearer, None)?;
         assert!(empty.targets.is_empty());
-        assert!(shell::check(dir, bearer, &user, &empty.fingerprint()?, Some("dev")).is_err());
+        assert!(shell::check(dir, bearer, &user, &empty.targets, Some("dev")).is_err());
         let meta = meta.unwrap();
         assert_eq!(meta["blocked"][0], host);
         let id = meta["pc"].as_str().unwrap();
@@ -480,7 +504,7 @@ mod tests {
         assert!(shell::open(dir, bearer, None).is_err());
         store::save(&path, &vec![target])?;
         let (_, granted, _) = shell::open(dir, bearer, None)?;
-        let fp = granted.fingerprint()?;
+        let fp = granted.targets.clone();
         assert!(!granted.enabled());
         shell::check(dir, bearer, &user, &fp, Some("dev"))?;
         assert_eq!(
@@ -495,6 +519,67 @@ mod tests {
         let replacement = login(dir, &code)?;
         let new = shell::open(dir, replacement["token"].as_str().unwrap(), None)?;
         assert_ne!(new.0, user);
+        Ok(())
+    }
+
+    #[test]
+    fn host_inbox_checks_scope_expiry_and_replayed_decisions() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path();
+        let pc = format!("PC.{}", portal::random()?);
+        let code = password();
+        issue(dir, &pc, peer(), quick_digest(&code))?;
+        let host = crate::records::Host {
+            name: "Lab".into(),
+            user: "alice".into(),
+            address: "dev.invalid".into(),
+            port: 22,
+        };
+        desktop(
+            dir,
+            &pc,
+            serde_json::from_value(json!({"op":"sync","hosts":[{"host":host,"requests":[]}]}))?,
+        )?;
+        let v = login(dir, &code)?;
+        let token = v["token"].as_str().unwrap();
+        let ask = || browser(dir, token, Browser::HostRequest { host: host.clone() });
+        let first = ask()?;
+        let id = first["reviews"][0]["id"].as_str().unwrap();
+        assert_eq!(ask()?["reviews"], first["reviews"]);
+        assert!(browser(dir, token, Browser::HostAllow { host: host.clone() }).is_err());
+        let mut operator = accounts::Account::new_token("operator-test");
+        store::save(&accounts::account_file(dir, "reviewer")?, &operator)?;
+        let act = |user: &accounts::Account, op: &str, key: &str| {
+            portal::command(
+                dir,
+                "reviewer",
+                user,
+                serde_json::from_value(json!({"action":op,"resource":key}))?,
+            )
+        };
+        assert!(act(&operator, "host_inbox", "").is_err());
+        assert!(act(&operator, "host_approve", id).is_err());
+        operator.portal_admin = true;
+        store::save(&accounts::account_file(dir, "reviewer")?, &operator)?;
+        let inbox = act(&operator, "host_inbox", "")?;
+        assert_eq!(inbox["total"], 1);
+        assert!(!inbox.to_string().contains(token));
+        let mut workspace = Workspace::from_browser(dir, token)?;
+        workspace.reviews[0].time = 0;
+        workspace.save(dir)?;
+        assert!(act(&operator, "host_approve", id).is_err());
+        assert_eq!(act(&operator, "host_inbox", "")?["total"], 0);
+        let next = ask()?;
+        let current = next["reviews"][0]["id"].as_str().unwrap();
+        assert_ne!(id, current);
+        act(&operator, "host_approve", current)?;
+        assert!(act(&operator, "host_approve", current).is_err());
+        let (name, allowed, _) = shell::open(dir, token, None)?;
+        assert_eq!(allowed.targets.len(), 1);
+        assert!(shell::check(dir, token, &name, &[], Some(current)).is_err());
+        browser(dir, token, Browser::HostCancel { id: current.into() })?;
+        assert!(shell::check(dir, token, &name, &allowed.targets, None).is_err());
+        assert_eq!(act(&operator, "host_inbox", "")?["total"], 0);
         Ok(())
     }
 
@@ -585,7 +670,7 @@ mod tests {
         assert!(!view.to_string().contains(&token));
         portal::issue(&path, "alice", &user, 3600, Some(peer()))?;
         assert!(browser(dir, browser_key, Browser::Records).is_err());
-        assert!(shell::check(dir, browser_key, &actor, &limited.fingerprint()?, None).is_err());
+        assert!(shell::check(dir, browser_key, &actor, &limited.targets, None).is_err());
         Ok(())
     }
 }

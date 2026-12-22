@@ -584,6 +584,63 @@ body {
   font-size: 13px;
   gap: 6px;
 }
+.host-approval {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.host-approval button {
+  padding: 6px 9px;
+  height: auto;
+  min-height: 32px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--action);
+  border: 1px solid var(--border);
+}
+.host-approval .grant-cancel {
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+}
+.host-approval [data-state="approved"],
+.operator-link,
+.locked-host a {
+  font-size: 13px;
+  color: var(--action);
+}
+.host-approval [role="alert"] {
+  color: var(--danger);
+}
+.inbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.portal-content .grant-row {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--border);
+  padding: 14px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.portal-content .grant-row code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.grant-row .portal-actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
 .host-scope svg {
   flex: none;
 }

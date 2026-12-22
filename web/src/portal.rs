@@ -137,6 +137,12 @@ pub fn command(dir: &Path, actor: &str, session: &Account, op: Change) -> Result
     }
     if matches!(
         action,
+        "host_inbox" | "host_approve" | "host_decline" | "host_revoke"
+    ) {
+        return crate::desktop::quick::review::manage(dir, actor, action, &op.resource, op.offset);
+    }
+    if matches!(
+        action,
         "directory" | "new_host" | "new_team" | "remove_host"
     ) {
         let mut names = Vec::new();

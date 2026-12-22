@@ -1,4 +1,4 @@
-import { currentLocale } from "../ui/i18n";
+import { currentLocale, tr } from "../ui/i18n";
 const copy: Record<string, string> = {
   en: "Register|Invitation code|User management|Invite|Revoke|Disable|Allow|Read and write|Issue token|Save this token now. It is only shown once.|Guide",
   "zh-CN":
@@ -26,6 +26,21 @@ const copy: Record<string, string> = {
   he: "הרשמה|קוד הזמנה|ניהול משתמשים|הזמנה|ביטול|השבתה|אישור|קריאה וכתיבה|הנפקת אסימון|יש לשמור את האסימון כעת. הוא יוצג פעם אחת בלבד.|מדריך",
   sv: "Registrera|Inbjudningskod|Användarhantering|Bjud in|Återkalla|Inaktivera|Tillåt|Läsa och skriva|Skapa token|Spara din token nu. Den visas bara en gång.|Guide",
 };
+export function hostWords() {
+  return {
+    title: tr("Host access"),
+    request: tr("Request access"),
+    connect: tr("Approve and connect"),
+    pending: tr("Pending approval"),
+    approved: tr("Approved"),
+    decline: tr("Decline"),
+    declined: tr("Declined"),
+    revoked: tr("Revoked"),
+    empty: tr("No requests"),
+    verify: tr("Verify the requester and destination before approving."),
+    operator: tr("Admin portal"),
+  };
+}
 export function portalWords() {
   const [
     register,

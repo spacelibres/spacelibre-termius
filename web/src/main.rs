@@ -269,6 +269,7 @@ async fn session(
         tx: events,
         hub: service.hub,
     };
+    let expected = limited.then(|| Arc::new(access.targets.clone()));
     let mut pool = terminal::Pool::new(service.dir.clone(), access, tx, keys);
     let check_account = |start: Option<String>| {
         let dir = service.dir.clone();
@@ -276,6 +277,7 @@ async fn session(
         let fingerprint = fingerprint.clone();
         let ticket = saved.clone();
         let cookie = quick.clone();
+        let expected = expected.clone();
         storage(move || {
             ensure!(deadline > store::now());
             if let Some(token) = cookie {
@@ -283,7 +285,7 @@ async fn session(
                     &dir,
                     &token,
                     &user,
-                    &fingerprint,
+                    expected.as_deref().context("Missing grants")?,
                     start.as_deref(),
                 );
             }

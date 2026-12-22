@@ -656,10 +656,11 @@ try {
   });
   await a.goto(url + "/quick");
   await a.locator("[name=quickPassword]").fill(once);
-  await a.locator(".sync-row button").click();
+  await a.locator(".sync-row .host-open").click();
   await a.locator(".web-nav .endpoint").waitFor();
   // A separate browser with only a quick cookie needs no gateway account.
-  const personal = await browser.newPage({ locale: "en-US" });
+  const personalContext = await browser.newContext({ locale: "en-US" });
+  const personal = await personalContext.newPage();
   const pass = randomBytes(12).toString("base64url");
   await syncPc({
     op: "quick",
@@ -674,21 +675,30 @@ try {
   await personal.locator(".locked-host").waitFor();
   const pcId = await personal.locator(".pc-id").innerText();
   assert.match(pcId, /^[a-f0-9]{32}$/);
-  const grants = join(temp, "quick-grants-" + pcId + ".json");
-  writeFileSync(
-    grants,
-    JSON.stringify([
-      {
-        id: "local",
-        name: "Loopback",
-        user: "test",
-        address: "127.0.0.1",
-        port: Number(port),
-      },
-    ]),
-  );
-  await personal.goto(url + "/quick");
-  await personal.locator(".sync-row button").click();
+  personal.on("dialog", (d) => d.accept());
+  await personal.locator(".locked-host .grant-request").click();
+  await personal.locator('[data-state="pending"]').waitFor();
+  const operatorKey = admin("add-user", "approver");
+  admin("portal-admin", "approver", "on");
+  const operatorPage = async (p) => {
+    p.on("dialog", (d) => d.accept());
+    await p.goto(url + "/?account");
+    await p.locator("[name=account]").fill("approver");
+    await p.locator("[name=token]").fill(operatorKey);
+    await p.locator("form button.primary").click();
+    await p.locator(".portal-grants").click();
+  };
+  const reviewer = await browser.newPage({ locale: "en-US" });
+  await operatorPage(reviewer);
+  await reviewer
+    .locator(".grant-row")
+    .getByText("ID · " + pcId)
+    .waitFor();
+  await reviewer.locator(".grant-allow").click();
+  await reviewer.locator(".grant-revoke").waitFor();
+  await personal.locator(".sync-refresh").click();
+  await personal.locator('[data-state="approved"]').waitFor();
+  await personal.locator(".host-open").click();
   const shell = (text) =>
     personal.waitForFunction(
       (t) => document.querySelector(".xterm-rows")?.textContent.includes(t),
@@ -711,10 +721,18 @@ try {
     await personal.locator("[name=account],[name=token],.team-button").count(),
     0,
   );
-  writeFileSync(grants, "[]");
+  await reviewer.locator(".grant-revoke").click();
+  await reviewer.close();
   await personal.locator(".sync-row").waitFor({ timeout: 9000 });
   assert.equal(await personal.locator(".panes").count(), 0);
-  await personal.close();
+  await personal.locator('[data-state="revoked"]').waitFor();
+  const operatorTab = await personal.context().newPage();
+  await operatorPage(operatorTab);
+  await personal.locator(".sync-refresh").click();
+  await personal.getByRole("button", { name: "Approve and connect" }).click();
+  await shell("password:");
+  await operatorTab.close();
+  await personalContext.close();
   await syncPc({ op: "stop" });
   const waitText = async (text) => {
     try {

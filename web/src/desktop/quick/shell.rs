@@ -9,7 +9,7 @@ use std::{collections::HashSet, fs, path::Path};
 impl Workspace {
     // This public handle is neither a login key nor derived from one. Clearing a
     // space and creating it again must not resurrect an operator's old grants.
-    fn handle(&mut self, dir: &Path) -> Result<String> {
+    pub(super) fn handle(&mut self, dir: &Path) -> Result<String> {
         if let Some(id) = &self.ssh_id {
             ensure!(id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()));
             return Ok(id.clone());
@@ -45,15 +45,23 @@ impl Workspace {
         Ok(access)
     }
 
+    pub(super) fn approved(&self, dir: &Path) -> Result<Account> {
+        let mut access = self.personal_grants(dir)?;
+        self.extend(&self.guest, &mut access)?;
+        Ok(access)
+    }
+
     fn scope(&mut self, dir: &Path) -> Result<(String, Account)> {
         if let Some((name, digest)) = &self.owner {
-            Ok((name.clone(), portal::device_owner(dir, name, digest)?))
+            let mut owner = portal::device_owner(dir, name, digest)?;
+            if !self.reviews.is_empty() {
+                let book = Book::load(&dir.join(format!("records-{name}.json")))?;
+                self.extend(&book, &mut owner)?;
+            }
+            Ok((name.clone(), owner))
         } else {
             // @ is outside the account namespace, even on case-insensitive disks.
-            Ok((
-                format!("@pc-{}", self.handle(dir)?),
-                self.personal_grants(dir)?,
-            ))
+            Ok((format!("@pc-{}", self.handle(dir)?), self.approved(dir)?))
         }
     }
 }
@@ -77,7 +85,7 @@ pub fn open(
     // Preserve a separately authenticated gateway login only for the same
     // linked user or an existing PC bookmark already granted to that login.
     if let Some((user, account)) = saved.and_then(|t| remember::redeem(dir, t).ok())
-        && (name == user
+        && ((name == user && account.targets.len() == access.targets.len())
             || (space.owner.is_none()
                 && access.targets.is_empty()
                 && account
@@ -93,6 +101,8 @@ pub fn open(
     } else {
         space.guest.rows(&access)
     };
+    let can_request = access.email.is_none() && !access.privileged_session();
+    let admin = super::review::operator(dir, saved).is_some();
     let access = terminal_only(access);
     let blocked = rows
         .into_iter()
@@ -102,7 +112,9 @@ pub fn open(
     Ok((
         name,
         access,
-        Some(json!({"pc":space.ssh_id, "blocked":blocked})),
+        Some(
+            json!({"pc":if space.owner.is_none(){space.ssh_id.as_deref()}else{None}, "blocked":blocked,"canRequest":can_request,"operator":admin,"reviews":space.active_reviews()}),
+        ),
     ))
 }
 
@@ -110,14 +122,25 @@ pub fn check(
     dir: &Path,
     bearer: &str,
     user: &str,
-    fingerprint: &str,
+    expected: &[Target],
     start: Option<&str>,
 ) -> Result<()> {
     let _guard = store::lock(dir)?;
     let mut space = Workspace::from_browser(dir, bearer)?;
     let (name, access) = space.scope(dir)?;
     let access = terminal_only(access);
-    ensure!(name == user && access.fingerprint()? == fingerprint);
+    // A new approval must not interrupt an existing terminal. Removing or
+    // changing any target previously handed to this socket still closes it.
+    ensure!(
+        name == user
+            && expected.iter().all(|known| access
+                .targets
+                .iter()
+                .any(|t| t.id == known.id && endpoint(t) == endpoint(known)))
+    );
+    if let Some(id) = start {
+        ensure!(expected.iter().any(|t| t.id == id));
+    }
     if let Some(id) = start {
         let target = access
             .targets

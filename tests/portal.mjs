@@ -377,7 +377,7 @@ try {
   await second.locator("[name=quickPassword]").fill(recovery);
   await second.getByText("me@guest.invalid:2222").waitFor();
   await second.locator(".sync-row summary").waitFor();
-  await second.locator(".sync-row button").click();
+  await second.locator(".sync-row .host-open").click();
   await second.locator(".web-page .locked-host").waitFor();
   assert.equal(
     await second
@@ -416,6 +416,44 @@ try {
   await second.goto(url + "/quick#ssh");
   await second.locator("input[name=quickPassword]").waitFor();
   await second.close();
+  // A regular quick ticket cannot approve its own host or request a new destination.
+  const ask = (op, address) =>
+    fetch(url + "/api/v1/quick", {
+      method: "POST",
+      headers: {
+        Origin: url,
+        Cookie: "sl-sync=" + ticket.value,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        op,
+        host: { name: "Guest SSH", address, user: "me", port: 2222 },
+      }),
+    });
+  assert.equal((await ask("host_allow", "guest.invalid")).status, 403);
+  assert.equal((await ask("host_request", "other.invalid")).status, 403);
+  await fresh.locator(".grant-request").click();
+  await fresh.locator('[data-state="pending"]').waitFor();
+  await fresh.locator(".grant-cancel").click();
+  await fresh.locator(".grant-request").click();
+  await fresh.locator('[data-state="pending"]').waitFor();
+  const reviewer = await browser.newPage({ locale: "en-US" });
+  reviewer.on("dialog", (d) => d.accept());
+  await reviewer.goto(url + "/?account");
+  await reviewer.locator("input[name=account]").fill("operator");
+  await reviewer.locator("input[name=token]").fill(admin);
+  await reviewer.locator("form button.primary").click();
+  await reviewer.locator(".portal-grants").click();
+  await reviewer
+    .locator(".grant-row")
+    .getByText("me@guest.invalid:2222")
+    .waitFor();
+  await reviewer.screenshot({ path: "output/playwright/grants.png" });
+  await reviewer.locator(".grant-deny").click();
+  await reviewer.locator(".grant-row").waitFor({ state: "detached" });
+  await fresh.locator(".sync-refresh").click();
+  await fresh.locator('[data-state="declined"]').waitFor();
+  await reviewer.close();
   await fresh.reload();
   await fresh.getByText("me@guest.invalid:2222").waitFor();
   const catalog = [

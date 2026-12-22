@@ -29,7 +29,7 @@ import {
   KeyRound,
 } from "lucide";
 import { words } from "./words";
-import { portalWords } from "./portal-words";
+import { portalWords, hostWords } from "./portal-words";
 import { labelsForTeam } from "./team-words";
 import type { Channel, Teams } from "./channel";
 const home = "https://github.com/spacelibres/spacelibre-termius";
@@ -200,11 +200,116 @@ function Secret({ value, title }: { value: string; title: string }) {
     </label>
   );
 }
-type QuickView = {
+type Review = {
+  id: string;
+  host: SyncHost;
+  state: "pending" | "approved" | "declined" | "revoked";
+  time: number;
+};
+export type ReviewAccess = {
+  operator: boolean;
+  canRequest: boolean;
+  reviews: Review[];
+};
+type QuickView = ReviewAccess & {
+  pc?: string;
   account: string;
   peer: { os: string; ip: string };
   rows: SyncRow[];
 };
+function address(host: SyncHost) {
+  return host.user + "@" + host.address + ":" + host.port;
+}
+
+export function GrantControl({
+  access,
+  host,
+  updated,
+  granted = false,
+  disabled = false,
+}: {
+  access: ReviewAccess;
+  host: SyncHost;
+  updated: (view: QuickView, connect: boolean) => void;
+  granted?: boolean;
+  disabled?: boolean;
+}) {
+  const h = hostWords(),
+    p = portalWords();
+  const [waiting, wait] = useState(false);
+  const [failed, fail] = useState(false);
+  const review = access.reviews.find(
+    (r) =>
+      r.host.address.toLowerCase() === host.address.toLowerCase() &&
+      r.host.port === host.port &&
+      r.host.user === host.user,
+  );
+  if (!access.canRequest || (granted && !review))
+    return <span>{granted ? h.approved : tr("Requires a host grant")}</span>;
+  const pending = review?.state === "pending";
+  const approved = review?.state === "approved";
+  const cancel = approved || (pending && !access.operator);
+  const direct = !cancel && access.operator;
+  const label = approved
+    ? p.revoke
+    : cancel
+      ? tr("Cancel")
+      : direct
+        ? h.connect
+        : h.request;
+  async function perform() {
+    if (
+      !confirm(
+        [label + "?", address(host), direct ? h.verify : ""]
+          .filter(Boolean)
+          .join("\n"),
+      )
+    )
+      return;
+    wait(true);
+    fail(false);
+    try {
+      const body = cancel
+        ? { op: "host_cancel", id: review?.id }
+        : { op: direct ? "host_allow" : "host_request", host };
+      const response = await fetch("/api/v1/quick", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!response.ok) throw Error();
+      updated(await response.json(), direct);
+    } catch {
+      fail(true);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <span class="host-approval">
+      {review && (
+        <span role="status" data-state={review.state}>
+          {h[review.state]}
+        </span>
+      )}
+      <button
+        type="button"
+        class={cancel ? "grant-cancel" : "grant-request"}
+        disabled={disabled || waiting}
+        onClick={() => void perform()}
+      >
+        {!cancel && <I icon={KeyRound} size={14} />}
+        {label}
+      </button>
+      {failed && <span role="alert">{tr("Failed")}</span>}
+    </span>
+  );
+}
+
 export function QuickSignIn({
   webSSH,
 }: {
@@ -277,8 +382,13 @@ export function QuickSignIn({
       if (!busy) input.current?.focus();
       return;
     }
-    const timer = setInterval(() => void request("records"), 10000);
-    return () => clearInterval(timer);
+    const refresh = () => void request("records");
+    const timer = setInterval(refresh, 10000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      clearInterval(timer);
+    };
   }, [!!view, busy]);
   function login() {
     const field = input.current;
@@ -526,8 +636,17 @@ export function QuickSignIn({
                 )}
               </div>
               <span class={"host-scope" + (grant ? " granted" : "")}>
-                <I icon={grant ? CircleCheck : KeyRound} size={14} />
-                {grant ? "Web · " + grant : tr("Requires a host grant")}
+                {grant && <I icon={CircleCheck} size={14} />}
+                <GrantControl
+                  access={view}
+                  host={host}
+                  granted={!!grant}
+                  disabled={busy}
+                  updated={(next, connect) => {
+                    setView(next);
+                    if (connect) webSSH(host, true);
+                  }}
+                />
               </span>
               <button
                 class="host-open"
@@ -536,7 +655,7 @@ export function QuickSignIn({
                 onClick={() => webSSH(host, true)}
               >
                 <I icon={Terminal} size={16} />
-                {tr("Connect")}
+                {grant ? tr("Connect") : "Web SSH"}
               </button>
             </article>
           ))
@@ -547,6 +666,16 @@ export function QuickSignIn({
           <I icon={KeyRound} size={14} />
           {tr("Stay signed in for up to 30 days")}
         </span>
+        {view.canRequest && (
+          <a
+            class="operator-link"
+            href="/?account"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {hostWords().operator}
+          </a>
+        )}
         {view.account === "PC" && (
           <button
             class="clear-sync"
@@ -643,6 +772,142 @@ type User = {
   teams: number;
 };
 type Directory = { users: User[]; total: number };
+type InboxRow = {
+  review: Review;
+  pc: string;
+  account?: string;
+  peer: { os: string; ip: string };
+};
+type Inbox = { rows: InboxRow[]; total: number; page: number };
+
+function HostInbox({
+  call,
+}: {
+  call: (action: string, params?: object) => Promise<Inbox>;
+}) {
+  const h = hostWords(),
+    p = portalWords();
+  const [offset, skip] = useState(0);
+  const [data, show] = useState<Inbox>();
+  const [busy, wait] = useState(false);
+  const [bad, fail] = useState(false);
+  async function load(start = 0, decision?: { action: string; id: string }) {
+    if (busy) return;
+    wait(true);
+    fail(false);
+    try {
+      if (decision) await call(decision.action, { resource: decision.id });
+      const next = await call("host_inbox", { offset: start });
+      skip(start);
+      show(next);
+    } catch {
+      fail(true);
+    } finally {
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  function decide(row: InboxRow, action: string, label: string) {
+    const { review, account, pc } = row;
+    if (
+      confirm(
+        [
+          label + "?",
+          account || "PC",
+          pc,
+          address(review.host),
+          action === "host_approve" ? h.verify : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      )
+    )
+      void load(0, { action, id: review.id });
+  }
+  return (
+    <>
+      <div class="inbox-head">
+        <strong>
+          {h.title} · {data?.total ?? "…"}
+        </strong>
+        <button disabled={busy} onClick={() => void load(offset)}>
+          <I icon={RefreshCw} size={16} />
+          {tr("Refresh")}
+        </button>
+      </div>
+      <small>{h.verify}</small>
+      {bad && <span role="alert">{tr("Failed")}</span>}
+      {data && !data.rows.length && <p>{h.empty}</p>}
+      {data?.rows.map((row) => {
+        const { review: r, peer, account, pc } = row;
+        return (
+          <article class="grant-row" key={r.id}>
+            <div class="inbox-head">
+              <b dir="auto">{r.host.name}</b>
+              <small>{h[r.state]}</small>
+            </div>
+            <code dir="ltr">{address(r.host)}</code>
+            <span dir="ltr">
+              {account || "PC"} · {peer.os} · {peer.ip}
+            </span>
+            <code dir="ltr">ID · {pc}</code>
+            <small>{new Date(r.time * 1000).toLocaleString()}</small>
+            <div class="portal-actions">
+              {r.state === "pending" ? (
+                <>
+                  <button
+                    disabled={busy}
+                    class="grant-deny"
+                    onClick={() => decide(row, "host_decline", h.decline)}
+                  >
+                    {h.decline}
+                  </button>
+                  <button
+                    disabled={busy}
+                    class="primary grant-allow"
+                    onClick={() => decide(row, "host_approve", p.allow)}
+                  >
+                    {p.allow}
+                  </button>
+                </>
+              ) : (
+                <button
+                  disabled={busy}
+                  class="grant-revoke"
+                  onClick={() => decide(row, "host_revoke", p.revoke)}
+                >
+                  {p.revoke}
+                </button>
+              )}
+            </div>
+          </article>
+        );
+      })}
+      {data && (offset > 0 || data.total > data.page) && (
+        <div class="portal-actions">
+          <button
+            disabled={busy || !offset}
+            onClick={() => void load(Math.max(0, offset - data.page))}
+          >
+            ‹
+          </button>
+          <span>
+            {offset + 1}–{offset + data.rows.length} / {data.total}
+          </span>
+          <button
+            disabled={busy || offset + data.page >= data.total}
+            onClick={() => void load(offset + data.page)}
+          >
+            ›
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function Portal({
   channel,
   admin,
@@ -768,6 +1033,18 @@ export function Portal({
           {p.manage}
         </button>
       )}
+      {admin && (
+        <button
+          class="portal-grants"
+          onClick={() => {
+            reset();
+            open("grants");
+          }}
+        >
+          <I icon={KeyRound} size={16} />
+          {hostWords().title}
+        </button>
+      )}
       <button
         class="portal-mcp"
         onClick={() => {
@@ -782,9 +1059,11 @@ export function Portal({
           title={
             mode === "devices"
               ? tr("Device sync")
-              : mode === "users"
-                ? p.manage
-                : "MCP"
+              : mode === "grants"
+                ? hostWords().title
+                : mode === "users"
+                  ? p.manage
+                  : "MCP"
           }
           close={() => {
             if (!busy) {
@@ -800,7 +1079,9 @@ export function Portal({
           }}
         >
           <section class="portal-content">
-            {mode === "devices" ? (
+            {mode === "grants" ? (
+              <HostInbox call={call} />
+            ) : mode === "devices" ? (
               <>
                 <small>
                   {tr(
