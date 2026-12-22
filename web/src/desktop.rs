@@ -331,6 +331,30 @@ fn exchange(dir: &Path, bearer: &str, action: Action, ip: std::net::IpAddr) -> R
     if let Action::Restore { os, code } = action {
         return quick::restore(dir, bearer, crate::records::Peer { os, ip }, &code);
     }
+    match action {
+        Action::PersonalLogin {
+            os,
+            username,
+            proof,
+        } => {
+            return quick::personal::login(
+                dir,
+                bearer,
+                crate::records::Peer { os, ip },
+                &username,
+                &proof,
+            );
+        }
+        Action::Personal {
+            proof,
+            enroll,
+            entries,
+        } => return quick::personal::update(dir, bearer, &proof, enroll, Some(entries)),
+        Action::PersonalRemove { proof } => {
+            return quick::personal::update(dir, bearer, &proof, false, None);
+        }
+        _ => {}
+    }
     if bearer.starts_with("PC.") {
         return quick::desktop(dir, bearer, action);
     }
@@ -349,6 +373,7 @@ fn exchange(dir: &Path, bearer: &str, action: Action, ip: std::net::IpAddr) -> R
         }
         return Ok(json!({"account":name,"rows":book.rows(&account)}));
     }
+    ensure!(matches!(action, Action::Stop));
     remove(&session)?;
     quick::revoke(dir, name)?;
     store::audit(dir, name, "desktop.stop", "")?;

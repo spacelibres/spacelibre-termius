@@ -75,15 +75,46 @@ pub struct Upload {
     pub requests: Vec<Request>,
 }
 
+/// A desktop-encrypted record. No password or native credential field is accepted.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Capsule {
+    pub host: Host,
+    pub sealed: String,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
-    Begin { os: Os },
-    Quick { os: Os, digest: String },
-    Restore { os: Os, code: String },
+    Personal {
+        proof: String,
+        enroll: bool,
+        entries: Vec<Capsule>,
+    },
+    PersonalLogin {
+        os: Os,
+        username: String,
+        proof: String,
+    },
+    PersonalRemove {
+        proof: String,
+    },
+    Begin {
+        os: Os,
+    },
+    Quick {
+        os: Os,
+        digest: String,
+    },
+    Restore {
+        os: Os,
+        code: String,
+    },
     Poll,
     Cancel,
-    Sync { hosts: Vec<Upload> },
+    Sync {
+        hosts: Vec<Upload>,
+    },
     Stop,
 }
 

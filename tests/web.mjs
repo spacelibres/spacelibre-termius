@@ -691,6 +691,40 @@ try {
     await row.locator('[data-state="pending"]').waitFor();
     assert.equal(personal.url(), url + "/quick#ssh");
   };
+  // The public address is only rendered. No SSH connection leaves the fixture.
+  const personalProof = randomBytes(32).toString("base64url");
+  const publicHost = {
+    name: "Personal public",
+    user: "demo",
+    address: "8.8.8.8",
+    port: 22,
+  };
+  await syncPc({
+    op: "personal",
+    proof: personalProof,
+    enroll: true,
+    entries: [
+      { host: publicHost, sealed: randomBytes(60).toString("base64url") },
+      {
+        host: {
+          name: "Personal host",
+          user: "test",
+          address: "127.0.0.1",
+          port: Number(port),
+        },
+        sealed: randomBytes(60).toString("base64url"),
+      },
+    ],
+  });
+  const selfTarget = personal
+    .locator(".web-nav button.endpoint")
+    .filter({ hasText: publicHost.name });
+  await selfTarget.waitFor({ timeout: 12000 });
+  await personal.locator(".locked-host .grant-request").waitFor();
+  assert.equal(await personal.locator(".panes").count(), 0);
+  await syncPc({ op: "personal_remove", proof: personalProof });
+  await selfTarget.waitFor({ state: "detached", timeout: 12000 });
+  assert.equal(socketCount, 1);
   const operatorKey = admin("add-user", "approver");
   admin("portal-admin", "approver", "on");
   const operatorPage = async (p) => {
@@ -810,7 +844,11 @@ try {
   const operatorTab = await personal.context().newPage();
   await operatorPage(operatorTab);
   await personal.bringToFront();
-  await personal.getByRole("button", { name: "Approve and connect" }).click();
+  await personal
+    .locator(".locked-host")
+    .filter({ hasText: "Second host" })
+    .getByRole("button", { name: "Approve and connect" })
+    .click();
   await activeText("password:");
   assert.equal(socketCount, 1);
   await operatorTab.close();

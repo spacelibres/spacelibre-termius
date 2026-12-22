@@ -1,4 +1,5 @@
 //! Desktop pairing. Only Rust can read the scoped bearer from the protected device file.
+mod personal;
 use crate::records::{Action, Host, Os, Peer, Request, Row, Upload};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
@@ -111,6 +112,8 @@ struct Device {
     selected: Vec<Profile>,
     #[serde(default)]
     all: bool,
+    #[serde(default)]
+    cloud: Option<personal::Cloud>,
 }
 
 const PERSONAL_AGE: u64 = 180 * 86400;
@@ -166,7 +169,7 @@ fn process(
     let mut pending = PROOF.try_lock().map_err(|_| anyhow::anyhow!("busy"))?;
     let mut input: Input = serde_json::from_value(payload)?;
     let mode = input.intent.as_str();
-    if matches!(mode, "begin" | "quick" | "restore") {
+    if matches!(mode, "begin" | "quick" | "restore" | "personal_login") {
         let mut random = [0; 32];
         SystemRandom::new()
             .fill(&mut random)
@@ -178,10 +181,19 @@ fn process(
             "linux" => Os::Linux,
             _ => anyhow::bail!("OS"),
         };
+        if mode == "personal_login" {
+            *pending = None;
+            return personal::login(path, &input, os, &proof, send);
+        }
         if mode == "restore" {
             if path.try_exists()? {
                 let saved: Device = serde_json::from_value(vault::load(path)?)?;
-                ensure!(saved.bearer.starts_with("PC.") && saved.selected.is_empty() && !saved.all);
+                ensure!(
+                    saved.bearer.starts_with("PC.")
+                        && saved.selected.is_empty()
+                        && !saved.all
+                        && saved.cloud.is_none()
+                );
             }
             // A new machine gets its own device key. Never send that machine's
             // local hosts until the user has approved a sync in this workspace.
@@ -207,6 +219,7 @@ fn process(
                 expires: now()? + PERSONAL_AGE,
                 selected: vec![],
                 all: false,
+                cloud: None,
             };
             vault::save(path, &serde_json::to_value(device)?)?;
             *pending = None;
@@ -221,6 +234,7 @@ fn process(
             };
             let current = now()?;
             if saved.as_ref().is_some_and(|v| v.expires <= current) {
+                ensure!(saved.as_ref().is_none_or(|s| s.cloud.is_none()));
                 std::fs::remove_file(path)?;
                 saved = None;
             }
@@ -236,6 +250,7 @@ fn process(
                     bearer: format!("PC.{}", URL_SAFE_NO_PAD.encode(secret)),
                     expires: now()? + PERSONAL_AGE,
                     all: false,
+                    cloud: None,
                     selected: vec![],
                 }
             };
@@ -267,7 +282,7 @@ fn process(
             device.selected.retain(|p| input.profiles.contains(p));
             vault::save(path, &serde_json::to_value(&device)?)?;
             return Ok(
-                json!({"account":data.account,"peer":data.peer,"quick":password,"all":device.all,"approved":device.selected,"rows":data.rows}),
+                json!({"account":data.account,"peer":data.peer,"quick":password,"all":device.all,"approved":device.selected,"rows":data.rows,"personal":device.cloud.is_some(),"upload":device.cloud.as_ref().is_some_and(|c| c.upload)}),
             );
         }
         let peer: Peer = serde_json::from_slice(&send(&proof, &Action::Begin { os })?)?;
@@ -295,19 +310,62 @@ fn process(
             bearer,
             expires: now()? + 30 * 86400,
             all: false,
+            cloud: None,
             selected: vec![],
         };
         (data, device, true)
     } else {
         ensure!(matches!(
             mode,
-            "resume" | "select" | "all" | "refresh" | "stop"
+            "resume"
+                | "select"
+                | "all"
+                | "refresh"
+                | "stop"
+                | "personal"
+                | "personal_code"
+                | "personal_remove"
         ));
         if !path.try_exists()? {
-            return Ok(Value::Null);
+            if mode != "personal" {
+                return Ok(Value::Null);
+            }
+            // Enrol a personal space only after the user clicked the consent action.
+            let bearer = format!("PC.{}", personal::fresh()?);
+            let os = match std::env::consts::OS {
+                "windows" => Os::Windows,
+                "macos" => Os::Mac,
+                "linux" => Os::Linux,
+                _ => anyhow::bail!("OS"),
+            };
+            let issued: Value = serde_json::from_slice(&send(
+                &bearer,
+                &Action::Quick {
+                    os,
+                    digest: personal::fresh()?,
+                },
+            )?)?;
+            ensure!(issued["account"] == "PC");
+            let device = Device {
+                schema: 1,
+                bearer,
+                expires: issued["expires"].as_u64().context("expiry")?,
+                all: false,
+                selected: vec![],
+                cloud: None,
+            };
+            vault::save(path, &serde_json::to_value(device)?)?;
         }
         let mut device: Device = serde_json::from_value(vault::load(path)?)?;
+        if mode == "personal_code" {
+            return Ok(json!({"login":device.cloud.as_ref().context("personal")?.login_code()}));
+        }
         if mode == "stop" || device.expires <= now()? {
+            if mode != "stop" && device.cloud.is_some() {
+                return Ok(
+                    json!({"account":"PC","rows":[],"approved":[],"personal":true,"upload":false,"expired":true}),
+                );
+            }
             if mode == "stop" {
                 let result = send(&device.bearer, &Action::Stop);
                 if let Err(e) = result
@@ -322,8 +380,33 @@ fn process(
             std::fs::remove_file(path)?;
             return Ok(Value::Null);
         }
+        if mode == "personal_remove" {
+            let cloud = device.cloud.as_ref().context("personal")?;
+            send(
+                &device.bearer,
+                &Action::PersonalRemove {
+                    proof: cloud.proof()?,
+                },
+            )?;
+            device.cloud = None;
+            device.all = false;
+            device.selected.clear();
+            vault::save(path, &serde_json::to_value(&device)?)?;
+        }
         if matches!(mode, "all" | "select") {
             device.all = mode == "all";
+            if let Some(cloud) = &mut device.cloud {
+                cloud.upload = false;
+            }
+        }
+        if mode == "personal" {
+            ensure!(device.bearer.starts_with("PC.") && input.profiles.len() <= 100);
+            if device.cloud.is_none() {
+                device.cloud = Some(personal::Cloud::new(&device.bearer)?);
+                // Persist the recovery key before the first network write.
+                vault::save(path, &serde_json::to_value(&device)?)?;
+            }
+            device.all = true;
         }
         if device.all {
             input.selected = input.profiles.clone();
@@ -332,7 +415,7 @@ fn process(
         }
         let previous = input.selected.len();
         input.selected.retain(|p| input.profiles.contains(p));
-        let write = matches!(mode, "all" | "select")
+        let mut write = matches!(mode, "all" | "select" | "personal" | "personal_remove")
             || input.selected.len() != previous
             || (device.all && input.selected != device.selected);
         ensure!(input.selected.len() <= 100);
@@ -341,6 +424,17 @@ fn process(
         for h in &hosts {
             ensure!(h.host.valid());
         }
+        if let Some(cloud) = &mut device.cloud
+            && (mode == "personal" || cloud.upload)
+        {
+            write |= cloud.push(
+                path,
+                &device.bearer,
+                &input.selected,
+                mode == "personal",
+                &send,
+            )?;
+        }
         device.selected = input.selected;
         let reply = send(&device.bearer, &Action::Sync { hosts });
         if reply.as_ref().is_err_and(|e| {
@@ -348,7 +442,8 @@ fn process(
                 e.downcast_ref::<ureq::Error>(),
                 Some(ureq::Error::StatusCode(403))
             )
-        }) {
+        }) && device.cloud.is_none()
+        {
             std::fs::remove_file(path)?;
         }
         (serde_json::from_slice(&reply?)?, device, write)
@@ -367,7 +462,14 @@ fn process(
     if write {
         vault::save(path, &serde_json::to_value(&device)?)?;
     }
-    Ok(json!({"account":data.account,"rows":rows,"approved":device.selected,"all":device.all}))
+    let login = if mode == "personal" {
+        device.cloud.as_ref().map(personal::Cloud::login_code)
+    } else {
+        None
+    };
+    Ok(
+        json!({"account":data.account,"rows":rows,"approved":device.selected,"all":device.all,"personal":device.cloud.is_some(),"upload":device.cloud.as_ref().is_some_and(|c|c.upload),"login":login}),
+    )
 }
 #[test]
 fn only_approved_ssh_fields_leave_this_device() {
@@ -463,7 +565,7 @@ fn resume_only_the_same_device_and_consent() -> Result<()> {
                 *code.borrow_mut() = digest.clone();
                 json!({"peer":{"os":os,"ip":"192.0.2.5"},"account":"user","rows":[],"expires":now()?+600})
             }
-            Action::Restore { .. } | Action::Cancel => unreachable!(),
+            _ => unreachable!(),
         };
         Ok(serde_json::to_vec(&reply)?)
     };

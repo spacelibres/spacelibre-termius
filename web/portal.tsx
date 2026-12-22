@@ -521,6 +521,13 @@ export function QuickSignIn({
   return (
     <main class="quick-workspace">
       {headline}
+      {view.account === "PC" && view.rows.some((r) => !r.grant) && (
+        <small>
+          {tr(
+            "Enable Personal sync in the desktop app to use public hosts without approval. Private and team hosts still need approval.",
+          )}
+        </small>
+      )}
       {code && (
         <label class="recovery-copy">
           {tr("Recovery code")}

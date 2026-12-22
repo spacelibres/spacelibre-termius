@@ -609,6 +609,13 @@ function App() {
             )}
             {access.quick ? (
               <div class="quick-tools">
+                {access.quick.pc && access.quick.blocked.length > 0 && (
+                  <small>
+                    {tr(
+                      "Enable Personal sync in the desktop app to use public hosts without approval. Private and team hosts still need approval.",
+                    )}
+                  </small>
+                )}
                 {access.quick.pc && (
                   <div dir="ltr">
                     PC ID<code class="pc-id">{access.quick.pc}</code>

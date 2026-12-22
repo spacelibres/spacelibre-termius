@@ -84,6 +84,39 @@ try {
           window.quickOpen = { payload, copied: window.copied };
         }
         if (op === "desktopLink") {
+          if (payload.intent === "personal") {
+            window.personalSent = payload.profiles;
+            result = {
+              account: "PC",
+              rows: [],
+              approved: payload.profiles,
+              personal: true,
+              upload: true,
+              all: true,
+              login: "fixture.account",
+            };
+          }
+          if (payload.intent === "personal_login") {
+            window.restoredLogin = payload.recovery;
+            result = {
+              account: "PC",
+              rows: [],
+              approved: [],
+              personal: true,
+              upload: false,
+              recovered: [
+                {
+                  host: {
+                    name: "Restored",
+                    address: "sync.invalid",
+                    user: "guest",
+                    port: 2222,
+                  },
+                  credential: "os-protected",
+                },
+              ],
+            };
+          }
           if (payload.intent === "quick")
             result = {
               account: "PC",
@@ -227,6 +260,25 @@ try {
   await page.getByText("dev@127.0.0.1:2202").waitFor();
   await shot("hosts");
   await nav("设备同步");
+  await btn("个人同步 · 1").waitFor();
+  assert.equal(await page.evaluate(() => window.quickOpen), undefined);
+  page.once("dialog", (d) => d.dismiss());
+  await btn("个人同步 · 1").click();
+  assert.equal(await page.evaluate(() => window.personalSent), undefined);
+  page.once("dialog", (d) => d.accept());
+  await btn("个人同步 · 1").click();
+  await btn("复制登录信息").waitFor();
+  assert.equal(
+    await page.locator("[name=personalLogin]").getAttribute("type"),
+    "password",
+  );
+  await btn("复制登录信息").click();
+  await page.waitForFunction(() => window.copied === "fixture.account");
+  await shot("personal-sync");
+  page.once("dialog", (d) => d.accept());
+  await btn("停止同步").click();
+  await page.locator("[name=personal]").waitFor();
+  await btn("快捷登录").click();
   await page.waitForFunction(() => window.quickOpen);
   assert.deepEqual(await page.evaluate(() => window.quickOpen), {
     payload: {},
@@ -251,6 +303,7 @@ try {
   await page.waitForFunction(() => window.quickOpen);
   assert.equal(await page.evaluate(() => window.quickOpen.copied), "unchanged");
   await btn("停止同步").click();
+  await page.getByText("配对桌面端", { exact: true }).click();
   await btn("生成密码").click();
   await page.getByText(/Windows · IP 192.0.2.1/).waitFor();
   await page.locator(".sync-option input").waitFor({ timeout: 10000 });
@@ -266,6 +319,7 @@ try {
   await page.getByText("user@server.invalid:22").waitFor();
   await shot("sync-desktop");
   await btn("停止同步").click();
+  await page.locator("[name=personal]").waitFor();
   await nav("主机");
   await checkLanguages(page, shot);
   await page.setViewportSize({ width: 1280, height: 820 });
@@ -641,6 +695,18 @@ try {
   await filter.fill("2222");
   assert.equal(await known.count(), 1);
   await page.setViewportSize({ width: 1280, height: 820 });
+  await nav("设备同步");
+  await page.locator("[name=personal]").fill("fixture.account");
+  await btn("在本机恢复").click();
+  await page.waitForFunction(() => window.restoredLogin === "fixture.account");
+  await page
+    .locator(".personal-sync [role=status]")
+    .filter({ hasText: /1/ })
+    .waitFor();
+  await nav("主机");
+  await page.getByText("guest@sync.invalid:2222").waitFor();
+  await page.reload();
+  await page.getByText("guest@sync.invalid:2222").waitFor();
   for (const title of [
     "工作区",
     "密钥与身份",

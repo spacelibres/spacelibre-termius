@@ -43,6 +43,7 @@ impl Workspace {
                 }
             }
         }
+        self.personal_targets(&mut access)?;
         Ok(access)
     }
 

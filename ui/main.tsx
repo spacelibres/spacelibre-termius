@@ -164,7 +164,14 @@ function Locked({
   );
 }
 type SyncProfile = { id: string; host: SyncHost };
-type Linked = { account: string; rows: SyncRow[]; all?: boolean };
+type Linked = {
+  account: string;
+  rows: SyncRow[];
+  all?: boolean;
+  personal?: boolean;
+  upload?: boolean;
+  expired?: boolean;
+};
 function syncProfiles(v: Vault): SyncProfile[] {
   return v.hosts
     .filter((h) => h.protocol === "ssh")
@@ -262,6 +269,18 @@ function App({ vault }: { vault: Vault }) {
       .then(() => setError(""))
       .catch((e) => setError(errorText(e)));
   }
+  const [syncLogin, showLogin] = useState("");
+  const [imported, setImported] = useState<number>();
+  const [loginCopied, copiedLogin] = useState(false);
+  useEffect(() => {
+    if (!syncLogin) return;
+    if (locked || page !== "devices") {
+      showLogin("");
+      return;
+    }
+    const timer = setTimeout(() => showLogin(""), 60000);
+    return () => clearTimeout(timer);
+  }, [locked, page, syncLogin]);
   const [password, setPassword] = useState("");
   const [quickPassword, showPassword] = useState("");
   const [copied, markCopied] = useState(false);
@@ -276,6 +295,10 @@ function App({ vault }: { vault: Vault }) {
   async function syncDevices(
     intent:
       | "quick"
+      | "personal"
+      | "personal_login"
+      | "personal_code"
+      | "personal_remove"
       | "restore"
       | "all"
       | "begin"
@@ -299,6 +322,8 @@ function App({ vault }: { vault: Vault }) {
       const data = await call<
         | (Linked & {
             code?: string;
+            login?: string;
+            recovered?: { host: SyncHost; credential?: string | null }[];
             quick?: string;
             approved: SyncProfile[];
             peer?: { ip: string; os: string };
@@ -313,6 +338,39 @@ function App({ vault }: { vault: Vault }) {
           .filter((r) => r.kind === "ssh" && r.hostId)
           .map(({ id, date, hostId }) => ({ id, date, hostId })),
       });
+      if (data?.login) {
+        showLogin(data.login);
+        copiedLogin(false);
+        delete data.login;
+        if (intent === "personal_code") {
+          setSyncError(false);
+          return;
+        }
+      } else if (intent !== "resume" && intent !== "refresh") showLogin("");
+      if (data?.recovered) {
+        const currentProfiles = syncProfiles(ref.current);
+        const additions = data.recovered
+          .filter(
+            ({ host }) =>
+              !currentProfiles.some(
+                (p) =>
+                  p.host.user === host.user &&
+                  p.host.port === host.port &&
+                  p.host.address.toLowerCase() === host.address.toLowerCase(),
+              ),
+          )
+          .map(({ host, credential }) => ({
+            ...newHost(),
+            ...host,
+            credential: credential ?? "",
+          }));
+        delete data.recovered;
+        if (additions.length)
+          update({ hosts: [...ref.current.hosts, ...additions] });
+        setImported(additions.length);
+        showPassword("");
+      } else if (intent === "stop" || intent === "personal_remove")
+        setImported(undefined);
       setPassword(data?.code || "");
       if (data?.quick) {
         const oneTime = data.quick;
@@ -349,7 +407,10 @@ function App({ vault }: { vault: Vault }) {
       }
       setSyncError(false);
     } catch {
-      if (intent === "stop" || intent === "refresh" || intent === "cancel") {
+      if (
+        !linked?.personal &&
+        (intent === "stop" || intent === "refresh" || intent === "cancel")
+      ) {
         link(undefined);
         selectDevices([]);
         approve([]);
@@ -370,7 +431,8 @@ function App({ vault }: { vault: Vault }) {
     if (window.ipc) void syncDevices("resume");
   }, []);
   useEffect(() => {
-    if ((!linked && !password) || locked || syncError) return;
+    if ((!linked && !password) || linked?.expired || locked || syncError)
+      return;
     const timer = window.setInterval(
       () => void syncDevices(password ? "poll" : "refresh"),
       password ? 3000 : 15000,
@@ -457,8 +519,9 @@ function App({ vault }: { vault: Vault }) {
     if (p === "devices" && !password && !locked) {
       if (linked) {
         void syncDevices("refresh");
-        void call("openQuick").catch(() => markFailed(true));
-      } else void syncDevices("quick");
+        if (!linked.personal)
+          void call("openQuick").catch(() => markFailed(true));
+      }
     }
   }
   function switchTab(t?: Tab) {
@@ -1356,6 +1419,138 @@ function App({ vault }: { vault: Vault }) {
         const profiles = syncProfiles(v);
         return (
           <section class="sync-view">
+            {(!linked || linked.account === "PC") && !password && (
+              <section class="sync-list personal-sync">
+                <div class="sync-actions">
+                  <button
+                    class="primary"
+                    disabled={
+                      syncing || profiles.length > 100 || linked?.expired
+                    }
+                    onClick={() => {
+                      if (
+                        confirm(
+                          tr(
+                            "Sync current and future SSH hosts and saved passwords? Passwords are encrypted on this device. Public hosts become available in Web SSH.",
+                          ) +
+                            "\n" +
+                            tr(
+                              "The gateway can read host details and SSH request times. Private and team hosts need approval.",
+                            ),
+                        )
+                      )
+                        void syncDevices("personal");
+                    }}
+                  >
+                    <I icon={linked?.upload ? Check : FolderSync} />
+                    {tr("Personal sync")} · {profiles.length}
+                  </button>
+                  {linked?.personal && (
+                    <>
+                      <button
+                        disabled={syncing}
+                        onClick={() => void syncDevices("personal_code")}
+                      >
+                        {tr("Sync login")}
+                      </button>
+                      <button
+                        disabled={syncing}
+                        onClick={() => void syncDevices("personal_login")}
+                      >
+                        {tr("Restore on this device")}
+                      </button>
+                      <button
+                        disabled={syncing}
+                        onClick={() => {
+                          if (
+                            confirm(
+                              tr(
+                                "Delete encrypted backup and disable personal Web SSH?",
+                              ),
+                            )
+                          )
+                            void syncDevices("personal_remove");
+                        }}
+                      >
+                        {tr("Delete")} · {tr("Encrypted backup")}
+                      </button>
+                    </>
+                  )}
+                </div>
+                {!linked?.upload && (
+                  <small>
+                    {tr(
+                      "Sync current and future SSH hosts and saved passwords? Passwords are encrypted on this device. Public hosts become available in Web SSH.",
+                    )}
+                  </small>
+                )}
+                {syncLogin && (
+                  <div class="sync-list">
+                    <strong>
+                      {tr(
+                        "Save username.password privately. Paste it on your other computer to restore.",
+                      )}
+                    </strong>
+                    <div class="sync-actions">
+                      <input
+                        name="personalLogin"
+                        type="password"
+                        dir="ltr"
+                        readOnly
+                        autoComplete="off"
+                        aria-label={tr("Sync login")}
+                        value={syncLogin}
+                      />
+                      <button
+                        onClick={() =>
+                          void navigator.clipboard
+                            .writeText(syncLogin)
+                            .then(() => copiedLogin(true))
+                            .catch(report)
+                        }
+                      >
+                        {loginCopied ? tr("Copied") : tr("Copy login")}
+                      </button>
+                      <button onClick={() => showLogin("")}>
+                        {tr("Close")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {!linked?.personal && !linked?.all && !approved.length && (
+                  <form
+                    class="sync-actions"
+                    autoComplete="off"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const code = String(
+                        new FormData(e.currentTarget).get("personal") ?? "",
+                      ).trim();
+                      e.currentTarget.reset();
+                      if (code) void syncDevices("personal_login", code);
+                    }}
+                  >
+                    <input
+                      name="personal"
+                      autoComplete="off"
+                      required
+                      dir="ltr"
+                      type="password"
+                      placeholder={tr("Sync login")}
+                      aria-label={tr("Sync login")}
+                    />
+                    <button type="submit" disabled={syncing}>
+                      {tr("Restore on this device")}
+                    </button>
+                  </form>
+                )}
+                {imported !== undefined && (
+                  <span role="status">
+                    {tr("Import hosts")} · {imported}
+                  </span>
+                )}
+              </section>
+            )}
             <div class="sync-actions">
               <code dir="ltr">termius.spacelibre.cn</code>
               {!password && (
@@ -1383,11 +1578,18 @@ function App({ vault }: { vault: Vault }) {
                     onClick={() => {
                       if (
                         linked.account === "PC" &&
-                        linked.rows.length &&
+                        (linked.rows.length || linked.personal) &&
                         !confirm(
-                          tr(
-                            "Save a recovery code before stopping. Without it, you may lose these records. Stop sync?",
-                          ),
+                          linked.personal
+                            ? tr(
+                                "Save username.password privately. Paste it on your other computer to restore.",
+                              ) +
+                                " " +
+                                tr("Stop sync") +
+                                "?"
+                            : tr(
+                                "Save a recovery code before stopping. Without it, you may lose these records. Stop sync?",
+                              ),
                         )
                       )
                         return;
@@ -1399,13 +1601,9 @@ function App({ vault }: { vault: Vault }) {
                 </>
               )}
             </div>
-            <small>
-              {tr(
-                "The gateway can read selected names, addresses, users, ports and SSH request times. No keys or passwords.",
-              )}
-            </small>
             {(!linked ||
               (linked.account === "PC" &&
+                !linked.personal &&
                 !linked.rows.length &&
                 !linked.all)) &&
               !password && (
@@ -1478,7 +1676,8 @@ function App({ vault }: { vault: Vault }) {
               </span>
             )}
             {!linked ? (
-              <section class="sync-list">
+              <details class="sync-list" open={!!password || syncError}>
+                <summary>{tr("Pair desktop")}</summary>
                 <small>
                   {tr(
                     "Pairing replaces the previous desktop and lasts up to 30 days.",
@@ -1531,11 +1730,17 @@ function App({ vault }: { vault: Vault }) {
                     )}
                   </div>
                 )}
-              </section>
+              </details>
             ) : (
               <>
                 {(profiles.length > 0 || linked.all) && (
-                  <section class="sync-list">
+                  <details class="sync-list" open={!linked.personal}>
+                    <summary>{tr("Host details and history only")}</summary>
+                    <small>
+                      {tr(
+                        "The gateway can read selected names, addresses, users, ports and SSH request times. No keys or passwords.",
+                      )}
+                    </small>
                     <div class="sync-actions">
                       <strong>{tr("Local vault")} · SSH</strong>
                       <button
@@ -1543,7 +1748,7 @@ function App({ vault }: { vault: Vault }) {
                         disabled={syncing || profiles.length > 100}
                         onClick={() => void syncDevices("all")}
                       >
-                        {linked.all && <I icon={Check} />}
+                        {linked.all && !linked.upload && <I icon={Check} />}
                         {tr("Sync all SSH hosts automatically")} ·{" "}
                         {profiles.length}
                       </button>
@@ -1575,7 +1780,7 @@ function App({ vault }: { vault: Vault }) {
                         )}
                       </label>
                     ))}
-                  </section>
+                  </details>
                 )}
                 <DeviceRows
                   rows={linked.rows}

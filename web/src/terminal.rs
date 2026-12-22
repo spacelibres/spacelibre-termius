@@ -36,7 +36,13 @@ fn size(cols: u16, rows: u16) -> PtySize {
     }
 }
 
-fn command(dir: &Path, account: &str, t: &Target, managed: bool) -> Result<CommandBuilder> {
+fn command(
+    dir: &Path,
+    account: &str,
+    t: &Target,
+    managed: bool,
+    pin: Option<(std::net::IpAddr, String)>,
+) -> Result<CommandBuilder> {
     let mut c = CommandBuilder::new(crate::engine::program());
     c.cwd(dir);
     // Use only the target held by the server. No local shell escapes, proxy
@@ -89,7 +95,21 @@ fn command(dir: &Path, account: &str, t: &Target, managed: bool) -> Result<Comma
             c.args(["-o", option]);
         }
     }
-    c.args(["-l", &t.user, "-p", &t.port.to_string(), &t.address]);
+    if let Some((ip, alias)) = pin {
+        c.args([
+            "-o",
+            &format!("HostKeyAlias={alias}"),
+            "-o",
+            "CheckHostIP=no",
+            "-l",
+            &t.user,
+            "-p",
+            &t.port.to_string(),
+            &ip.to_string(),
+        ]);
+    } else {
+        c.args(["-l", &t.user, "-p", &t.port.to_string(), &t.address]);
+    }
     for var in crate::services::CREDENTIALS {
         c.env_remove(var);
     }
@@ -247,7 +267,7 @@ impl Pool {
         closed
     }
 
-    pub fn command(&mut self, msg: spacelibre_web::Frame) -> Result<()> {
+    pub async fn command(&mut self, msg: spacelibre_web::Frame) -> Result<Option<Output>> {
         let id = msg.session;
         ensure!(spacelibre_web::identifier(&id));
         let epoch = msg.epoch;
@@ -266,7 +286,30 @@ impl Pool {
                 .retain(|time| time.elapsed() < Duration::from_secs(5));
             ensure!(self.starts.len() < 16, "Too many connection attempts");
             self.starts.push_back(std::time::Instant::now());
-            let cmd = command(&self.dir, &self.user, t, self.keys.contains(&t.id))?;
+            let pin = if self.user.starts_with("@pc-") && t.id.starts_with("personal-") {
+                let Some(ip) =
+                    crate::desktop::quick::personal::connect_ip(&self.user, &t.address, t.port)
+                        .await
+                else {
+                    self.last_epoch = epoch;
+                    return Ok(Some(Output {
+                        session: id,
+                        epoch,
+                        ended: Some("Revoked".into()),
+                        chunk: None,
+                    }));
+                };
+                // Bind the checked address to this SSH process. OpenSSH must never resolve it again.
+                let alias = if t.port == 22 {
+                    t.address.clone()
+                } else {
+                    format!("[{}]:{}", t.address, t.port)
+                };
+                Some((ip, alias))
+            } else {
+                None
+            };
+            let cmd = command(&self.dir, &self.user, t, self.keys.contains(&t.id), pin)?;
             let worker = Terminal::start(
                 cmd,
                 t.clone(),
@@ -288,7 +331,7 @@ impl Pool {
                 }
             }
         }
-        Ok(())
+        Ok(None)
     }
     pub fn live(&self, id: &str, epoch: u32) -> bool {
         self.active.get(id).is_some_and(|t| t.epoch == epoch)

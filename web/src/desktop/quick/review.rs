@@ -112,6 +112,14 @@ impl Workspace {
         Ok(())
     }
 
+    pub(super) fn drop_pending(&mut self, host: &Host) {
+        self.reviews
+            .retain(|r| !r.host.same(host) || r.state != State::Pending);
+    }
+    pub(super) fn reviewed(&self, host: &Host) -> bool {
+        self.reviews.iter().any(|r| r.host.same(host))
+    }
+
     pub(super) fn active_reviews(&self) -> Vec<&Review> {
         self.reviews.iter().filter(|r| r.active()).collect()
     }

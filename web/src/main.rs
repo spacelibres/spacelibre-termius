@@ -350,7 +350,7 @@ async fn session(
                            }
                         }
                         let stop=matches!(msg.action,spacelibre_web::Action::Stop);
-                        pool.command(msg)?;
+                        if let Some(denied)=pool.command(msg).await?{send(&mut ws,denied).await?;}
                         if stop {peer.prune(&pool);}
                     }else{
                        ensure!(!limited);
@@ -543,7 +543,7 @@ async fn run() -> Result<()> {
         .layer(axum::extract::DefaultBodyLimit::max(4096))
         .route(
             "/api/v1/desktop",
-            post(desktop::http).layer(axum::extract::DefaultBodyLimit::max(192 * 1024)),
+            post(desktop::http).layer(axum::extract::DefaultBodyLimit::max(512 * 1024)),
         )
         .route(
             "/api/v1/stripe/webhook",

@@ -1,5 +1,6 @@
 //! Durable private device workspaces. Browser tickets, recovery codes and
 //! desktop keys are independent capabilities. None is a gateway SSH grant.
+pub mod personal;
 pub mod review;
 pub mod shell;
 use super::{Book, Service, accounts, portal, storage, store};
@@ -43,6 +44,8 @@ struct Workspace {
     ssh_id: Option<String>,
     #[serde(default)]
     reviews: Vec<review::Review>,
+    #[serde(default)]
+    cloud: Option<personal::Cloud>,
 }
 struct Password {
     digest: String,
@@ -217,6 +220,7 @@ pub(super) fn issue(dir: &Path, bearer: &str, peer: Peer, digest: String) -> Res
             guest: Book::default(),
             ssh_id: None,
             reviews: vec![],
+            cloud: None,
         };
         add(&mut w.devices, bearer, age);
         w
@@ -263,7 +267,7 @@ pub(super) fn desktop(dir: &Path, bearer: &str, action: Action) -> Result<Value>
             pending()?.remove(&(dir.to_owned(), id.clone()));
             w.browsers.clear();
             w.devices.retain(|t| !matches(&t.digest, bearer));
-            if w.devices.is_empty() && w.recovery.is_none() {
+            if w.devices.is_empty() && w.recovery.is_none() && w.cloud.is_none() {
                 super::remove(&path(dir, &id)?)?
             } else {
                 w.save(dir)?

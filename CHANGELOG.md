@@ -4,6 +4,19 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.53] - 2026-12-22
+
+### Personal SSH sync and encrypted password recovery
+
+- Create a desktop login on explicit consent. Back up SSH profiles, encrypted saved passwords and request history. Restore missing profiles to another desktop without uploading its local data. Keep metadata-only sync and quick browser passwords separate.
+- Enable eligible personal public hosts in Web SSH without review. Check every resolved address, pin the numeric destination, limit starts and retain SSH authentication, private network restrictions and team controls. Update both guides, operator skills and 23 locales.
+
+### Verification
+
+- Desktop and gateway Rust tests passed for protected credentials, ciphertext integrity, restoration, route filtering and removal. UI and browser tests passed for consent, reload and live grant changes. Fixed an unused import, a Clippy condition and a browser selector that matched two hosts.
+- Full Windows release checks and isolated install, launch and uninstall passed. A separate Rust client test restored two synthetic profiles through a local gateway, checked the password in a second OS-protected vault and removed both test sessions. The temporary verifier needed the windows-rs library path and reported a CRT link warning.
+- Vite warned about the web bundle size. No user credentials, real external SSH connections or physical mobile devices were used. Published channel checks require the release.
+
 ## [0.0.52] - 2026-12-22
 
 ### Review Web SSH requests while working in other terminals
