@@ -120,6 +120,15 @@ impl Book {
         Ok(changed)
     }
 
+    fn record(&mut self, target: &Target) {
+        self.history.push(Entry {
+            key: key(&endpoint(target)),
+            date: store::now() * 1000,
+            id: String::new(),
+            grant: Some(target.id.clone()),
+        });
+        self.trim();
+    }
     fn trim(&mut self) {
         self.history.sort_by_key(|e| std::cmp::Reverse(e.date));
         self.history.truncate(300);
@@ -255,13 +264,7 @@ pub fn record(dir: &Path, name: &str, account: &Account, id: &str) -> Result<()>
         .context("grant")?;
     let path = dir.join(format!("records-{name}.json"));
     let mut book = Book::load(&path)?;
-    book.history.push(Entry {
-        key: key(&endpoint(target)),
-        date: store::now() * 1000,
-        id: String::new(),
-        grant: Some(id.to_owned()),
-    });
-    book.trim();
+    book.record(target);
     store::save(&path, &book)
 }
 

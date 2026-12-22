@@ -4,6 +4,19 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.50] - 2026-12-22
+
+### Open Web SSH directly after Quick sign-in
+
+- Reuse a valid session from both Web SSH entry points. Reload the workspace, return to Device sync and see which hosts need approval without another website login.
+- Separate terminal-only permissions from account operations in the Rust gateway. Recheck sessions and grants. Support operator-approved personal PC targets and ordinary paired members' existing grants. Preserve SSH fingerprint checks and authentication. Update both guides and operator skills.
+
+### Verification
+
+- Quick-session Rust tests, gateway build, MCP, portal and browser tests passed. Coverage includes personal and paired sessions, reload, logout, revocation, permission denial, 360 px RTL layout and a live loopback SSH shell. Fixed an unnecessary unwrap flagged by Clippy and passed the rerun. The version check correctly rejected the unfinished version before this entry was added.
+- Documentation checks, Windows release verification, desktop and WASM tests, 23 locales, SSH/SFTP, runtime dependency checks and isolated install, launch and uninstall passed. A temporary profile cleanup warning cleared with the staging directory. The two published-update checks require the public release.
+- No user hosts, external enterprise identity providers or physical phones were tested.
+
 ## [0.0.49] - 2026-12-22
 
 ### Stay signed in, recover SSH hosts and connect from the browser

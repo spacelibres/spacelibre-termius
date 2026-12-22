@@ -33,7 +33,7 @@ import { portalWords } from "./portal-words";
 import { labelsForTeam } from "./team-words";
 import type { Channel, Teams } from "./channel";
 const home = "https://github.com/spacelibres/spacelibre-termius";
-const docs = () =>
+export const docs = () =>
   home +
   "/wiki/Web-gateway" +
   (currentLocale().startsWith("zh") ? "-zh-CN" : "");
@@ -205,7 +205,11 @@ type QuickView = {
   peer: { os: string; ip: string };
   rows: SyncRow[];
 };
-export function QuickSignIn({ webSSH }: { webSSH: (host?: SyncHost) => void }) {
+export function QuickSignIn({
+  webSSH,
+}: {
+  webSSH: (host?: SyncHost, authenticated?: boolean) => void;
+}) {
   const w = words();
   const [view, setView] = useState<QuickView>();
   const [bad, fail] = useState(false);
@@ -372,7 +376,11 @@ export function QuickSignIn({ webSSH }: { webSSH: (host?: SyncHost) => void }) {
             {tr("Recovery code")}
           </button>
         )}
-        <button class="primary" onClick={() => webSSH()}>
+        <button
+          class="primary"
+          disabled={busy}
+          onClick={() => webSSH(undefined, true)}
+        >
           <I icon={Terminal} />
           Web SSH
         </button>
@@ -525,7 +533,7 @@ export function QuickSignIn({ webSSH }: { webSSH: (host?: SyncHost) => void }) {
                 class="host-open"
                 title="Web SSH"
                 disabled={busy}
-                onClick={() => webSSH(host)}
+                onClick={() => webSSH(host, true)}
               >
                 <I icon={Terminal} size={16} />
                 {tr("Connect")}

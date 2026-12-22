@@ -138,13 +138,14 @@ async fn upgrade(
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     };
     let saved = remember::get(&service.origin, &headers, remember::LOGIN);
+    let quick = remember::get(&service.origin, &headers, remember::QUICK);
     let identity = federation::consume(&service, &headers)
         .or_else(|| api::sso(&service, &headers).map(|mail| (mail, u64::MAX)));
     ws.max_message_size(100_000)
         .max_frame_size(100_000)
         .on_upgrade(move |socket| async move {
             let _permit = permit;
-            let _ = session(socket, service, identity, saved).await;
+            let _ = session(socket, service, identity, saved, quick).await;
         })
 }
 
@@ -181,19 +182,16 @@ async fn session(
     service: Service,
     identity: Option<(String, u64)>,
     saved: Option<String>,
+    quick: Option<String>,
 ) -> Result<()> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let Some(Ok(Message::Text(text))) = timeout(Duration::from_secs(8), ws.recv()).await? else {
         bail!("Login required")
     };
-    let resume =
-        serde_json::from_str::<serde_json::Value>(&text)? == serde_json::json!({"resume":true});
-    let saved = if resume {
-        Some(saved.context("Browser login required")?)
-    } else {
-        None
-    };
-    let deadline = if resume {
+    let first = serde_json::from_str::<serde_json::Value>(&text)?;
+    let resume = first == serde_json::json!({"resume":true});
+    let sync = first == serde_json::json!({"quick":true});
+    let deadline = if resume || sync {
         u64::MAX
     } else {
         identity.as_ref().map_or(u64::MAX, |(_, t)| *t)
@@ -201,9 +199,21 @@ async fn session(
     ensure!(deadline > store::now());
     let auth_service = service.clone();
     let ticket = saved.clone();
-    let (account, account_data) = storage(move || {
-        if let Some(t) = ticket {
-            return remember::redeem(&auth_service.dir, &t);
+    let cookie = quick.clone();
+    let (account, account_data, restricted) = storage(move || {
+        if sync {
+            return desktop::quick::shell::open(
+                &auth_service.dir,
+                &cookie.context("Quick sign-in required")?,
+                ticket.as_deref(),
+            );
+        }
+        if resume {
+            let (user, data) = remember::redeem(
+                &auth_service.dir,
+                &ticket.context("Browser login required")?,
+            )?;
+            return Ok((user, data, None));
         }
         let credentials: Login = serde_json::from_str(&text)?;
         let user = api::login(
@@ -211,22 +221,30 @@ async fn session(
             &credentials,
             identity.as_ref().map(|(m, _)| m.as_str()),
         )?;
-        Ok((credentials.account, user))
+        Ok((credentials.account, user, None))
     })
     .await?;
     let fingerprint = account_data.fingerprint()?;
-    let limit = service
-        .limits
-        .lock()
-        .unwrap()
-        .entry(account.clone())
-        .or_insert_with(|| Arc::new(Semaphore::new(4)))
-        .clone();
-    let _slot = limit.try_acquire_owned()?;
+    let limited = restricted.is_some();
+    let quick = quick.filter(|_| limited);
+    let saved = saved.filter(|_| resume || (sync && !limited));
+    let _slot = {
+        let mut limits = service.limits.lock().unwrap();
+        limits.retain(|_, limit| Arc::strong_count(limit) > 1);
+        limits
+            .entry(account.clone())
+            .or_insert_with(|| Arc::new(Semaphore::new(4)))
+            .clone()
+            .try_acquire_owned()?
+    };
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = service.dir.clone();
     let user = account.clone();
     let assistant = storage(move || {
+        if limited {
+            store::audit(&dir, &user, "login.quick", &id.to_string())?;
+            return Ok(None);
+        }
         store::audit(&dir, &user, "login", &id.to_string())?;
         Ok(assistant::load(&dir, &user))
     })
@@ -237,7 +255,7 @@ async fn session(
     };
     send(
         &mut ws,
-        serde_json::json!({"account":account,"targets":access.targets,"teams":account_data.teams,"agent":account_data.support_agent,"admin":account_data.portal_admin,"ai":assistant.as_ref().map(assistant::Config::public)}),
+        serde_json::json!({"account":account,"quick":restricted,"targets":access.targets,"teams":account_data.teams,"agent":account_data.support_agent,"admin":account_data.portal_admin,"ai":assistant.as_ref().map(assistant::Config::public)}),
     )
     .await?;
     let (tx, mut output) = mpsc::channel(48);
@@ -257,8 +275,18 @@ async fn session(
         let user = account.clone();
         let fingerprint = fingerprint.clone();
         let ticket = saved.clone();
+        let cookie = quick.clone();
         storage(move || {
             ensure!(deadline > store::now());
+            if let Some(token) = cookie {
+                return desktop::quick::shell::check(
+                    &dir,
+                    &token,
+                    &user,
+                    &fingerprint,
+                    start.as_deref(),
+                );
+            }
             let fresh = if let Some(t) = ticket {
                 let (name, a) = remember::redeem(&dir, &t)?;
                 ensure!(name == user);
@@ -300,6 +328,7 @@ async fn session(
                         pool.command(msg)?;
                         if stop {peer.prune(&pool);}
                     }else{
+                       ensure!(!limited);
                        let call:team::Call=serde_json::from_str(&raw)?;
                        check_account(None).await?;
                        if !matches!(call.request,team::Request::List|team::Request::Sync{..})

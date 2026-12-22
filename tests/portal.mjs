@@ -378,14 +378,42 @@ try {
   await second.getByText("me@guest.invalid:2222").waitFor();
   await second.locator(".sync-row summary").waitFor();
   await second.locator(".sync-row button").click();
-  await second.locator("input[name=account]").fill("member");
-  await second.locator("input[name=token]").fill(member);
-  await second.locator("form button.primary").click();
-  await second.locator(".endpoint").waitFor();
-  assert.equal(await second.locator(".panes").count(), 0);
-  await second.goto(url + "/quick");
-  await second.locator(".sync-row").waitFor();
-  await second.locator(".sync-logout").click();
+  await second.locator(".web-page .locked-host").waitFor();
+  assert.equal(
+    await second
+      .locator("[name=account],[name=token],.panes,.team-button,.portal-mcp")
+      .count(),
+    0,
+  );
+  assert.equal(second.url(), url + "/quick#ssh");
+  assert.equal(
+    (await second.context().cookies()).some((c) => c.name === "sl-login"),
+    false,
+  );
+  await second.reload();
+  await second.locator(".web-page .locked-host").waitFor();
+  await second.locator(".back-sync").click();
+  await second.locator(".sync-actions .primary").click();
+  await second.locator(".web-page .locked-host").waitFor();
+  await second.screenshot({ path: "output/playwright/quick-ssh.png" });
+  await second.setViewportSize({ width: 360, height: 760 });
+  const languages = second.locator("select[name=language]");
+  await languages.selectOption("ar");
+  await second.waitForFunction(() => document.documentElement.dir === "rtl");
+  await second.screenshot({ path: "output/playwright/quick-ssh-rtl.png" });
+  for (const section of [".web-top", ".web-nav", ".pc-id", ".web-stage"]) {
+    assert.ok(
+      await second
+        .locator(section)
+        .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+      section,
+    );
+  }
+  await languages.selectOption("en");
+  await second.waitForFunction(() => document.documentElement.dir === "ltr");
+  await second.locator("button[title='Sign out']").click();
+  await second.locator("input[name=quickPassword]").waitFor();
+  await second.goto(url + "/quick#ssh");
   await second.locator("input[name=quickPassword]").waitFor();
   await second.close();
   await fresh.reload();
@@ -546,6 +574,46 @@ try {
     422,
   );
   const reply = await (await desktop(device.session, request)).json();
+  const paired = await browser.newPage({ locale: "en-US" });
+  const pairedCode = randomBytes(12).toString("base64url");
+  assert.equal(
+    (
+      await desktop(device.session, {
+        ...quick,
+        digest: createHash("sha256")
+          .update("spacelibre-quick-v1/" + pairedCode)
+          .digest("base64url"),
+      })
+    ).status,
+    200,
+  );
+  await paired.goto(url + "/quick");
+  await paired.locator("[name=quickPassword]").fill(pairedCode);
+  await paired.locator(".sync-actions .primary").click();
+  await paired.locator(".web-nav button.endpoint").waitFor();
+  assert.equal(await paired.locator(".web-top > code").innerText(), "member");
+  assert.equal(
+    await paired.locator(".team-button,.portal-mcp,[name=token]").count(),
+    0,
+  );
+  assert.equal(
+    await paired.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const ws = new WebSocket(
+            new URL("/session", location.href.replace(/^http/, "ws")),
+          );
+          ws.onopen = () => ws.send(JSON.stringify({ quick: true }));
+          let n = 0;
+          ws.onmessage = () => {
+            if (++n > 1) return resolve(false);
+            ws.send(JSON.stringify({ rpc: 1, request: { op: "list" } }));
+          };
+          ws.onclose = () => resolve(n === 1);
+        }),
+    ),
+    true,
+  );
   assert.equal(reply.rows.length, 2);
   assert.equal(reply.rows[0].grant, null);
   assert.equal(reply.rows[0].visits.length, 1);
@@ -578,6 +646,8 @@ try {
     .getByText("dev@desktop.invalid:2200")
     .waitFor({ state: "detached" });
   assert.equal((await desktop(device.session, request)).status, 403);
+  await paired.locator("[name=quickPassword]").waitFor({ timeout: 9000 });
+  await paired.close();
   await page.keyboard.press("Escape");
   await page.locator(".portal-mcp").click();
   await page.locator(".portal-actions .primary").click();

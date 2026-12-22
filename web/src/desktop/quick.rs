@@ -1,5 +1,6 @@
 //! Durable private device workspaces. Browser tickets, recovery codes and
 //! desktop keys are independent capabilities. None is a gateway SSH grant.
+pub mod shell;
 use super::{Book, Service, accounts, portal, storage, store};
 use crate::{
     records::{Action, Peer, quick_digest},
@@ -37,6 +38,8 @@ struct Workspace {
     owner: Option<(String, String)>,
     recovery: Option<String>,
     guest: Book,
+    #[serde(default)]
+    ssh_id: Option<String>,
 }
 struct Password {
     digest: String,
@@ -136,6 +139,12 @@ impl Workspace {
         ensure!(w.id == id);
         Ok(w)
     }
+    fn from_browser(dir: &Path, bearer: &str) -> Result<Self> {
+        let (id, _) = parts(bearer)?;
+        let w = Self::load(dir, id)?;
+        ensure!(ticket(&w.browsers, bearer));
+        Ok(w)
+    }
     fn save(&self, dir: &Path) -> Result<()> {
         store::save(&path(dir, &self.id)?, self)
     }
@@ -145,7 +154,7 @@ impl Workspace {
             let book = Book::load(&dir.join(format!("records-{name}.json")))?;
             (name.as_str(), book.rows(&owner))
         } else {
-            ("PC", self.guest.rows(&accounts::Account::default()))
+            ("PC", self.guest.rows(&self.personal_grants(dir)?))
         };
         Ok(json!({"account":account,"rows":rows,"peer":self.peer}))
     }
@@ -202,6 +211,7 @@ pub(super) fn issue(dir: &Path, bearer: &str, peer: Peer, digest: String) -> Res
             browsers: vec![],
             recovery: None,
             guest: Book::default(),
+            ssh_id: None,
         };
         add(&mut w.devices, bearer, age);
         w
@@ -236,7 +246,7 @@ pub(super) fn restore(dir: &Path, bearer: &str, peer: Peer, code: &str) -> Resul
     add(&mut w.devices, &session, RETAIN);
     w.peer = peer;
     w.save(dir)?;
-    Ok(json!({"account":"PC","session":session,"rows":w.guest.rows(&accounts::Account::default())}))
+    Ok(json!({"account":"PC","session":session,"rows":w.guest.rows(&w.personal_grants(dir)?)}))
 }
 pub(super) fn desktop(dir: &Path, bearer: &str, action: Action) -> Result<Value> {
     let _guard = store::lock(dir)?;
@@ -259,7 +269,7 @@ pub(super) fn desktop(dir: &Path, bearer: &str, action: Action) -> Result<Value>
             if w.guest.merge(hosts)? {
                 w.save(dir)?;
             }
-            Ok(json!({"account":"PC","rows":w.guest.rows(&accounts::Account::default())}))
+            Ok(json!({"account":"PC","rows":w.guest.rows(&w.personal_grants(dir)?)}))
         }
         _ => anyhow::bail!("unknown action"),
     }
@@ -303,9 +313,8 @@ fn browser(dir: &Path, bearer: &str, action: Browser) -> Result<Value> {
         data["token"] = json!(token);
         return Ok(data);
     }
-    let (id, _) = parts(bearer)?;
-    let mut w = Workspace::load(dir, id)?;
-    ensure!(ticket(&w.browsers, bearer));
+    let mut w = Workspace::from_browser(dir, bearer)?;
+    let id = w.id.as_str();
     if matches!(action, Browser::Logout) {
         w.browsers.retain(|t| !matches(&t.digest, bearer));
         w.save(dir)?;
@@ -434,6 +443,62 @@ mod tests {
     }
 
     #[test]
+    fn terminal_grants_are_operator_owned_exact_revocable_and_scoped() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path();
+        let pc = format!("PC.{}", portal::random()?);
+        let code = password();
+        issue(dir, &pc, peer(), quick_digest(&code))?;
+        let view = login(dir, &code)?;
+        let bearer = view["token"].as_str().unwrap();
+        let host = json!({"name":"A","address":"a.invalid","user":"u","port":22});
+        let action =
+            serde_json::from_value(json!({"op":"sync","hosts":[{"host":host,"requests":[]}]}))?;
+        desktop(dir, &pc, action)?;
+        assert!(shell::open(dir, &pc, None).is_err());
+        let (user, empty, meta) = shell::open(dir, bearer, None)?;
+        assert!(empty.targets.is_empty());
+        assert!(shell::check(dir, bearer, &user, &empty.fingerprint()?, Some("dev")).is_err());
+        let meta = meta.unwrap();
+        assert_eq!(meta["blocked"][0], host);
+        let id = meta["pc"].as_str().unwrap();
+        let path = dir.join(format!("quick-grants-{id}.json"));
+        let mut target = host.clone();
+        target["id"] = json!("dev");
+        target["address"] = json!("A.invalid");
+        for (field, bad) in [
+            ("address", json!("b.invalid")),
+            ("port", json!(23)),
+            ("user", json!("U")),
+        ] {
+            let mut mismatch = target.clone();
+            mismatch[field] = bad;
+            store::save(&path, &vec![mismatch])?;
+            assert!(shell::open(dir, bearer, None)?.1.targets.is_empty());
+        }
+        store::save(&path, &vec![&target, &target])?;
+        assert!(shell::open(dir, bearer, None).is_err());
+        store::save(&path, &vec![target])?;
+        let (_, granted, _) = shell::open(dir, bearer, None)?;
+        let fp = granted.fingerprint()?;
+        assert!(!granted.enabled());
+        shell::check(dir, bearer, &user, &fp, Some("dev"))?;
+        assert_eq!(
+            browser(dir, bearer, Browser::Records)?["rows"][0]["visits"][0]["web"],
+            true
+        );
+        fs::remove_file(path)?;
+        assert!(shell::check(dir, bearer, &user, &fp, None).is_err());
+        browser(dir, bearer, Browser::Clear)?;
+        assert!(shell::open(dir, bearer, None).is_err());
+        issue(dir, &pc, peer(), quick_digest(&code))?;
+        let replacement = login(dir, &code)?;
+        let new = shell::open(dir, replacement["token"].as_str().unwrap(), None)?;
+        assert_ne!(new.0, user);
+        Ok(())
+    }
+
+    #[test]
     fn independent_browsers_and_new_desktop_recover_saved_records() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let dir = tmp.path();
@@ -512,11 +577,15 @@ mod tests {
         let view = login(dir, &code)?;
         assert_eq!(view["rows"][0]["grant"], "dev");
         let browser_key = view["token"].as_str().unwrap();
+        let (actor, limited, _) = shell::open(dir, browser_key, None)?;
+        assert_eq!(actor, "alice");
+        assert!(!limited.enabled() && !limited.privileged_session() && limited.targets.is_empty());
         assert!(!user.permits(&accounts::hash(browser_key)));
         assert!(portal::redeem(dir, &path, browser_key).is_err());
         assert!(!view.to_string().contains(&token));
         portal::issue(&path, "alice", &user, 3600, Some(peer()))?;
         assert!(browser(dir, browser_key, Browser::Records).is_err());
+        assert!(shell::check(dir, browser_key, &actor, &limited.fingerprint()?, None).is_err());
         Ok(())
     }
 }

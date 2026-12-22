@@ -25,7 +25,14 @@ import { Workspace } from "./team";
 import { Channel, type Teams } from "./channel";
 import { send, focus } from "../ui/terminal";
 import { words } from "./words";
-import { Portal, Register, Links, Downloads, QuickSignIn } from "./portal";
+import {
+  Portal,
+  Register,
+  Links,
+  Downloads,
+  QuickSignIn,
+  docs,
+} from "./portal";
 import { portalWords } from "./portal-words";
 import "../ui/style.css";
 import "./style.css";
@@ -49,6 +56,7 @@ interface Target {
   address: string;
 }
 interface Access {
+  quick?: { pc: string | null; blocked: SyncHost[] };
   admin: boolean;
   ai?: Model;
   agent: boolean;
@@ -94,7 +102,9 @@ function bridge(socket: WebSocket, core: Client, channel: Channel) {
 function App() {
   const channel = useRef<Channel | undefined>(undefined);
   const [quick, showQuick] = useState(location.pathname === "/quick");
-  const [checking, check] = useState(location.pathname === "/");
+  const [checking, check] = useState(
+    location.pathname === "/" || (quick && location.hash === "#ssh"),
+  );
   const desired = useRef<SyncHost | undefined>(undefined);
   const [register, registration] = useState(false);
   const [archive, setArchive] = useState<{ title: string; body: string }>();
@@ -112,8 +122,12 @@ function App() {
     dark: matchMedia("(prefers-color-scheme: dark)").matches,
   });
   const w = words();
-  async function session(op: string, fields?: Record<string, string>) {
-    const r = await fetch("/api/v1/session", {
+  async function session(
+    op: string,
+    fields?: Record<string, string>,
+    sync = false,
+  ) {
+    const r = await fetch(sync ? "/api/v1/quick" : "/api/v1/session", {
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
@@ -140,14 +154,23 @@ function App() {
       check(false);
     }
   }
-  function webSSH(target?: SyncHost) {
+  function webSSH(target?: SyncHost, authenticated = false) {
+    if (busy) return;
     desired.current = target;
+    if (authenticated) {
+      history.replaceState(null, "", "/quick#ssh");
+      check(true);
+      openSocket({ quick: true });
+      return;
+    }
+    logout();
     history.replaceState(null, "", "/");
     showQuick(false);
     void resume(false);
   }
   useEffect(() => {
     if (location.pathname === "/") void resume(true);
+    else if (quick && location.hash === "#ssh") webSSH(undefined, true);
     const restore = (ev: PageTransitionEvent) => {
       if (ev.persisted) location.reload();
     };
@@ -212,9 +235,16 @@ function App() {
     pending(false);
     collapse(false);
   }
+  function backToSync() {
+    if (tabs.length && !confirm(tr("Close all connections in this tab?")))
+      return;
+    logout();
+    history.replaceState(null, "", "/quick");
+  }
   async function signOut() {
     try {
-      await session("logout");
+      await session("logout", undefined, !!access?.quick);
+      if (access?.quick) history.replaceState(null, "", "/quick");
       desired.current = undefined;
       logout();
     } catch {
@@ -265,6 +295,10 @@ function App() {
       first = {};
       core?.free();
       if (socket.current === connection) {
+        if (location.pathname === "/quick")
+          history.replaceState(null, "", "/quick");
+        check(false);
+        desired.current = undefined;
         logout();
         fail(core ? "disconnected" : "invalid");
       }
@@ -279,6 +313,11 @@ function App() {
         );
         channel.current = new Channel(connection);
         bridge(connection, core, channel.current);
+        if (!access.quick && location.pathname === "/quick") {
+          history.replaceState(null, "", "/");
+          showQuick(false);
+        }
+        check(false);
         setAccess(access);
         const selected = desired.current;
         desired.current = undefined;
@@ -348,13 +387,13 @@ function App() {
       />
     </div>
   );
-  const targets =
-    access?.targets.filter((t) =>
-      [t.name, t.user, t.address]
-        .join(" ")
-        .toLowerCase()
-        .includes(filter.toLowerCase()),
-    ) || [];
+  const matches = (t: SyncHost) =>
+    [t.name, t.user, t.address]
+      .join(" ")
+      .toLowerCase()
+      .includes(filter.toLowerCase());
+  const targets = access?.targets.filter(matches) ?? [];
+  const blocked = access?.quick?.blocked.filter(matches) ?? [];
   const cards = targets.map((t) => (
     <button
       class="endpoint"
@@ -382,21 +421,25 @@ function App() {
         <img alt="spacelibre" src={mark(v.palette, v.dark)} />
         <div class="grow" />
         {options}
-        <Workspace
-          channel={channel.current!}
-          account={access.account}
-          teams={access.teams}
-          active={active}
-          archive={archive}
-          clear={() => setArchive(undefined)}
-        />
-        <code>{access.account}</code>
+        {access.quick ? (
+          <Btn title={tr("Device sync")} icon={Server} onClick={backToSync} />
+        ) : (
+          <Workspace
+            channel={channel.current!}
+            account={access.account}
+            teams={access.teams}
+            active={active}
+            archive={archive}
+            clear={() => setArchive(undefined)}
+          />
+        )}
+        <code>{access.quick?.pc ? "PC" : access.account}</code>
         <Btn title={w.logout} icon={LogOut} onClick={() => void signOut()} />
       </div>
       <div class="web-content">
         {!collapsed && (
           <section class="web-nav">
-            <h2>{w.hosts}</h2>
+            <h2>{access.quick ? tr("Hosts") : w.hosts}</h2>
             <div class="line filter">
               <I icon={Search} size={16} />
               <input
@@ -406,7 +449,19 @@ function App() {
               />
             </div>
             {cards}
-            {!cards.length && (
+            {blocked.map((t) => (
+              <div class="endpoint locked-host">
+                <I icon={LockKeyhole} size={16} />
+                <span class="grow">
+                  <b dir="auto">{t.name}</b>
+                  <code dir="ltr">
+                    {t.user}@{t.address}:{t.port}
+                  </code>
+                  <small>{tr("Requires a host grant")}</small>
+                </span>
+              </div>
+            ))}
+            {!cards.length && !blocked.length && (
               <p>{filter ? tr("No matching hosts") : w.empty}</p>
             )}
             <div class="grow" />
@@ -417,25 +472,42 @@ function App() {
                 active={active}
               />
             )}
-            <Portal
-              channel={channel.current!}
-              admin={access.admin}
-              teams={access.teams}
-              targets={access.targets}
-              connect={
-                tabs.length < 8
-                  ? (grant) => {
-                      const target = access.targets.find((t) => t.id === grant);
-                      if (target) connect(target);
-                    }
-                  : undefined
-              }
-            />
-            <Support
-              channel={channel.current!}
-              account={access.account}
-              agent={access.agent}
-            />
+            {access.quick ? (
+              <div class="quick-tools">
+                {access.quick.pc && (
+                  <div dir="ltr">
+                    PC ID<code class="pc-id">{access.quick.pc}</code>
+                  </div>
+                )}
+                <button onClick={() => webSSH()} disabled={!!tabs.length}>
+                  {w.account} <I icon={ArrowRight} size={14} />
+                </button>
+              </div>
+            ) : (
+              <>
+                <Portal
+                  channel={channel.current!}
+                  admin={access.admin}
+                  teams={access.teams}
+                  targets={access.targets}
+                  connect={
+                    tabs.length < 8
+                      ? (grant) => {
+                          const target = access.targets.find(
+                            (t) => t.id === grant,
+                          );
+                          if (target) connect(target);
+                        }
+                      : undefined
+                  }
+                />
+                <Support
+                  channel={channel.current!}
+                  account={access.account}
+                  agent={access.agent}
+                />
+              </>
+            )}
             <small>WASM · v{__VERSION__}</small>
           </section>
         )}
@@ -459,12 +531,34 @@ function App() {
           ) : (
             <div class="web-start">
               <img src={mark(v.palette, v.dark, true)} alt="" />
-              <h1>{tr("Connect")}</h1>
-              <p>
-                {tr(
-                  "Verify the host fingerprint through a trusted channel before connecting.",
-                )}
-              </p>
+              <h1>
+                {access.quick && !access.targets.length
+                  ? "Web SSH"
+                  : tr("Connect")}
+              </h1>
+              {access.quick && !access.targets.length ? (
+                <p>
+                  {access.quick.blocked.length
+                    ? tr("Requires a host grant")
+                    : w.empty}
+                </p>
+              ) : (
+                <p>
+                  {tr(
+                    "Verify the host fingerprint through a trusted channel before connecting.",
+                  )}
+                </p>
+              )}
+              {!!access.quick?.blocked.length && !access.targets.length && (
+                <a href={docs()} target="_blank" rel="noopener noreferrer">
+                  {portalWords().guide}
+                </a>
+              )}
+              {access.quick && (
+                <button class="back-sync" onClick={backToSync}>
+                  {tr("Device sync")}
+                </button>
+              )}
               {collapsed && cards}
             </div>
           )}
@@ -553,12 +647,7 @@ function App() {
             }}
           >
             <h1>{w.login}</h1>
-            {desired.current && (
-              <code dir="ltr">
-                {desired.current.user}@{desired.current.address}:
-                {desired.current.port}
-              </code>
-            )}
+
             <small>{tr("Stay signed in for up to 30 days")}</small>
             {sso.enabled && (
               <a class="saml-link" href="/saml/login">

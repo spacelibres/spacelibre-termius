@@ -658,6 +658,63 @@ try {
   await a.locator("[name=quickPassword]").fill(once);
   await a.locator(".sync-row button").click();
   await a.locator(".web-nav .endpoint").waitFor();
+  // A separate browser with only a quick cookie needs no gateway account.
+  const personal = await browser.newPage({ locale: "en-US" });
+  const pass = randomBytes(12).toString("base64url");
+  await syncPc({
+    op: "quick",
+    os: "Windows",
+    digest: createHash("sha256")
+      .update("spacelibre-quick-v1/" + pass)
+      .digest("base64url"),
+  });
+  await personal.goto(url + "/quick");
+  await personal.locator("[name=quickPassword]").fill(pass);
+  await personal.locator(".sync-actions .primary").click();
+  await personal.locator(".locked-host").waitFor();
+  const pcId = await personal.locator(".pc-id").innerText();
+  assert.match(pcId, /^[a-f0-9]{32}$/);
+  const grants = join(temp, "quick-grants-" + pcId + ".json");
+  writeFileSync(
+    grants,
+    JSON.stringify([
+      {
+        id: "local",
+        name: "Loopback",
+        user: "test",
+        address: "127.0.0.1",
+        port: Number(port),
+      },
+    ]),
+  );
+  await personal.goto(url + "/quick");
+  await personal.locator(".sync-row button").click();
+  const shell = (text) =>
+    personal.waitForFunction(
+      (t) => document.querySelector(".xterm-rows")?.textContent.includes(t),
+      text,
+    );
+  await shell("fingerprint");
+  const expected = execFileSync("ssh-keygen", ["-lf", join(temp, "known")], {
+    encoding: "utf8",
+  }).split(/\s+/)[1];
+  assert.ok(
+    (await personal.locator(".xterm-rows").textContent()).includes(expected),
+  );
+  await personal.keyboard.type("yes");
+  await personal.keyboard.press("Enter");
+  await shell("password:");
+  await personal.keyboard.type(password);
+  await personal.keyboard.press("Enter");
+  await shell("loopback shell ready");
+  assert.equal(
+    await personal.locator("[name=account],[name=token],.team-button").count(),
+    0,
+  );
+  writeFileSync(grants, "[]");
+  await personal.locator(".sync-row").waitFor({ timeout: 9000 });
+  assert.equal(await personal.locator(".panes").count(), 0);
+  await personal.close();
   await syncPc({ op: "stop" });
   const waitText = async (text) => {
     try {

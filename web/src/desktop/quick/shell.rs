@@ -1,0 +1,139 @@
+//! A sync ticket can open the terminal UI, never an account or a team session.
+use super::{Book, Workspace, accounts, portal, remember, store};
+use crate::{accounts::Account, desktop::endpoint};
+use anyhow::{Context, Result, ensure};
+use serde_json::{Value, json};
+use spacelibre_web::Target;
+use std::{collections::HashSet, fs, path::Path};
+
+impl Workspace {
+    // This public handle is neither a login key nor derived from one. Clearing a
+    // space and creating it again must not resurrect an operator's old grants.
+    fn handle(&mut self, dir: &Path) -> Result<String> {
+        if let Some(id) = &self.ssh_id {
+            ensure!(id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()));
+            return Ok(id.clone());
+        }
+        let mut bytes = [0u8; 16];
+        getrandom::fill(&mut bytes).map_err(|e| anyhow::anyhow!("{e}"))?;
+        let id = u128::from_be_bytes(bytes);
+        let id = format!("{id:032x}");
+        self.ssh_id = Some(id.clone());
+        self.save(dir)?;
+        Ok(id)
+    }
+
+    pub(super) fn personal_grants(&self, dir: &Path) -> Result<Account> {
+        let mut access = Account::default();
+        let Some(id) = &self.ssh_id else {
+            return Ok(access);
+        };
+        ensure!(id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()));
+        let path = dir.join(format!("quick-grants-{id}.json"));
+        if path.try_exists()? {
+            let grants: Vec<Target> = serde_json::from_slice(&fs::read(path)?)?;
+            ensure!(grants.len() <= 100);
+            let mut ids = HashSet::new();
+            for target in grants {
+                accounts::validate(&target)?;
+                ensure!(ids.insert(target.id.clone()));
+                if self.guest.hosts.iter().any(|h| h.same(&endpoint(&target))) {
+                    access.targets.push(target);
+                }
+            }
+        }
+        Ok(access)
+    }
+
+    fn scope(&mut self, dir: &Path) -> Result<(String, Account)> {
+        if let Some((name, digest)) = &self.owner {
+            Ok((name.clone(), portal::device_owner(dir, name, digest)?))
+        } else {
+            // @ is outside the account namespace, even on case-insensitive disks.
+            Ok((
+                format!("@pc-{}", self.handle(dir)?),
+                self.personal_grants(dir)?,
+            ))
+        }
+    }
+}
+
+fn terminal_only(source: Account) -> Account {
+    let mut access = Account::default();
+    if source.email.is_none() && !source.privileged_session() {
+        access.targets = source.targets;
+    }
+    access
+}
+
+pub fn open(
+    dir: &Path,
+    bearer: &str,
+    saved: Option<&str>,
+) -> Result<(String, Account, Option<Value>)> {
+    let _guard = store::lock(dir)?;
+    let mut space = Workspace::from_browser(dir, bearer)?;
+    let (name, access) = space.scope(dir)?;
+    // Preserve a separately authenticated gateway login only for the same
+    // linked user or an existing PC bookmark already granted to that login.
+    if let Some((user, account)) = saved.and_then(|t| remember::redeem(dir, t).ok())
+        && (name == user
+            || (space.owner.is_none()
+                && access.targets.is_empty()
+                && account
+                    .targets
+                    .iter()
+                    .any(|t| space.guest.hosts.iter().any(|h| h.same(&endpoint(t))))))
+    {
+        return Ok((user, account, None));
+    }
+    let rows = if space.owner.is_some() {
+        let book = Book::load(&dir.join(format!("records-{name}.json")))?;
+        book.rows(&access)
+    } else {
+        space.guest.rows(&access)
+    };
+    let access = terminal_only(access);
+    let blocked = rows
+        .into_iter()
+        .filter(|r| !access.targets.iter().any(|t| r.host.same(&endpoint(t))))
+        .map(|r| r.host)
+        .collect::<Vec<_>>();
+    Ok((
+        name,
+        access,
+        Some(json!({"pc":space.ssh_id, "blocked":blocked})),
+    ))
+}
+
+pub fn check(
+    dir: &Path,
+    bearer: &str,
+    user: &str,
+    fingerprint: &str,
+    start: Option<&str>,
+) -> Result<()> {
+    let _guard = store::lock(dir)?;
+    let mut space = Workspace::from_browser(dir, bearer)?;
+    let (name, access) = space.scope(dir)?;
+    let access = terminal_only(access);
+    ensure!(name == user && access.fingerprint()? == fingerprint);
+    if let Some(id) = start {
+        let target = access
+            .targets
+            .iter()
+            .find(|t| t.id == id)
+            .context("grant")?;
+        store::audit(dir, user, "terminal.request", id)?;
+        if space.owner.is_some() {
+            let path = dir.join(format!("records-{name}.json"));
+            let mut book = Book::load(&path)?;
+            book.record(target);
+            store::save(&path, &book)?;
+        } else {
+            space.guest.record(target);
+            space.save(dir)?;
+        }
+    }
+    Ok(())
+}

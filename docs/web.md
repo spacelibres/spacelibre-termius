@@ -21,7 +21,19 @@ After Quick sign-in the host workspace occupies the full window. Use **Hosts** t
 
 ### Browser SSH and sessions
 
-Use [Web SSH](https://termius.spacelibre.cn/) without installing a client. Select an authorized host, or click **Web SSH** beside a synced record. If necessary, sign into the gateway account once. Only a grant matching address, username and port can open a terminal. Review the fingerprint before entering SSH credentials. Quick sync and recovery never grant shell access. Browser requests are recorded in the gateway account even without a paired desktop. Account and personal spaces stay separate. To use an account on another computer, sign into the portal and optionally pair that desktop.
+After [Quick sign-in](https://termius.spacelibre.cn/quick), choose **Web SSH** to open the workspace, or select it on a host row to connect directly. No second website account or token prompt appears. Reloading `/quick#ssh` restores the workspace while the ticket is valid. Check the fingerprint before entering the remote SSH credentials. A lock indicates missing host permission. Use **Device sync** to return or **Account** to deliberately open the separate account flow. Signing out of a quick terminal revokes that browser's quick ticket.
+
+The Rust gateway validates the browser cookie on the same-origin `/session` WebSocket with the first message `{"quick":true}`. A separate valid account login is reused for the same paired account, or for a personal space with no matching PC grants and at least one bookmark already granted to the signed-in account. This opens the normal account workspace with its own logout and history. Otherwise the connection is terminal-only. Ordinary paired members can use their assigned targets. Administrator, support, TOTP, SSO and managed-key accounts need their normal authentication for those grants. Quick access alone provides no team, portal, assistant, vault or support operations. The gateway checks the quick ticket, pairing and effective grants before each start and every three seconds. Revocation closes the affected socket. Terminal requests appear in the corresponding space or account history.
+
+#### Personal PC host grants
+
+For a locked personal host, give the gateway operator your **PC ID** from the Web SSH sidebar and the requested SSH username, address and port. Never send a recovery code or password. The 32-digit hexadecimal ID identifies the space and cannot log anyone in. An operator must independently verify the requester and destination, then atomically place a private `quick-grants-<PC ID>.json` file in the gateway data directory. Example file for one authorized destination
+
+```json
+[{"id":"dev","name":"Dev","user":"alice","address":"dev.example.org","port":22}]
+```
+
+Use up to 100 validated targets with unique IDs. Only synced entries matching an approved address (case-insensitive), exact username and port are usable. Open Web SSH again after a change. Remove the entry or file to revoke access. Clearing and recreating a space generates a new ID. Remove obsolete files separately. A recovery code can restore access to the space and its approved destinations, so protect it like a credential. SSH passwords, keys and trust records are never synchronized. Tests in `desktop::quick`, `tests/portal.mjs` and `tests/web.mjs` cover both entry points, reload, logout, privilege separation, address matching, revocation, mobile RTL layout and a real loopback shell.
 
 The site keeps separate, host-only HttpOnly, SameSite=Strict cookies for sync and account login. HTTPS uses Secure and the `__Host-` prefix. Plain HTTP is only for loopback development. Browser logins last up to 30 days. Administrator, support, TOTP and managed-key gateway accounts have an eight-hour limit. SSO continues to follow its identity provider. Expiration, logout, account disablement, membership changes and token rotation are checked server-side. A page reload can resume a login, not a running terminal. Active SSH connections retain their own idle and lifetime limits below.
 
