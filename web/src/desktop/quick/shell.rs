@@ -1,7 +1,8 @@
 //! A sync ticket can open the terminal UI, never an account or a team session.
 use super::{Book, Workspace, accounts, portal, remember, store};
-use crate::{accounts::Account, desktop::endpoint};
+use crate::{accounts::Account, desktop::endpoint, send, storage, terminal::Pool};
 use anyhow::{Context, Result, ensure};
+use axum::extract::ws::WebSocket;
 use serde_json::{Value, json};
 use spacelibre_web::Target;
 use std::{collections::HashSet, fs, path::Path};
@@ -95,6 +96,18 @@ pub fn open(
     {
         return Ok((user, account, None));
     }
+    let (access, details) = terminal_view(dir, &space, &name, access, saved, bearer)?;
+    Ok((name, access, Some(details)))
+}
+
+fn terminal_view(
+    dir: &Path,
+    space: &Workspace,
+    name: &str,
+    access: Account,
+    saved: Option<&str>,
+    bearer: &str,
+) -> Result<(Account, Value)> {
     let rows = if space.owner.is_some() {
         let book = Book::load(&dir.join(format!("records-{name}.json")))?;
         book.rows(&access)
@@ -110,12 +123,85 @@ pub fn open(
         .map(|r| r.host)
         .collect::<Vec<_>>();
     Ok((
-        name,
         access,
-        Some(
-            json!({"pc":if space.owner.is_none(){space.ssh_id.as_deref()}else{None}, "blocked":blocked,"canRequest":can_request,"operator":admin,"reviews":space.active_reviews()}),
-        ),
+        json!({
+            "pc":if space.owner.is_none(){space.ssh_id.as_deref()}else{None},
+            "binding":super::view_id(bearer),
+            "blocked":blocked,
+            "canRequest":can_request,
+            "operator":admin,
+            "reviews":space.active_reviews(),
+        }),
     ))
+}
+
+fn record(dir: &Path, user: &str, space: &mut Workspace, target: &Target) -> Result<()> {
+    let id = target.id.as_str();
+    store::audit(dir, user, "terminal.request", id)?;
+    if space.owner.is_some() {
+        let path = dir.join(format!("records-{user}.json"));
+        let mut book = Book::load(&path)?;
+        book.record(target);
+        store::save(&path, &book)?;
+    } else {
+        space.guest.record(target);
+        space.save(dir)?;
+    }
+    Ok(())
+}
+
+// Only live terminal clients negotiate this extension. Never run the initial
+// login selection again: a refresh must not become a full account session.
+pub struct Live {
+    pub dir: std::path::PathBuf,
+    pub bearer: String,
+    pub user: String,
+    pub saved: Option<String>,
+    pub details: Value,
+}
+
+impl Live {
+    pub async fn sync(
+        &mut self,
+        ws: &mut WebSocket,
+        pool: &mut Pool,
+        start: Option<&str>,
+    ) -> Result<bool> {
+        let known = start.and_then(|id| pool.targets().iter().find(|t| t.id == id).cloned());
+        if start.is_some() && known.is_none() {
+            return Ok(false);
+        }
+        let dir = self.dir.clone();
+        let token = self.bearer.clone();
+        let saved = self.saved.clone();
+        let user = self.user.clone();
+        let (targets, details, allowed) = storage(move || {
+            let _guard = store::lock(&dir)?;
+            let mut space = Workspace::from_browser(&dir, &token)?;
+            let (name, access) = space.scope(&dir)?;
+            ensure!(name == user);
+            let (access, details) =
+                terminal_view(&dir, &space, &name, access, saved.as_deref(), &token)?;
+            let mut allowed = true;
+            if let Some(t) = known {
+                allowed = access.targets.contains(&t);
+                if allowed {
+                    record(&dir, &user, &mut space, &t)?;
+                }
+            }
+            Ok((access.targets, details, allowed))
+        })
+        .await?;
+        if self.details != details || pool.targets() != targets {
+            self.details = details;
+            let closed = pool.replace_targets(targets);
+            send(ws,json!({"grants":{"account":self.user,"targets":pool.targets(),"quick":self.details}})).await?;
+            for event in closed {
+                send(ws, event).await?;
+            }
+        }
+        Ok(allowed)
+    }
 }
 
 pub fn check(
@@ -147,16 +233,7 @@ pub fn check(
             .iter()
             .find(|t| t.id == id)
             .context("grant")?;
-        store::audit(dir, user, "terminal.request", id)?;
-        if space.owner.is_some() {
-            let path = dir.join(format!("records-{name}.json"));
-            let mut book = Book::load(&path)?;
-            book.record(target);
-            store::save(&path, &book)?;
-        } else {
-            space.guest.record(target);
-            space.save(dir)?;
-        }
+        record(dir, user, &mut space, target)?;
     }
     Ok(())
 }

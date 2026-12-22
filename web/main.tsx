@@ -79,7 +79,12 @@ function exportLog(text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-function bridge(socket: WebSocket, core: Client, channel: Channel) {
+function bridge(
+  socket: WebSocket,
+  core: Client,
+  channel: Channel,
+  update: (view: Access) => void,
+) {
   window.ipc = {
     postMessage(raw) {
       const { rid, op, payload } = JSON.parse(raw);
@@ -96,9 +101,13 @@ function bridge(socket: WebSocket, core: Client, channel: Channel) {
     },
   };
   socket.onmessage = (e) => {
-    if (channel.receive(e.data)) return;
+    if (channel.receive(e.data, update)) return;
     const routed = core.event(e.data);
-    if (routed) window.receive(JSON.parse(routed));
+    if (routed) {
+      const output = JSON.parse(routed);
+      if (output.ended === "Revoked") output.ended = tr("Revoked");
+      window.receive(output);
+    }
   };
 }
 function App() {
@@ -111,6 +120,7 @@ function App() {
   const [register, registration] = useState(false);
   const [archive, setArchive] = useState<{ title: string; body: string }>();
   const [access, setAccess] = useState<Access>();
+  const [direct, setDirect] = useState<{ id: string; binding: string }>();
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [active, activate] = useState("");
   const socket = useRef<WebSocket | undefined>(undefined);
@@ -135,7 +145,12 @@ function App() {
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(12000),
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(sync && access?.quick
+          ? { "X-Sync-View": access.quick.binding }
+          : {}),
+      },
       body: JSON.stringify({ op, ...fields }),
     });
     if (!r.ok) throw Error();
@@ -162,7 +177,7 @@ function App() {
     if (authenticated) {
       history.replaceState(null, "", "/quick#ssh");
       check(true);
-      openSocket({ quick: true });
+      openSocket({ quick: true, live: true });
       return;
     }
     logout();
@@ -232,6 +247,7 @@ function App() {
     setTabs([]);
     activate("");
     setAccess(undefined);
+    setDirect(undefined);
     search("");
     tell("");
     fail(undefined);
@@ -315,7 +331,31 @@ function App() {
           JSON.stringify({ account: access.account, targets: access.targets }),
         );
         channel.current = new Channel(connection);
-        bridge(connection, core, channel.current);
+        bridge(connection, core, channel.current, (next) => {
+          if (socket.current !== connection) return;
+          try {
+            if (
+              !access.quick ||
+              !next.quick ||
+              next.quick.binding !== access.quick.binding
+            )
+              throw Error();
+            core!.update_access(
+              JSON.stringify({ account: next.account, targets: next.targets }),
+            );
+            setAccess((current) =>
+              current?.quick && current.quick.binding === next.quick?.binding
+                ? {
+                    ...current,
+                    targets: next.targets,
+                    quick: { ...next.quick, operator: current.quick.operator },
+                  }
+                : current,
+            );
+          } catch {
+            connection.close();
+          }
+        });
         if (!access.quick && location.pathname === "/quick") {
           history.replaceState(null, "", "/");
           showQuick(false);
@@ -351,6 +391,63 @@ function App() {
     activate(pane.id);
     if (innerWidth <= 720) collapse(true);
   }
+  // A separate tab can sign the operator in or out after the socket opened.
+  useEffect(() => {
+    const binding = access?.quick?.binding;
+    if (!binding || !access?.quick?.canRequest || !access.quick.blocked.length)
+      return;
+    let sequence = 0;
+    async function refreshRole() {
+      if (document.hidden) return;
+      const turn = ++sequence;
+      const role = await session("host_role", undefined, true).catch(
+        () => null,
+      );
+      if (turn !== sequence) return;
+      const operator = role?.binding === binding && role?.operator === true;
+      setAccess((current) =>
+        current?.quick &&
+        current.quick.binding === binding &&
+        current.quick.operator !== operator
+          ? { ...current, quick: { ...current.quick, operator } }
+          : current,
+      );
+    }
+    void refreshRole();
+    const timer = setInterval(refreshRole, 15000);
+    window.addEventListener("focus", refreshRole);
+    document.addEventListener("visibilitychange", refreshRole);
+    return () => {
+      sequence++;
+      clearInterval(timer);
+      window.removeEventListener("focus", refreshRole);
+      document.removeEventListener("visibilitychange", refreshRole);
+    };
+  }, [
+    access?.quick?.binding,
+    access?.quick?.canRequest,
+    !!access?.quick?.blocked.length,
+  ]);
+
+  // Only an explicit "Approve and connect" in this view can start a terminal.
+  // The WebSocket's grant update may arrive before or after the HTTP response.
+  useEffect(() => {
+    if (!direct || direct.binding !== access?.quick?.binding) return;
+    const target = access.targets.find((t) => t.id === direct.id);
+    if (target) {
+      setDirect(undefined);
+      if (tabs.length < 8) connect(target);
+    }
+  }, [direct, access]);
+  useEffect(() => {
+    if (!direct) return;
+    const timer = setTimeout(() => {
+      setDirect(undefined);
+      tell(tr("Failed"));
+    }, 12000);
+    return () => clearTimeout(timer);
+  }, [direct]);
+
   function close(pane: Tab) {
     if (!confirm(tr("Close this pane?"))) return;
     const rest = tabs.filter((x) => x.id !== pane.id);
@@ -453,28 +550,49 @@ function App() {
             </div>
             {cards}
             {blocked.map((t) => (
-              <div class="endpoint locked-host">
+              <div
+                class="endpoint locked-host"
+                key={JSON.stringify([t.user, t.address, t.port])}
+              >
                 <I icon={LockKeyhole} size={16} />
                 <span class="grow">
                   <b dir="auto">{t.name}</b>
                   <code dir="ltr">
                     {t.user}@{t.address}:{t.port}
                   </code>
-                  <small>{tr("Requires a host grant")}</small>
-                  {tabs.length ? (
-                    <a href="/quick" target="_blank" rel="noopener noreferrer">
-                      {tr("Device sync")}
-                    </a>
-                  ) : (
-                    <GrantControl
-                      access={access.quick!}
-                      host={t}
-                      updated={(_, connect) => {
-                        backToSync();
-                        if (connect) webSSH(t, true);
-                      }}
-                    />
-                  )}
+                  <GrantControl
+                    access={access.quick!}
+                    host={t}
+                    disabled={
+                      !!direct || (access.quick!.operator && tabs.length >= 8)
+                    }
+                    updated={(view, connect) => {
+                      if (view.binding !== access.quick?.binding) return;
+                      setAccess((current) =>
+                        current?.quick?.binding === view.binding
+                          ? {
+                              ...current,
+                              quick: {
+                                ...current.quick,
+                                reviews: view.reviews,
+                              },
+                            }
+                          : current,
+                      );
+                      if (connect) {
+                        const entry = view.reviews.find(
+                          (r) =>
+                            r.state === "approved" &&
+                            r.host.user === t.user &&
+                            r.host.port === t.port &&
+                            r.host.address.toLowerCase() ===
+                              t.address.toLowerCase(),
+                        );
+                        if (entry)
+                          setDirect({ id: entry.id, binding: view.binding });
+                      }
+                    }}
+                  />
                 </span>
               </div>
             ))}

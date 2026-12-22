@@ -190,7 +190,8 @@ async fn session(
     };
     let first = serde_json::from_str::<serde_json::Value>(&text)?;
     let resume = first == serde_json::json!({"resume":true});
-    let sync = first == serde_json::json!({"quick":true});
+    let live_grants = first == serde_json::json!({"quick":true,"live":true});
+    let sync = live_grants || first == serde_json::json!({"quick":true});
     let deadline = if resume || sync {
         u64::MAX
     } else {
@@ -226,6 +227,17 @@ async fn session(
     .await?;
     let fingerprint = account_data.fingerprint()?;
     let limited = restricted.is_some();
+    let mut live = if live_grants && limited {
+        Some(desktop::quick::shell::Live {
+            dir: service.dir.clone(),
+            bearer: quick.clone().context("Missing quick ticket")?,
+            user: account.clone(),
+            saved: saved.clone(),
+            details: restricted.clone().context("Missing quick access")?,
+        })
+    } else {
+        None
+    };
     let quick = quick.filter(|_| limited);
     let saved = saved.filter(|_| resume || (sync && !limited));
     let _slot = {
@@ -315,7 +327,11 @@ async fn session(
     loop {
         tokio::select! {
             _=check.tick()=>{
-                check_account(None).await?;
+                if let Some(sync)=&mut live {
+                    sync.sync(&mut ws,&mut pool,None).await?;
+                } else {
+                    check_account(None).await?;
+                }
                 ensure!(start.elapsed().as_secs()<8*3600 && last.elapsed().as_secs()<1800);
             }
             message=ws.recv()=>match message{
@@ -324,7 +340,14 @@ async fn session(
                         last=Instant::now();
                         if let spacelibre_web::Action::Start{target,..}=&msg.action{
                            ensure!(spacelibre_web::identifier(target));
-                           check_account(Some(target.clone())).await?;
+                           if let Some(sync)=&mut live {
+                              if !sync.sync(&mut ws,&mut pool,Some(target)).await? {
+                                  send(&mut ws,spacelibre_web::Output{session:msg.session,epoch:msg.epoch,chunk:None,ended:Some("Revoked".into())}).await?;
+                                  continue;
+                              }
+                           }else{
+                              check_account(Some(target.clone())).await?;
+                           }
                         }
                         let stop=matches!(msg.action,spacelibre_web::Action::Stop);
                         pool.command(msg)?;
@@ -334,7 +357,7 @@ async fn session(
                        let call:team::Call=serde_json::from_str(&raw)?;
                        check_account(None).await?;
                        if !matches!(call.request,team::Request::List|team::Request::Sync{..})
-                          && !matches!(&call.request,team::Request::Portal{change} if change.action=="records"){last=Instant::now();}
+                          && !matches!(&call.request,team::Request::Portal{change} if matches!(change.action.as_str(),"records"|"host_inbox")){last=Instant::now();}
                        if let team::Request::Ai{prompt}=call.request{
                          if !assistant::submit(&peer,assistant.as_ref(),&service.ai_slots,call.rpc,prompt){
                             send(&mut ws,serde_json::json!({"rpc":call.rpc,"error":true})).await?;

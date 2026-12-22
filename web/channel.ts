@@ -34,8 +34,12 @@ export class Channel {
       this.socket.send(JSON.stringify({ rpc, request: { op, ...params } }));
     });
   }
-  receive(raw: string) {
+  receive<T>(raw: string, update: (view: T) => void) {
     const msg = JSON.parse(raw);
+    if (msg.grants) {
+      update(msg.grants);
+      return true;
+    }
     if (msg.room) {
       this.listener?.(msg.room, msg.chunk, msg.closed);
       return true;

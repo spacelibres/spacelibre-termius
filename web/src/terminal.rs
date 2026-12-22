@@ -223,6 +223,30 @@ impl Pool {
             starts: Default::default(),
         }
     }
+    pub fn targets(&self) -> &[Target] {
+        &self.targets
+    }
+
+    // Dropping the worker signals cancellation. The epoch check in current()
+    // also discards late output from a revoked worker.
+    pub fn replace_targets(&mut self, targets: Vec<Target>) -> Vec<Output> {
+        let mut closed = Vec::new();
+        self.active.retain(|session, worker| {
+            if targets.contains(&worker.target) {
+                return true;
+            }
+            closed.push(Output {
+                session: session.clone(),
+                epoch: worker.epoch,
+                chunk: None,
+                ended: Some("Revoked".into()),
+            });
+            false
+        });
+        self.targets = targets;
+        closed
+    }
+
     pub fn command(&mut self, msg: spacelibre_web::Frame) -> Result<()> {
         let id = msg.session;
         ensure!(spacelibre_web::identifier(&id));

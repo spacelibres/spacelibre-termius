@@ -431,6 +431,25 @@ try {
       }),
     });
   assert.equal((await ask("host_allow", "guest.invalid")).status, 403);
+  const stale = await fetch(url + "/api/v1/quick", {
+    method: "POST",
+    headers: {
+      Origin: url,
+      Cookie: "sl-sync=" + ticket.value,
+      "Content-Type": "application/json",
+      "X-Sync-View": "a-different-tab",
+    },
+    body: JSON.stringify({
+      op: "host_request",
+      host: {
+        name: "Guest SSH",
+        address: "guest.invalid",
+        user: "me",
+        port: 2222,
+      },
+    }),
+  });
+  assert.equal(stale.status, 409);
   assert.equal((await ask("host_request", "other.invalid")).status, 403);
   await fresh.locator(".grant-request").click();
   await fresh.locator('[data-state="pending"]').waitFor();

@@ -4,6 +4,20 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.52] - 2026-12-22
+
+### Review Web SSH requests while working in other terminals
+
+- Request a saved host in the Web SSH sidebar while connected. The gateway refreshes permissions on the same socket and ends only terminals whose target was changed or removed. Select a newly approved host to connect.
+- Refresh the administrator inbox automatically and check the current administrator session when switching tabs. **Approve and connect** waits for the confirmed grant. Reject mismatched quick-session bindings before acting on an old tab.
+
+### Verification
+
+- Rust gateway, WASM client and portal tests passed. Fixed a Rust variable name during extraction and replaced a refused hostname alias with two independent loopback SSH servers. Testing also exposed missed tab focus events, so visible locked hosts now trigger a periodic role check.
+- The first Windows run hit access denied while replacing a temporary approval file. The same test passed 24 consecutive runs and the full rerun passed. The cause remains unconfirmed.
+- Verified two loopback SSH terminals over one WebSocket, continued command input after revoking the second grant, same-browser administrator approval without reload, and rejection of a stale session header. Release checks covered 23 locales, mobile HTTPS, the desktop and isolated Windows setup and uninstall.
+- Vite reported a main bundle above 500 kB. Production approvals, users’ SSH hosts and physical phones were not tested. Signed channel and mirror checks require the published release.
+
 ## [0.0.51] - 2026-12-22
 
 ### Request and approve Web SSH hosts in the browser

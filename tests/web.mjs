@@ -37,13 +37,18 @@ const admin = (op, ...args) =>
 const bg = (exe, args) =>
   spawn(exe, args, { windowsHide: true, stdio: ["ignore", "pipe", "inherit"] });
 const fixture = bg("python", ["tests/ssh_fixture.py", temp, "auth"]);
+const secondDir = join(temp, "second");
+mkdirSync(secondDir);
+const secondFixture = bg("python", ["tests/ssh_fixture.py", secondDir, "auth"]);
 const reader = (p) =>
   createInterface({ input: p.stdout })[Symbol.asyncIterator]();
 const lines = reader(fixture);
+const secondLines = reader(secondFixture);
 let service, browser, federated, model;
 const guard = setTimeout(
   () => {
     fixture.kill();
+    secondFixture.kill();
     service?.kill();
     process.exit(1);
   },
@@ -59,6 +64,8 @@ try {
   assert.ok(menu.includes("admin@localhost:22"));
   const port = (await lines.next()).value;
   const password = (await lines.next()).value;
+  const secondPort = (await secondLines.next()).value;
+  const secondPassword = (await secondLines.next()).value;
   const alice = admin("add-user", "alice"),
     bob = admin("add-user", "bob");
   assert.ok(
@@ -671,13 +678,19 @@ try {
   });
   await personal.goto(url + "/quick");
   await personal.locator("[name=quickPassword]").fill(pass);
+  let socketCount = 0;
+  personal.on("websocket", () => socketCount++);
   await personal.locator(".sync-actions .primary").click();
   await personal.locator(".locked-host").waitFor();
   const pcId = await personal.locator(".pc-id").innerText();
   assert.match(pcId, /^[a-f0-9]{32}$/);
   personal.on("dialog", (d) => d.accept());
-  await personal.locator(".locked-host .grant-request").click();
-  await personal.locator('[data-state="pending"]').waitFor();
+  const requestHost = async (name) => {
+    const row = personal.locator(".locked-host").filter({ hasText: name });
+    await row.locator(".grant-request").click();
+    await row.locator('[data-state="pending"]').waitFor();
+    assert.equal(personal.url(), url + "/quick#ssh");
+  };
   const operatorKey = admin("add-user", "approver");
   admin("portal-admin", "approver", "on");
   const operatorPage = async (p) => {
@@ -690,15 +703,22 @@ try {
   };
   const reviewer = await browser.newPage({ locale: "en-US" });
   await operatorPage(reviewer);
+  await reviewer.getByText("No requests", { exact: true }).waitFor();
+  await requestHost("Personal host");
+  await reviewer.bringToFront();
   await reviewer
     .locator(".grant-row")
     .getByText("ID · " + pcId)
     .waitFor();
   await reviewer.locator(".grant-allow").click();
   await reviewer.locator(".grant-revoke").waitFor();
-  await personal.locator(".sync-refresh").click();
-  await personal.locator('[data-state="approved"]').waitFor();
-  await personal.locator(".host-open").click();
+  const openHost = (name) =>
+    personal
+      .locator(".web-nav button.endpoint")
+      .filter({ hasText: name })
+      .click({ timeout: 12000 });
+  await personal.bringToFront();
+  await openHost("Personal host");
   const shell = (text) =>
     personal.waitForFunction(
       (t) => document.querySelector(".xterm-rows")?.textContent.includes(t),
@@ -721,16 +741,78 @@ try {
     await personal.locator("[name=account],[name=token],.team-button").count(),
     0,
   );
-  await reviewer.locator(".grant-revoke").click();
+  // Adding a grant and revoking it must leave the first shell interactive.
+  await syncPc({
+    op: "sync",
+    hosts: [
+      {
+        host: {
+          name: "Second host",
+          user: "test",
+          address: "127.0.0.1",
+          port: Number(secondPort),
+        },
+        requests: [],
+      },
+    ],
+  });
+  await requestHost("Second host");
+  await reviewer.bringToFront();
+  const secondRow = reviewer
+    .locator(".grant-row")
+    .filter({ hasText: "Second host" });
+  await secondRow.locator(".grant-allow").click({ timeout: 14000 });
+  await secondRow.locator(".grant-revoke").waitFor();
+  await personal.bringToFront();
+  await openHost("Second host");
+  const activeText = (t) =>
+    personal.waitForFunction(
+      (text) =>
+        document
+          .querySelector(".panes:not([hidden]) .xterm-rows")
+          ?.textContent.includes(text),
+      t,
+      { timeout: 13000 },
+    );
+  await activeText("fingerprint");
+  const secondFingerprint = execFileSync(
+    "ssh-keygen",
+    ["-lf", join(secondDir, "known")],
+    { encoding: "utf8" },
+  ).split(/\s+/)[1];
+  assert.ok(
+    (
+      await personal.locator(".panes:not([hidden]) .xterm-rows").textContent()
+    ).includes(secondFingerprint),
+  );
+  await personal.keyboard.type("yes");
+  await personal.keyboard.press("Enter");
+  await activeText("password:");
+  await personal.keyboard.type(secondPassword);
+  await personal.keyboard.press("Enter");
+  await activeText("loopback shell ready");
+  assert.equal(await personal.locator(".panes").count(), 2);
+  await secondRow.locator(".grant-revoke").click();
+  await personal
+    .locator(".panes:not([hidden]) .end")
+    .filter({ hasText: "Revoked" })
+    .waitFor({ timeout: 9000 });
+  assert.equal(await personal.locator(".panes .end").count(), 1);
+  await personal.locator(".web-tabs .row").getByText("Personal host").click();
+  await personal.waitForFunction(() =>
+    document.activeElement?.classList.contains("xterm-helper-textarea"),
+  );
+  await personal.keyboard.type("check");
+  await personal.keyboard.press("Enter");
+  await activeText("browser SSH OK");
+  assert.equal(socketCount, 1);
   await reviewer.close();
-  await personal.locator(".sync-row").waitFor({ timeout: 9000 });
-  assert.equal(await personal.locator(".panes").count(), 0);
-  await personal.locator('[data-state="revoked"]').waitFor();
   const operatorTab = await personal.context().newPage();
   await operatorPage(operatorTab);
-  await personal.locator(".sync-refresh").click();
+  await personal.bringToFront();
   await personal.getByRole("button", { name: "Approve and connect" }).click();
-  await shell("password:");
+  await activeText("password:");
+  assert.equal(socketCount, 1);
   await operatorTab.close();
   await personalContext.close();
   await syncPc({ op: "stop" });
@@ -889,6 +971,7 @@ try {
     ted,
     vaultKey,
     password,
+    secondPassword,
     "private-data-async",
     "example ticket",
     "operator reply",
@@ -927,6 +1010,7 @@ try {
   clearTimeout(guard);
   await browser?.close();
   fixture.kill();
+  secondFixture.kill();
   service?.kill();
   federated?.kill();
   model?.close();

@@ -286,6 +286,7 @@ pub enum Browser {
     Resume,
     Login { password: String },
     Records,
+    HostRole,
     HostRequest { host: crate::records::Host },
     HostAllow { host: crate::records::Host },
     HostCancel { id: String },
@@ -328,6 +329,7 @@ fn browser_as(dir: &Path, bearer: &str, action: Browser, saved: Option<&str>) ->
     }
     let mut w = Workspace::from_browser(dir, bearer)?;
     match &action {
+        Browser::HostRole => return Ok(json!({"operator":operator.is_some()})),
         Browser::HostRequest { host } => w.submit(dir, host, None)?,
         Browser::HostAllow { host } => w.submit(
             dir,
@@ -360,11 +362,21 @@ fn browser_as(dir: &Path, bearer: &str, action: Browser, saved: Option<&str>) ->
     Ok(data)
 }
 
+// Browsers share cookies across tabs. Bind actions to the ticket that rendered
+// a view so an older tab cannot change a different space after a new login.
+fn view_id(bearer: &str) -> String {
+    accounts::hash(&format!("quick-view/{bearer}"))
+}
+
 pub async fn http(State(s): State<Service>, h: HeaderMap, Json(action): Json<Browser>) -> Response {
     if h.get(header::ORIGIN).is_none_or(|v| v != s.origin.as_str()) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let bearer = remember::get(&s.origin, &h, remember::QUICK).unwrap_or_default();
+    let binding = view_id(&bearer);
+    if h.get("x-sync-view").is_some_and(|v| v != binding.as_str()) {
+        return StatusCode::CONFLICT.into_response();
+    }
     let resume = matches!(action, Browser::Resume);
     let exit = matches!(action, Browser::Logout | Browser::Clear);
     let login = matches!(action, Browser::Login { .. });
@@ -372,6 +384,15 @@ pub async fn http(State(s): State<Service>, h: HeaderMap, Json(action): Json<Bro
     match storage(move || browser_as(&s.dir, &bearer, action, saved.as_deref())).await {
         Ok(mut data) => {
             let token = data.as_object_mut().and_then(|m| m.remove("token"));
+            if data.is_object() {
+                data["binding"] = json!(
+                    token
+                        .as_ref()
+                        .and_then(Value::as_str)
+                        .map(view_id)
+                        .unwrap_or(binding)
+                );
+            }
             let mut r = ([("cache-control", "no-store")], Json(data)).into_response();
             if exit || login {
                 let value = token.as_ref().and_then(Value::as_str).unwrap_or_default();

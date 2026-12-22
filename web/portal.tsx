@@ -207,6 +207,7 @@ type Review = {
   time: number;
 };
 export type ReviewAccess = {
+  binding: string;
   operator: boolean;
   canRequest: boolean;
   reviews: Review[];
@@ -277,7 +278,10 @@ export function GrantControl({
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Sync-View": access.binding,
+        },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(12000),
       });
@@ -338,11 +342,18 @@ export function QuickSignIn({
         cache: "no-store",
         credentials: "same-origin",
         redirect: "error",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(view ? { "X-Sync-View": view.binding } : {}),
+        },
         body: JSON.stringify({ op, password }),
         signal: AbortSignal.timeout(12000),
       });
       if (!r.ok) {
+        if (r.status === 409) {
+          location.reload();
+          return;
+        }
         if (r.status === 403 && op === "records") {
           setView(undefined);
           showCode("");
@@ -809,6 +820,30 @@ function HostInbox({
   useEffect(() => {
     void load();
   }, []);
+  useEffect(() => {
+    if (busy || !data) return;
+    let live = true,
+      reading = false;
+    const refresh = async () => {
+      if (reading || document.hidden) return;
+      reading = true;
+      try {
+        const next = await call("host_inbox", { offset });
+        if (live) show(next);
+      } catch {
+        if (live) fail(true);
+      } finally {
+        reading = false;
+      }
+    };
+    const timer = setInterval(refresh, 5000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [busy, offset, !!data]);
   function decide(row: InboxRow, action: string, label: string) {
     const { review, account, pc } = row;
     if (

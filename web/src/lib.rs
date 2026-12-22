@@ -42,7 +42,7 @@ pub fn download_catalog(payload: &str) -> Option<String> {
     }
     Some(serde_json::json!({"version":v,"files":files,"unsigned":data["distribution"]!="windows-signed"}).to_string())
 }
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Eq, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Target {
     pub id: String,
@@ -127,6 +127,22 @@ impl Client {
             seq: 0,
         })
     }
+    // A live grant change must preserve open terminal epochs and routing.
+    pub fn update_access(&mut self, json: &str) -> Result<(), String> {
+        let next: Access = serde_json::from_str(json).map_err(|_| "Invalid access")?;
+        let mut ids = std::collections::HashSet::new();
+        if next.account != self.access.account
+            || !next
+                .targets
+                .iter()
+                .all(|t| identifier(&t.id) && ids.insert(&t.id))
+        {
+            return Err("Invalid access change".into());
+        }
+        self.access = next;
+        Ok(())
+    }
+
     pub fn request(&mut self, op: &str, payload: &str) -> Result<String, String> {
         let x: Local = serde_json::from_str(payload).map_err(|_| "Invalid payload")?;
         if !identifier(&x.session) {
@@ -184,6 +200,37 @@ impl Client {
         }
         serde_json::to_string(&event).ok()
     }
+}
+
+#[test]
+fn live_targets_preserve_epochs_and_reject_account_switches() {
+    let a = serde_json::json!({"id":"a","name":"one","user":"u","address":"a.invalid","port":22});
+    let b = serde_json::json!({"id":"b","name":"two","user":"u","address":"b.invalid","port":22});
+    let view = |user: &str, targets: Vec<&serde_json::Value>| {
+        serde_json::json!({"account":user,"targets":targets}).to_string()
+    };
+    let mut client = Client::new(&view("pc", vec![&a])).unwrap();
+    let one = r#"{"session":"one","target":"a"}"#;
+    let two = r#"{"session":"two","target":"b"}"#;
+    client.request("start", one).unwrap();
+    assert!(client.update_access(&view("other", vec![&b])).is_err());
+    assert!(client.update_access(&view("pc", vec![&b, &b])).is_err());
+    assert!(client.request("start", two).is_err());
+    client.update_access(&view("pc", vec![&a, &b])).unwrap();
+    let frame: Frame = serde_json::from_str(&client.request("start", two).unwrap()).unwrap();
+    assert_eq!(frame.epoch, 2);
+    client.update_access(&view("pc", vec![&b])).unwrap();
+    assert!(
+        client
+            .event(r#"{"session":"one","epoch":1,"ended":"Revoked"}"#)
+            .is_some()
+    );
+    assert!(client.request("start", one).is_err());
+    assert!(
+        client
+            .event(r#"{"session":"two","epoch":2,"chunk":"YQ=="}"#)
+            .is_some()
+    );
 }
 
 #[test]
