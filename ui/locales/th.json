@@ -1,4 +1,8 @@
 {
+  "Quick sign-in": "เข้าสู่ระบบด่วน",
+  "Paste the one-time password here within 5 minutes.": "วางรหัสผ่านใช้ครั้งเดียวที่นี่ภายใน 5 นาที",
+  "Read-only device session · up to 8 hours": "เซสชันอ่านอย่างเดียว · สูงสุด 8 ชั่วโมง",
+  "Select hosts in the desktop app and choose Sync selected.": "เลือกโฮสต์ในคอมพิวเตอร์แล้วกดซิงค์รายการที่เลือก",
   "Device sync": "ซิงค์อุปกรณ์",
   "One-time password": "รหัสผ่านใช้ครั้งเดียว",
   "Generate password": "สร้างรหัสผ่าน",

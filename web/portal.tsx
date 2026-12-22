@@ -1,5 +1,5 @@
 import { download_catalog } from "./pkg/spacelibre_web";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useState, useRef } from "preact/hooks";
 import {
   DeviceRows,
   type SyncHost,
@@ -194,6 +194,159 @@ function Secret({ value, title }: { value: string; title: string }) {
     </label>
   );
 }
+type QuickView = {
+  account: string;
+  peer: { os: string; ip: string };
+  rows: SyncRow[];
+};
+export function QuickSignIn() {
+  const w = words();
+  const [view, setView] = useState<QuickView>();
+  const [bad, fail] = useState(false);
+  const [busy, wait] = useState(false);
+  const [query, filter] = useState("");
+  const session = useRef("");
+  const sending = useRef(false);
+  const input = useRef<HTMLInputElement>(null);
+  const request = async (
+    op: "login" | "records" | "logout",
+    password?: string,
+  ) => {
+    const bearer = session.current;
+    if (sending.current && op !== "logout") return;
+    sending.current = true;
+    if (op !== "records") wait(true);
+    if (op === "logout") {
+      session.current = "";
+      setView(undefined);
+      filter("");
+    }
+    try {
+      const reply = await fetch("/api/v1/quick", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        headers: {
+          "Content-Type": "application/json",
+          ...(bearer ? { Authorization: "Bearer " + bearer } : {}),
+        },
+        body: JSON.stringify({ op, password }),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!reply.ok) throw Error();
+      if (op !== "logout") {
+        const { token, ...info } = await reply.json();
+        if (op === "login") session.current = token;
+        else if (session.current !== bearer) return;
+        setView(info);
+      }
+      fail(false);
+    } catch {
+      if (op === "records" && session.current !== bearer) return;
+      session.current = "";
+      setView(undefined);
+      filter("");
+      fail(true);
+    } finally {
+      sending.current = false;
+      wait(false);
+    }
+  };
+  function login() {
+    const field = input.current;
+    const value = field?.value.trim();
+    if (!field || !value || sending.current) return;
+    field.value = "";
+    if (!/^[A-Za-z0-9_-]{16}$/.test(value)) {
+      fail(true);
+      return;
+    }
+    void request("login", value);
+  }
+  useEffect(() => {
+    if (!view) {
+      input.current?.focus();
+      return;
+    }
+    const timer = setInterval(() => void request("records"), 10000);
+    return () => clearInterval(timer);
+  }, [!!view]);
+  if (!view)
+    return (
+      <form
+        class="quick-login"
+        autoComplete="off"
+        onSubmit={(e) => {
+          e.preventDefault();
+          login();
+        }}
+      >
+        <h1>{tr("Quick sign-in")}</h1>
+        <div>{tr("Paste the one-time password here within 5 minutes.")}</div>
+        <label>
+          {tr("One-time password")}
+          <input
+            autoComplete="off"
+            ref={input}
+            type="password"
+            required
+            name="quickPassword"
+            dir="ltr"
+            disabled={busy}
+            onInput={(e) => {
+              if (e.currentTarget.value.trim().length === 16) login();
+            }}
+          />
+        </label>
+        {bad && <span role="alert">{w.invalid}</span>}
+        <button class="primary" disabled={busy}>
+          {busy ? tr("Connecting…") : w.login}
+          <I icon={ArrowRight} />
+        </button>
+        <small>{tr("Read-only device session · up to 8 hours")}</small>
+      </form>
+    );
+  const rows = view.rows.filter((r) =>
+    [r.host.name, r.host.user, r.host.address]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  return (
+    <section class="quick-workspace">
+      <div class="sync-actions">
+        <h1>{tr("Device sync")}</h1>
+        <div class="grow" />
+        <button onClick={() => void request("logout")}>{w.logout}</button>
+      </div>
+      <div>
+        <strong dir="ltr">{view.account}</strong> ·{" "}
+        <bdi dir="ltr">
+          {view.peer.os} · IP {view.peer.ip}
+        </bdi>
+      </div>
+      <small>{tr("Read-only device session · up to 8 hours")}</small>
+      <div class="sync-actions">
+        <input
+          aria-label={tr("Filter hosts")}
+          placeholder={tr("Filter hosts")}
+          value={query}
+          onInput={(e) => filter(e.currentTarget.value)}
+        />
+        <button onClick={() => void request("records")}>{tr("Refresh")}</button>
+      </div>
+      {view.rows.length === 0 ? (
+        <p>{tr("Select hosts in the desktop app and choose Sync selected.")}</p>
+      ) : rows.length ? (
+        <DeviceRows rows={rows} action={() => null} />
+      ) : (
+        <p>{tr("No matching hosts")}</p>
+      )}
+    </section>
+  );
+}
+
 export function Register({ close }: { close: () => void }) {
   const w = words(),
     p = portalWords();

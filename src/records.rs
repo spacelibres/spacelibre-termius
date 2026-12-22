@@ -6,6 +6,12 @@ use sha2::{Digest, Sha256};
 pub fn pairing_code(proof: &str) -> String {
     URL_SAFE_NO_PAD.encode(&Sha256::digest(proof.as_bytes())[..12])
 }
+pub fn quick_digest(password: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(
+        format!("spacelibre-quick-v1/{password}").as_bytes(),
+    ))
+}
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -73,6 +79,7 @@ pub struct Upload {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
     Begin { os: Os },
+    Quick { os: Os, digest: String },
     Poll,
     Cancel,
     Sync { hosts: Vec<Upload> },

@@ -263,12 +263,32 @@ function App({ vault }: { vault: Vault }) {
       .catch((e) => setError(errorText(e)));
   }
   const [password, setPassword] = useState("");
+  const [quickPassword, showPassword] = useState("");
+  const [copied, markCopied] = useState(false);
+  const [openFailed, markFailed] = useState(false);
+  const queuedQuick = useRef(false);
+  useEffect(() => {
+    if (!quickPassword) return;
+    const timer = window.setTimeout(() => showPassword(""), 300000);
+    return () => clearTimeout(timer);
+  }, [quickPassword]);
   const [peer, setPeer] = useState<{ ip: string; os: string }>();
   async function syncDevices(
     intent:
-      "begin" | "poll" | "cancel" | "resume" | "refresh" | "select" | "stop",
+      | "quick"
+      | "begin"
+      | "poll"
+      | "cancel"
+      | "resume"
+      | "refresh"
+      | "select"
+      | "stop",
   ) {
-    if (working.current || locked) return;
+    if (locked) return;
+    if (working.current) {
+      if (intent === "quick") queuedQuick.current = true;
+      return;
+    }
     working.current = true;
     setSyncing(true);
     const current = ref.current;
@@ -276,6 +296,7 @@ function App({ vault }: { vault: Vault }) {
       const data = await call<
         | (Linked & {
             code?: string;
+            quick?: string;
             approved: SyncProfile[];
             peer?: { ip: string; os: string };
           })
@@ -289,6 +310,24 @@ function App({ vault }: { vault: Vault }) {
           .map(({ id, date, hostId }) => ({ id, date, hostId })),
       });
       setPassword(data?.code || "");
+      if (data?.quick) {
+        const oneTime = data.quick;
+        delete data.quick;
+        showPassword(oneTime);
+        markCopied(false);
+        markFailed(false);
+        try {
+          await navigator.clipboard.writeText(oneTime);
+          markCopied(true);
+        } catch {
+          /* The password stays selectable even if clipboard access is denied. */
+        }
+        try {
+          await call("openQuick");
+        } catch {
+          markFailed(true);
+        }
+      } else if (!data) showPassword("");
       if (data?.peer) setPeer(data.peer);
       if (data && !data.code) {
         link(data);
@@ -308,10 +347,15 @@ function App({ vault }: { vault: Vault }) {
         approve([]);
       }
       setPassword("");
+      showPassword("");
       setSyncError(true);
     } finally {
       working.current = false;
       setSyncing(false);
+      if (queuedQuick.current) {
+        queuedQuick.current = false;
+        if (intent !== "quick") void syncDevices("quick");
+      }
     }
   }
   useEffect(() => {
@@ -402,6 +446,7 @@ function App({ vault }: { vault: Vault }) {
     selectGroup("");
     favorites(false);
     if (p === "known") reloadKnown();
+    if (p === "devices" && !password) void syncDevices("quick");
   }
   function switchTab(t?: Tab) {
     cast(false);
@@ -1300,6 +1345,16 @@ function App({ vault }: { vault: Vault }) {
           <section class="sync-view">
             <div class="sync-actions">
               <code dir="ltr">termius.spacelibre.cn</code>
+              {!password && (
+                <button
+                  class="primary"
+                  disabled={syncing}
+                  onClick={() => void syncDevices("quick")}
+                >
+                  <I icon={ArrowUpRight} />
+                  {tr("Quick sign-in")}
+                </button>
+              )}
               {linked && (
                 <>
                   <strong dir="ltr">{linked.account}</strong>
@@ -1324,6 +1379,37 @@ function App({ vault }: { vault: Vault }) {
                 "The gateway can read selected names, addresses, users, ports and SSH request times. No keys or passwords.",
               )}
             </small>
+            {quickPassword && (
+              <section class="sync-list">
+                <small>{tr("Read-only device session · up to 8 hours")}</small>
+                <div class="sync-actions">
+                  <details open={!copied}>
+                    <summary>{tr("One-time password")} · 5 min</summary>
+                    <input
+                      name="pair"
+                      readOnly
+                      autoComplete="off"
+                      dir="ltr"
+                      aria-label={tr("One-time password")}
+                      value={quickPassword}
+                      onFocus={(e) => e.currentTarget.select()}
+                    />
+                  </details>
+                  {copied && <span role="status">{tr("Copied")}</span>}
+                  <code dir="ltr">
+                    {peer?.os} · IP {peer?.ip}
+                  </code>
+                </div>
+                <code dir="ltr" style={{ userSelect: "text" }}>
+                  https://termius.spacelibre.cn/quick
+                </code>
+                {openFailed && (
+                  <span role="alert">
+                    {tr("Failed")} · {tr("Quick sign-in")}
+                  </span>
+                )}
+              </section>
+            )}
             {syncError && (
               <span role="alert">
                 {tr("Sync failed. Retry or pair again.")}

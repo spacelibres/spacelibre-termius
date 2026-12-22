@@ -25,7 +25,7 @@ import { Workspace } from "./team";
 import { Channel, type Teams } from "./channel";
 import { send, focus } from "../ui/terminal";
 import { words } from "./words";
-import { Portal, Register, Links, Downloads } from "./portal";
+import { Portal, Register, Links, Downloads, QuickSignIn } from "./portal";
 import { portalWords } from "./portal-words";
 import "../ui/style.css";
 import "./style.css";
@@ -111,6 +111,7 @@ function App() {
   const w = words();
   const [sso, setSSO] = useState({ enabled: false, ready: false });
   useEffect(() => {
+    if (location.pathname === "/quick") return;
     void fetch("/saml/status", { cache: "no-store" })
       .then((r) => r.json())
       .then(setSSO)
@@ -446,7 +447,9 @@ function App() {
           </div>
           <code>v{__VERSION__} · MCP</code>
         </div>
-        {location.pathname === "/downloads" ? (
+        {location.pathname === "/quick" ? (
+          <QuickSignIn />
+        ) : location.pathname === "/downloads" ? (
           <Downloads />
         ) : register ? (
           <Register close={() => registration(false)} />
@@ -501,6 +504,13 @@ function App() {
               <I icon={ArrowRight} />
             </button>
             {error && <span role="alert">{w[error]}</span>}
+            <button
+              class="quick-link"
+              type="button"
+              onClick={() => location.assign("/quick")}
+            >
+              {tr("Quick sign-in")}
+            </button>
             <button
               class="portal-register"
               type="button"

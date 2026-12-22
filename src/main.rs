@@ -231,6 +231,15 @@ impl App {
                 let proxy = self.proxy.clone();
                 thread::spawn(move || reply(&proxy, r.rid, spacelibre_termius::engine::report()));
             }
+            "openQuick" => {
+                reply(
+                    &self.proxy,
+                    r.rid,
+                    link::open_browser()
+                        .map(|_| Value::Null)
+                        .map_err(|_| anyhow::anyhow!(tr("Failed"))),
+                );
+            }
             "desktopLink" => {
                 let proxy = self.proxy.clone();
                 let path = self.path.with_file_name("device.bin");

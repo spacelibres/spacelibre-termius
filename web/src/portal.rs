@@ -42,7 +42,7 @@ struct Ticket {
     fingerprint: String,
 }
 
-fn random() -> Result<String> {
+pub fn random() -> Result<String> {
     let mut bytes = [0; 32];
     getrandom::fill(&mut bytes).map_err(|e| anyhow::anyhow!("{e}"))?;
     Ok(URL_SAFE_NO_PAD.encode(bytes))
@@ -79,6 +79,20 @@ pub fn active(path: &Path, name: &str, account: &Account) -> Result<Option<crate
             .then_some(t.peer)
             .flatten(),
     )
+}
+
+pub fn device_owner(dir: &Path, name: &str, digest: &str) -> Result<Account> {
+    let ticket: Ticket =
+        serde_json::from_slice(&fs::read(dir.join(format!("device-{name}.json")))?)?;
+    ensure!(
+        ticket.issuer == name
+            && ticket.expires > store::now()
+            && bool::from(ticket.digest.as_bytes().ct_eq(digest.as_bytes()))
+            && ticket.peer.is_some()
+    );
+    let a = accounts::read(dir, name)?;
+    ensure!(a.enabled() && a.fingerprint()? == ticket.fingerprint);
+    Ok(a)
 }
 
 pub fn redeem(dir: &Path, path: &Path, secret: &str) -> Result<(String, Account)> {

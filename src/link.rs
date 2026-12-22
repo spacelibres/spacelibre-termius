@@ -102,6 +102,42 @@ struct Device {
     selected: Vec<Profile>,
 }
 
+const QUICK_URL: &str = "https://termius.spacelibre.cn/quick";
+
+// The WebView never supplies a target or any part of the command line.
+pub fn open_browser() -> Result<()> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+        let url: Vec<u16> = QUICK_URL.encode_utf16().chain([0]).collect();
+        // Both strings are terminated and live until ShellExecuteW returns.
+        let result = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                windows_sys::w!("open"),
+                url.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        ensure!(result as isize > 32);
+    }
+    #[cfg(not(windows))]
+    {
+        let open = if cfg!(target_os = "macos") {
+            "/usr/bin/open"
+        } else {
+            "/usr/bin/xdg-open"
+        };
+        let mut child = std::process::Command::new(open).arg(QUICK_URL).spawn()?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
+    Ok(())
+}
+
 pub fn run(path: &std::path::Path, payload: Value) -> Result<Value> {
     process(path, payload, send)
 }
@@ -118,7 +154,7 @@ fn process(
     let mut pending = PROOF.try_lock().map_err(|_| anyhow::anyhow!("busy"))?;
     let mut input: Input = serde_json::from_value(payload)?;
     let mode = input.intent.as_str();
-    if mode == "begin" {
+    if matches!(mode, "begin" | "quick") {
         let mut random = [0; 32];
         SystemRandom::new()
             .fill(&mut random)
@@ -130,6 +166,59 @@ fn process(
             "linux" => Os::Linux,
             _ => anyhow::bail!("OS"),
         };
+        if mode == "quick" {
+            *pending = None;
+            let mut saved: Option<Device> = if path.try_exists()? {
+                Some(serde_json::from_value(vault::load(path)?)?)
+            } else {
+                None
+            };
+            let current = now()?;
+            if saved.as_ref().is_some_and(|v| v.expires <= current) {
+                std::fs::remove_file(path)?;
+                saved = None;
+            }
+            let mut device = if let Some(existing) = saved {
+                existing
+            } else {
+                let mut secret = [0; 32];
+                SystemRandom::new()
+                    .fill(&mut secret)
+                    .map_err(|_| anyhow::anyhow!("rng"))?;
+                Device {
+                    schema: 1,
+                    bearer: format!("PC.{}", URL_SAFE_NO_PAD.encode(secret)),
+                    expires: now()? + 8 * 3600,
+                    selected: vec![],
+                }
+            };
+            ensure!(valid(&device.bearer));
+            let password = crate::records::pairing_code(&proof);
+            let action = Action::Quick {
+                os,
+                digest: crate::records::quick_digest(&password),
+            };
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct QuickReply {
+                peer: Peer,
+                account: String,
+                rows: Vec<Row>,
+                expires: u64,
+            }
+            // An unavailable quick-login slot must not discard a working account pairing.
+            let data: QuickReply = serde_json::from_slice(&send(&device.bearer, &action)?)?;
+            ensure!(
+                device.bearer.starts_with(&format!("{}.", data.account))
+                    && data.rows.iter().all(|r| r.host.valid())
+            );
+            device.expires = device.expires.min(data.expires);
+            device.selected.retain(|p| input.profiles.contains(p));
+            vault::save(path, &serde_json::to_value(&device)?)?;
+            return Ok(
+                json!({"account":data.account,"peer":data.peer,"quick":password,"approved":device.selected,"rows":data.rows}),
+            );
+        }
         let peer: Peer = serde_json::from_slice(&send(&proof, &Action::Begin { os })?)?;
         let code = crate::records::pairing_code(&proof);
         *pending = Some(proof);
@@ -254,6 +343,11 @@ fn resume_only_the_same_device_and_consent() -> Result<()> {
                 assert_eq!(bearer, token);
                 Value::Null
             }
+            Action::Quick { os, digest } => {
+                assert_eq!(bearer, token);
+                *code.borrow_mut() = digest.clone();
+                json!({"peer":{"os":os,"ip":"192.0.2.5"},"account":"user","rows":[],"expires":now()?+600})
+            }
             Action::Cancel => unreachable!(),
         };
         Ok(serde_json::to_vec(&reply)?)
@@ -277,6 +371,14 @@ fn resume_only_the_same_device_and_consent() -> Result<()> {
     assert_eq!(call("begin", host)?["code"], *code.borrow());
     assert!(!call("poll", host)?.to_string().contains(&token));
     call("select", host)?;
+    let quick = call("quick", host)?;
+    assert_eq!(quick["approved"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        crate::records::quick_digest(quick["quick"].as_str().unwrap()),
+        *code.borrow()
+    );
+    assert!(!quick.to_string().contains(&token));
+    assert_eq!(QUICK_URL, "https://termius.spacelibre.cn/quick");
     assert!(!String::from_utf8_lossy(&std::fs::read(&path)?).contains(&token));
     call("resume", host)?;
     call("refresh", "changed.invalid")?;

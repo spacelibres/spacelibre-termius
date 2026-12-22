@@ -8,7 +8,9 @@ The 2026-12-21 review used [Termius workspaces](https://termius.com/blog/workspa
 
 ## Desktop pairing and records
 
-Generate a password in [Device sync](web.md#device-sync), compare IP and OS, then approve from a signed-in browser. Native Rust handles HTTPS, protected session storage and field selection. Share only selected SSH endpoints and connection requests. Both sides show times and origins by host. Add missing profiles explicitly, preserving local keys and grant controls. Requests do not prove authentication. Disposable Windows tests cover restoration and revocation. Browser tests cover pairing and narrow screens.
+Select [Device sync](web.md#device-sync) to open the default browser and paste a one-time password. The read-only browser view works without registration. New devices have a temporary space. A paired desktop keeps its selected hosts. Use standard sign-in for gateway SSH and account management. Windows uses ShellExecuteW on a fixed HTTPS URL, macOS uses open and Linux uses xdg-open. Clipboard or browser restrictions can require manual copying or navigation.
+
+Rust tests cover credentials and scope. Desktop UI tests verify the password copy request precedes the fixed browser action. Chromium covers automatic submission, replay, logout, anonymous synchronization and narrow RTL layout. These tests do not control the user's default browser or clipboard.
 
 ## Rust website services
 

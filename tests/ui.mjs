@@ -80,7 +80,18 @@ try {
                   },
                 ]
               : null;
+        if (op === "openQuick") {
+          window.quickOpen = { payload, copied: window.copied };
+        }
         if (op === "desktopLink") {
+          if (payload.intent === "quick")
+            result = {
+              account: "PC",
+              quick: "quick-0000000000",
+              peer: { os: "Windows", ip: "192.0.2.1" },
+              rows: [],
+              approved: [],
+            };
           if (payload.intent === "begin")
             result = {
               code: "demo-00000000000",
@@ -207,6 +218,15 @@ try {
   await page.getByText("dev@127.0.0.1:2202").waitFor();
   await shot("hosts");
   await nav("设备同步");
+  await page.waitForFunction(() => window.quickOpen);
+  assert.deepEqual(await page.evaluate(() => window.quickOpen), {
+    payload: {},
+    copied: "quick-0000000000",
+  });
+  await page.getByRole("status").filter({ hasText: "已复制" }).waitFor();
+  await page.locator(".sync-option input").waitFor();
+  assert.equal(await page.locator(".sync-option input").isChecked(), false);
+  await btn("停止同步").click();
   await btn("生成密码").click();
   await page.getByText(/Windows · IP 192.0.2.1/).waitFor();
   await page.locator(".sync-option input").waitFor({ timeout: 10000 });

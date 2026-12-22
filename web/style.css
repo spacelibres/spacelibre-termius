@@ -267,6 +267,32 @@ body {
 .saml-link:hover {
   border-color: var(--primaryOnLight);
 }
+.quick-workspace {
+  padding: clamp(22px, 3vw, 32px);
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-height: 74dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.quick-workspace .sync-actions input {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.quick-workspace .sync-endpoint code {
+  user-select: text;
+}
+.quick-login input {
+  width: 100%;
+}
+.quick-login small,
+.quick-workspace small {
+  white-space: normal;
+  color: var(--dim);
+}
 .signin h1 {
   font-size: 26px;
   margin: 0 0 8px;

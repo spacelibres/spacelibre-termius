@@ -12,9 +12,9 @@ The Linux [website services](docs/updates.md) run directly from the Rust gateway
 
 ## Pair a desktop
 
-1. In the desktop sidebar, select **Device sync → Generate password**. In [your signed-in browser](https://termius.spacelibre.cn/), open **Device sync**, paste the single-use password within five minutes and select **Pair desktop**. Compare the OS and IP shown on both screens before accepting. Never approve a password sent by someone else.
-2. Confirm the account on the desktop. Check only the saved SSH profiles you want and select **Sync selected**. Expand **Connection history** to see PC and Web requests together. **Add host** saves a new local profile without touching an existing one. Use **Connect** with your local identity. The website still needs an explicit gateway grant.
-3. **Stop sync** revokes the link. **Clear synced data** on the site also erases the personal copies. Local originals and gateway grants remain. [Limits and privacy](docs/web.md#device-sync).
+1. Select **Device sync** on the desktop. It generates a one-time password, tries to copy it and opens [Quick sign-in](https://termius.spacelibre.cn/quick) in your default browser. Paste it in the single field within five minutes. Sign-in happens immediately. No account, registration or invitation is required. If needed, expand **One-time password** to copy manually or open the link yourself. Use **Quick sign-in** again for a fresh password.
+2. Select saved SSH profiles on the desktop and click **Sync selected**. The browser shows the device OS, source IP, shared hosts and connection requests. Use **Refresh** or wait ten seconds. This read-only view lasts up to eight hours. An unpaired device uses a temporary space. **Stop sync** removes it. An existing pairing uses its own data. See [privacy and limits](docs/web.md#device-sync).
+3. For account pairing, **Stop sync** first, choose **Generate password** and use **Device sync** in the [signed-in account portal](https://termius.spacelibre.cn/). Check OS and IP before approval. Personal bookmarks never grant gateway SSH access. Keep passwords private.
 
 ## Website and operator skills
 

@@ -112,7 +112,7 @@ async fn version() -> impl IntoResponse {
     ([("cache-control", "no-store")], env!("CARGO_PKG_VERSION"))
 }
 async fn resource(uri: Uri) -> Response {
-    let Some((mime, body)) = asset(if matches!(uri.path(), "/" | "/downloads") {
+    let Some((mime, body)) = asset(if matches!(uri.path(), "/" | "/downloads" | "/quick") {
         "/index.html"
     } else {
         uri.path()
@@ -456,6 +456,7 @@ async fn run() -> Result<()> {
         .route("/session", get(upgrade))
         .route("/api/v1/version", get(version))
         .route("/api/v1/register", post(portal::register))
+        .route("/api/v1/quick", post(desktop::quick::http))
         .route("/mcp", post(portal::http))
         .route("/api/v1/hosts", post(api::hosts))
         .route("/api/v1/inventory", post(api::inventory))

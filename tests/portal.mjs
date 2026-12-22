@@ -266,6 +266,82 @@ try {
       },
       body: JSON.stringify(body),
     });
+  // Fresh browser and anonymous desktop. No gateway user, invitation or cookie.
+  const password = randomBytes(12).toString("base64url");
+  const pc = "PC." + randomBytes(32).toString("base64url");
+  const quick = {
+    op: "quick",
+    os: "Windows",
+    digest: createHash("sha256")
+      .update("spacelibre-quick-v1/" + password)
+      .digest("base64url"),
+  };
+  const opened = await desktop(pc, quick);
+  assert.equal(opened.status, 200);
+  assert.equal((await opened.json()).account, "PC");
+  const redeem = (origin) =>
+    fetch(url + "/api/v1/quick", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({ op: "login", password }),
+    });
+  assert.equal((await redeem("https://untrusted.invalid")).status, 403);
+  const fresh = await browser.newPage({
+    locale: "zh-CN",
+    viewport: { width: 1280, height: 820 },
+  });
+  await fresh.goto(url + "/quick");
+  const input = fresh.locator("input[name=quickPassword]");
+  await input.waitFor();
+  assert.equal(await fresh.locator("input").count(), 1);
+  assert.equal(await fresh.locator(".portal-register").count(), 0);
+  await fresh.screenshot({ path: "output/playwright/quick-login.png" });
+  await input.fill(password);
+  await fresh.locator(".quick-workspace").waitFor();
+  assert.equal(fresh.url(), url + "/quick");
+  assert.equal((await redeem(url)).status, 403);
+  assert.equal(
+    await fresh.evaluate(() =>
+      JSON.stringify([sessionStorage, localStorage]).includes("token"),
+    ),
+    false,
+  );
+  assert.equal(
+    (
+      await desktop(pc, {
+        op: "sync",
+        hosts: [
+          {
+            host: {
+              name: "Guest SSH",
+              address: "guest.invalid",
+              user: "me",
+              port: 2222,
+            },
+            requests: [{ id: "e", date: 123456 }],
+          },
+        ],
+      })
+    ).status,
+    200,
+  );
+  await fresh.locator(".quick-workspace button").last().click();
+  await fresh.getByText("me@guest.invalid:2222").waitFor();
+  await fresh.setViewportSize({ width: 390, height: 844 });
+  await fresh.locator("select[name=language]").selectOption("ar");
+  await fresh.waitForFunction(() => document.documentElement.dir === "rtl");
+  assert.ok(
+    await fresh
+      .locator(".quick-workspace")
+      .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+  );
+  await fresh.screenshot({ path: "output/playwright/quick-mobile.png" });
+  await fresh.locator(".quick-workspace button").first().click();
+  await input.waitFor();
+  await input.fill(password);
+  await fresh.locator(".quick-login [role=alert]").waitFor();
+  await fresh.close();
+  assert.equal((await desktop(pc, { op: "stop" })).status, 200);
   const proof = randomBytes(32).toString("base64url");
   const code = createHash("sha256")
     .update(proof)
@@ -388,7 +464,17 @@ try {
   await page.locator("[role=status]").waitFor();
   assert.equal((await call(mcp)).status, 401);
   const log = cli("audit");
-  for (const s of [admin, invite, member, mcp, proof, code, device.session])
+  for (const s of [
+    admin,
+    invite,
+    member,
+    mcp,
+    proof,
+    code,
+    device.session,
+    pc,
+    password,
+  ])
     assert.ok(!log.includes(s));
   console.log(
     "Operator, one-time registration, scoped host and team grants, denial, MCP HTTP, revocation and audit redaction passed",

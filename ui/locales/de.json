@@ -1,4 +1,8 @@
 {
+  "Quick sign-in": "Schnellanmeldung",
+  "Paste the one-time password here within 5 minutes.": "Einmalpasswort binnen 5 Minuten hier einfügen.",
+  "Read-only device session · up to 8 hours": "Nur Lesezugriff · bis zu 8 Stunden",
+  "Select hosts in the desktop app and choose Sync selected.": "Am PC Hosts wählen und auf „Auswahl abgleichen“ klicken.",
   "Device sync": "Geräteabgleich",
   "One-time password": "Einmalpasswort",
   "Generate password": "Passwort erzeugen",

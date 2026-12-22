@@ -1,4 +1,8 @@
 {
+  "Quick sign-in": "Hızlı giriş",
+  "Paste the one-time password here within 5 minutes.": "Tek kullanımlık parolayı 5 dakika içinde buraya yapıştırın.",
+  "Read-only device session · up to 8 hours": "Salt okunur oturum · en fazla 8 saat",
+  "Select hosts in the desktop app and choose Sync selected.": "Bilgisayarda sunucuları seçip Seçilenleri eşitle düğmesine basın.",
   "Device sync": "Cihaz eşitleme",
   "One-time password": "Tek kullanımlık parola",
   "Generate password": "Parola oluştur",

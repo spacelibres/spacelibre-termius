@@ -1,4 +1,8 @@
 {
+  "Quick sign-in": "快速登入",
+  "Paste the one-time password here within 5 minutes.": "請在 5 分鐘內將一次性密碼貼到這裡。",
+  "Read-only device session · up to 8 hours": "裝置唯讀工作階段 · 最長 8 小時",
+  "Select hosts in the desktop app and choose Sync selected.": "在桌面版勾選主機，按「同步所選主機」。",
   "Device sync": "裝置同步",
   "One-time password": "一次性密碼",
   "Generate password": "產生密碼",

@@ -1,4 +1,5 @@
 //! Per-account SSH bookmarks and connection requests. Never a grant source.
+pub mod quick;
 use crate::{
     Service,
     accounts::{self, Account},
@@ -18,12 +19,12 @@ use serde_json::{Value, json};
 use spacelibre_web::Target;
 use std::{fs, path::Path};
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Book {
     hosts: Vec<Host>,
     history: Vec<Entry>,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Entry {
     key: String,
     date: u64,
@@ -210,6 +211,7 @@ pub fn manage(dir: &Path, name: &str, account: &Account, op: &str, code: &str) -
             challenges()?
                 .retain(|(d, _), p| d != dir || p.approved.as_ref().is_none_or(|(n, _)| n != name));
             remove(&session)?;
+            quick::revoke(dir, name)?;
             if op == "records_clear" {
                 remove(&data)?;
             }
@@ -291,6 +293,7 @@ fn handshake(dir: &Path, proof: &str, action: Action, ip: std::net::IpAddr) -> R
     let book = Book::load(&dir.join(format!("records-{name}.json")))?;
     store::audit(dir, &name, "desktop.pair", "")?;
     let session = dir.join(format!("device-{name}.json"));
+    quick::revoke(dir, &name)?;
     let token = portal::issue(&session, &name, &account, 8 * 3600, Some(peer))?;
     Ok(json!({"account":name,"session":format!("{name}.{token}"),"rows":book.rows(&account)}))
 }
@@ -298,6 +301,12 @@ fn handshake(dir: &Path, proof: &str, action: Action, ip: std::net::IpAddr) -> R
 fn exchange(dir: &Path, bearer: &str, action: Action, ip: std::net::IpAddr) -> Result<Value> {
     if matches!(action, Action::Begin { .. } | Action::Poll | Action::Cancel) {
         return handshake(dir, bearer, action, ip);
+    }
+    if let Action::Quick { os, digest } = action {
+        return quick::issue(dir, bearer, crate::records::Peer { os, ip }, digest);
+    }
+    if bearer.starts_with("PC.") {
+        return quick::desktop(dir, bearer, action);
     }
     let (name, secret) = bearer.split_once('.').context("bearer")?;
     accounts::account_file(dir, name)?;
@@ -315,6 +324,7 @@ fn exchange(dir: &Path, bearer: &str, action: Action, ip: std::net::IpAddr) -> R
         return Ok(json!({"account":name,"rows":book.rows(&account)}));
     }
     remove(&session)?;
+    quick::revoke(dir, name)?;
     store::audit(dir, name, "desktop.stop", "")?;
     Ok(Value::Null)
 }

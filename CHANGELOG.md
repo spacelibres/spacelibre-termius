@@ -4,6 +4,16 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.48] - 2026-12-22
+
+### Open the browser for one-time device sign-in
+
+- Open a dedicated browser page from Device sync and copy a single-use password. Paste to sign in automatically without registering, an invitation or an account token. Keep unpaired devices in separate temporary spaces and honor existing pairing scope. Retain ordinary sign-in and SSH authorization.
+
+### Verification
+
+- Passed focused Rust tests for guest isolation, single use, expiry, logout and paired-device revocation. Passed the Windows release suite, SSH/SFTP, WASM, 23 locales, mobile HTTPS and isolated NSIS installation, launch and uninstall. Chromium exercised a fresh session and automatic submission. Desktop UI tests simulated clipboard and browser requests. Hosted CI, production sign-in and upgrade checks await publication. No publisher signature, Apple notarization or physical mobile acceptance.
+
 ## [0.0.47] - 2026-12-22
 
 ### Pair desktops and sync selected SSH hosts and connection requests

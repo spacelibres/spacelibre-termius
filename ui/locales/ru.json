@@ -1,4 +1,8 @@
 {
+  "Quick sign-in": "Быстрый вход",
+  "Paste the one-time password here within 5 minutes.": "Вставьте сюда одноразовый пароль в течение 5 минут.",
+  "Read-only device session · up to 8 hours": "Только чтение · до 8 часов",
+  "Select hosts in the desktop app and choose Sync selected.": "На ПК выберите хосты и нажмите «Синхронизировать выбранное».",
   "Device sync": "Синхронизация",
   "One-time password": "Одноразовый пароль",
   "Generate password": "Создать пароль",

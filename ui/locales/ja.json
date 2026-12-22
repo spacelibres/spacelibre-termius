@@ -1,4 +1,8 @@
 {
+  "Quick sign-in": "クイックログイン",
+  "Paste the one-time password here within 5 minutes.": "5 分以内にワンタイムパスワードをここに貼り付けます。",
+  "Read-only device session · up to 8 hours": "読み取り専用 · 最長 8 時間",
+  "Select hosts in the desktop app and choose Sync selected.": "PC でホストを選び「選択項目を同期」を押してください。",
   "Device sync": "デバイス同期",
   "One-time password": "ワンタイムパスワード",
   "Generate password": "パスワードを生成",
