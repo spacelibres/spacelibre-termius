@@ -49,6 +49,7 @@ struct Workspace {
 }
 struct Password {
     digest: String,
+    port: Option<u16>,
     expires: u64,
 }
 type Pending = HashMap<(PathBuf, String), Password>;
@@ -184,7 +185,19 @@ pub(super) fn revoke(dir: &Path, name: &str) -> Result<()> {
     super::remove(&path(dir, &id)?)
 }
 
-pub(super) fn issue(dir: &Path, bearer: &str, peer: Peer, digest: String) -> Result<Value> {
+#[cfg(test)]
+fn issue(dir: &Path, bearer: &str, peer: Peer, digest: String) -> Result<Value> {
+    issue_at(dir, bearer, peer, digest, None)
+}
+
+pub(super) fn issue_at(
+    dir: &Path,
+    bearer: &str,
+    peer: Peer,
+    digest: String,
+    port: Option<u16>,
+) -> Result<Value> {
+    ensure!(port.is_none_or(|p| p >= 1024));
     ensure!(key(&digest));
     let _guard = store::lock(dir)?;
     let (name, secret) = bearer.split_once('.').context("device")?;
@@ -240,6 +253,7 @@ pub(super) fn issue(dir: &Path, bearer: &str, peer: Peer, digest: String) -> Res
         (dir.to_owned(), id),
         Password {
             digest,
+            port,
             expires: store::now() + 300,
         },
     );
@@ -303,33 +317,94 @@ pub enum Browser {
 fn browser(dir: &Path, bearer: &str, action: Browser) -> Result<Value> {
     browser_as(dir, bearer, action, None)
 }
+// Caller holds the store lock. Both paths consume the same password, so
+// a retry, a second tab and manual login cannot issue duplicate tickets.
+fn exchange(dir: &Path, password: &str, port: Option<u16>, operator: bool) -> Result<Value> {
+    let mut w = if password.len() == 16 && spacelibre_web::identifier(password) {
+        let digest = quick_digest(password);
+        let mut map = pending()?;
+        let key = map
+            .iter()
+            .find(|((d, _), p)| {
+                d == dir
+                    && (port.is_none() || port == p.port)
+                    && p.expires > store::now()
+                    && bool::from(p.digest.as_bytes().ct_eq(digest.as_bytes()))
+            })
+            .map(|(k, _)| k.clone())
+            .context("invalid")?;
+        map.remove(&key);
+        Workspace::load(dir, &key.1)?
+    } else {
+        ensure!(port.is_none());
+        Workspace::recover(dir, password)?
+    };
+    let mut data = w.browser_view(dir, operator)?;
+    let token = format!("{}.{}", w.id, portal::random()?);
+    add(&mut w.browsers, &token, remember::MONTH);
+    w.save(dir)?;
+    data["token"] = json!(token);
+    Ok(data)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Launch {
+    password: String,
+}
+
+fn launch_port(h: &HeaderMap) -> Option<u16> {
+    let mut origins = h.get_all(header::ORIGIN).iter();
+    let origin = origins.next()?.to_str().ok()?;
+    let port: u16 = origin.strip_prefix("http://127.0.0.1:")?.parse().ok()?;
+    (origins.next().is_none()
+        && port >= 1024
+        && origin == format!("http://127.0.0.1:{port}")
+        && h.get("sec-fetch-mode").is_none_or(|v| v == "navigate")
+        && h.get("sec-fetch-dest").is_none_or(|v| v == "document"))
+    .then_some(port)
+}
+
+// Only a loopback form can enter here. Never accept a recovery code, reuse
+// operator authority, return tokens in the body or redirect outside /quick.
+pub async fn launch(
+    State(s): State<Service>,
+    h: HeaderMap,
+    form: Result<axum::Form<Launch>, axum::extract::rejection::FormRejection>,
+) -> Response {
+    let (Some(port), Ok(axum::Form(Launch { password }))) = (launch_port(&h), form) else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let mut response = (
+        [
+            ("cache-control", "no-store"),
+            ("referrer-policy", "no-referrer"),
+        ],
+        axum::response::Redirect::to("/quick"),
+    )
+        .into_response();
+    if let Ok(data) = storage(move || {
+        let _guard = store::lock(&s.dir)?;
+        exchange(&s.dir, &password, Some(port), false)
+    })
+    .await
+        && let Some(token) = data["token"].as_str()
+    {
+        response.headers_mut().insert(
+            header::SET_COOKIE,
+            remember::cookie(&s.origin, remember::QUICK, token, remember::MONTH)
+                .parse()
+                .unwrap(),
+        );
+    }
+    response
+}
+
 fn browser_as(dir: &Path, bearer: &str, action: Browser, saved: Option<&str>) -> Result<Value> {
     let _guard = store::lock(dir)?;
     let operator = review::operator(dir, saved);
     if let Browser::Login { password } = action {
-        let mut w = if password.len() == 16 && spacelibre_web::identifier(&password) {
-            let digest = quick_digest(&password);
-            let mut map = pending()?;
-            let key = map
-                .iter()
-                .find(|((d, _), p)| {
-                    d == dir
-                        && p.expires > store::now()
-                        && bool::from(p.digest.as_bytes().ct_eq(digest.as_bytes()))
-                })
-                .map(|(k, _)| k.clone())
-                .context("invalid")?;
-            map.remove(&key);
-            Workspace::load(dir, &key.1)?
-        } else {
-            Workspace::recover(dir, &password)?
-        };
-        let mut data = w.browser_view(dir, operator.is_some())?;
-        let token = format!("{}.{}", w.id, portal::random()?);
-        add(&mut w.browsers, &token, remember::MONTH);
-        w.save(dir)?;
-        data["token"] = json!(token);
-        return Ok(data);
+        return exchange(dir, &password, None, operator.is_some());
     }
     let mut w = Workspace::from_browser(dir, bearer)?;
     match &action {
@@ -437,6 +512,56 @@ mod tests {
                 password: code.to_owned(),
             },
         )
+    }
+
+    #[test]
+    fn launch_requires_the_issuing_port_and_excludes_recovery() -> Result<()> {
+        let mut headers = HeaderMap::new();
+        assert_eq!(launch_port(&headers), None);
+        for bad in [
+            "null",
+            "http://localhost:50123",
+            "http://127.0.0.1:80",
+            "https://127.0.0.1:50123",
+            "http://127.0.0.1:50123.example.org",
+            "http://127.0.0.1:050123",
+        ] {
+            headers.insert(header::ORIGIN, bad.parse()?);
+            assert_eq!(launch_port(&headers), None);
+        }
+        headers.insert(header::ORIGIN, "http://127.0.0.1:50123".parse()?);
+        assert_eq!(launch_port(&headers), Some(50123));
+        headers.append(header::ORIGIN, "http://127.0.0.1:50123".parse()?);
+        assert_eq!(launch_port(&headers), None);
+        let tmp = tempfile::tempdir()?;
+        let dir = tmp.path();
+        let pc = format!("PC.{}", portal::random()?);
+        let first = password();
+        let code = password();
+        let port = Some(50123);
+        let redeem = |password: &str, port| {
+            let _guard = store::lock(dir)?;
+            exchange(dir, password, port, false)
+        };
+        issue(dir, &pc, peer(), quick_digest(&first))?;
+        assert!(redeem(&first, port).is_err());
+        issue_at(dir, &pc, peer(), quick_digest(&code), port)?;
+        assert!(redeem(&first, port).is_err());
+        assert!(redeem(&code, Some(50124)).is_err());
+        let data = redeem(&code, port)?;
+        assert!(redeem(&code, port).is_err() && login(dir, &code).is_err());
+        let recovery = browser(dir, data["token"].as_str().unwrap(), Browser::Recovery)?;
+        assert!(redeem(recovery["recovery"].as_str().unwrap(), port).is_err());
+        issue_at(dir, &pc, peer(), quick_digest(&first), port)?;
+        login(dir, &first)?;
+        assert!(redeem(&first, port).is_err());
+        issue_at(dir, &pc, peer(), quick_digest(&code), port)?;
+        pending()?
+            .get_mut(&(dir.to_owned(), device_id(&pc)?))
+            .unwrap()
+            .expires = 0;
+        assert!(redeem(&code, port).is_err());
+        Ok(())
     }
 
     #[test]

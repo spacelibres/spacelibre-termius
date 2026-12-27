@@ -1,6 +1,6 @@
 [package]
 name = "spacelibre-termius"
-version = "0.0.53"
+version = "0.0.54"
 edition = "2024"
 publish = false
 
@@ -9,6 +9,7 @@ anyhow = "1"
 tempfile = "3"
 ring = "0.17"
 flate2 = "1"
+httparse = "1"
 ureq = "3"
 base64 = "0.22"
 portable-pty = "0.9"

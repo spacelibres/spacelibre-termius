@@ -283,7 +283,6 @@ function App({ vault }: { vault: Vault }) {
   }, [locked, page, syncLogin]);
   const [password, setPassword] = useState("");
   const [quickPassword, showPassword] = useState("");
-  const [copied, markCopied] = useState(false);
   const [openFailed, markFailed] = useState(false);
   const queuedQuick = useRef(false);
   useEffect(() => {
@@ -325,6 +324,7 @@ function App({ vault }: { vault: Vault }) {
             login?: string;
             recovered?: { host: SyncHost; credential?: string | null }[];
             quick?: string;
+            opened?: boolean;
             approved: SyncProfile[];
             peer?: { ip: string; os: string };
           })
@@ -373,22 +373,10 @@ function App({ vault }: { vault: Vault }) {
         setImported(undefined);
       setPassword(data?.code || "");
       if (data?.quick) {
-        const oneTime = data.quick;
+        showPassword(data.quick);
+        markFailed(!data.opened);
         delete data.quick;
-        showPassword(oneTime);
-        markCopied(false);
-        markFailed(false);
-        try {
-          await navigator.clipboard.writeText(oneTime);
-          markCopied(true);
-        } catch {
-          /* The password stays selectable even if clipboard access is denied. */
-        }
-        try {
-          await call("openQuick");
-        } catch {
-          markFailed(true);
-        }
+        delete data.opened;
       } else if (!data || intent === "restore") showPassword("");
       if (data?.peer) setPeer(data.peer);
       if (data && !data.code) {
@@ -1643,7 +1631,7 @@ function App({ vault }: { vault: Vault }) {
               <section class="sync-list">
                 <small>{tr("Stay signed in for up to 30 days")}</small>
                 <div class="sync-actions">
-                  <details open={!copied}>
+                  <details open={openFailed}>
                     <summary>{tr("One-time password")} · 5 min</summary>
                     <input
                       name="pair"
@@ -1655,7 +1643,6 @@ function App({ vault }: { vault: Vault }) {
                       onFocus={(e) => e.currentTarget.select()}
                     />
                   </details>
-                  {copied && <span role="status">{tr("Copied")}</span>}
                   <code dir="ltr">
                     {peer?.os} · IP {peer?.ip}
                   </code>

@@ -14,7 +14,7 @@ The Linux [website services](docs/updates.md) run directly from the Rust gateway
 
 1. Open **Device sync → Personal sync** and confirm once. The desktop creates a personal login and synchronizes current and future SSH hosts, request history and encrypted saved passwords. No invitation or operator is needed. To share only host details, use **Quick sign-in** and the separate metadata controls.
 2. Choose **Copy login** and keep the complete `sl1:` value in a password manager. On another desktop paste it into **Sync login → Restore on this device**. This adds missing SSH profiles without uploading that computer's other hosts. Use **Personal sync** there only if you also want uploads.
-3. For [Web SSH](https://termius.spacelibre.cn/quick), click **Quick sign-in** and paste the five-minute password. Eligible public hosts in Personal sync connect without operator review. Private and team hosts retain their access rules. Verify the SSH fingerprint and authenticate to the host. The browser cannot decrypt desktop backups. [Details, limits and legacy recovery codes](docs/web.md#device-sync).
+3. For [Web SSH](https://termius.spacelibre.cn/quick), click **Device sync → Quick sign-in** once. Your default browser submits a one-time password and opens the workspace automatically. Your clipboard stays unchanged. Eligible public hosts in Personal sync connect without operator review. Private and team hosts retain their access rules. Verify the SSH fingerprint and authenticate to the host. The browser cannot decrypt desktop backups. [Details, limits and legacy recovery codes](docs/web.md#device-sync).
 
 ## Website and operator skills
 
@@ -90,7 +90,7 @@ To copy between two servers, choose a saved SSH host on the left. Check both acc
 
 Each desktop installer includes a gateway. Open **spacelibre SSH Web** on Windows, choose `1` to add an account, `2` to grant a host and `3` to serve the [local login page](http://127.0.0.1:8787). The [gateway guide](docs/web.md) covers other platforms, HTTPS, SAML, TOTP, shared sessions, team access, encrypted text and log vaults, auditing and [mobile clients](docs/web.md#mobile-clients).
 
-The Rust WebAssembly client uses xterm.js. The gateway runs OpenSSH and can see terminal input and passwords. Only deploy it in a trusted environment. Desktop hosts stay local unless selected for sync. Credentials remain on the device. [Optional services](docs/web.md#optional-services) include Ansible inventory, cloud synchronization, Vanta, Ollama, OpenAI, Stripe and support tickets.
+The Rust WebAssembly client uses xterm.js. The gateway runs OpenSSH and can see terminal input and passwords. Only deploy it in a trusted environment. Quick sign-in does not enable uploads. Metadata sync excludes passwords. Personal sync can upload encrypted saved passwords with your consent. [Optional services](docs/web.md#optional-services) include Ansible inventory, cloud synchronization, Vanta, Ollama, OpenAI, Stripe and support tickets.
 
 ## Automatic updates
 

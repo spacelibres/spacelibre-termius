@@ -325,8 +325,8 @@ fn exchange(dir: &Path, bearer: &str, action: Action, ip: std::net::IpAddr) -> R
     if matches!(action, Action::Begin { .. } | Action::Poll | Action::Cancel) {
         return handshake(dir, bearer, action, ip);
     }
-    if let Action::Quick { os, digest } = action {
-        return quick::issue(dir, bearer, crate::records::Peer { os, ip }, digest);
+    if let Action::Quick { os, digest, port } = action {
+        return quick::issue_at(dir, bearer, crate::records::Peer { os, ip }, digest, port);
     }
     if let Action::Restore { os, code } = action {
         return quick::restore(dir, bearer, crate::records::Peer { os, ip }, &code);

@@ -4,6 +4,20 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.54] - 2026-12-27
+
+### One-click browser sign-in
+
+- Choose Quick sign-in on the desktop to open the default browser and submit a hidden one-time password automatically. Leave the clipboard untouched. Keep manual entry available if the browser cannot launch.
+- Bind the form to a single local navigation and the issuing port. Share password consumption with manual login, then redirect to the existing workspace using an HttpOnly cookie. Keep recovery codes, personal sync credentials and SSH authentication separate.
+
+### Verification
+
+- Seven desktop link and eight gateway quick tests passed. Chromium covered automatic login, refresh, manual fallback and clipboard preservation. Fixed a fixture that registered the same pending digest twice and correctly received HTTP 403.
+- A temporary Rust client opened the local gateway through clean Chromium, Edge and Chrome profiles. All three entered the workspace, reloaded and lost access after revocation. The test substituted an isolated browser for the OS launch and emitted a CRT link warning.
+- During the first full Windows run, npm exited with -1073740791 in the web suite. The isolated web suite and a full release rerun passed, including SSH, WASM and mobile launcher tests. The Windows installer passed runtime dependency checks, isolated setup, startup and uninstall.
+- Vite warned about the web bundle size. No personal accounts, external SSH connections or physical mobile devices were used. Published channel checks require the release.
+
 ## [0.0.53] - 2026-12-22
 
 ### Personal SSH sync and encrypted password recovery

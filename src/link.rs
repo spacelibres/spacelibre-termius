@@ -1,4 +1,5 @@
 //! Desktop pairing. Only Rust can read the scoped bearer from the protected device file.
+mod handoff;
 mod personal;
 use crate::records::{Action, Host, Os, Peer, Request, Row, Upload};
 use anyhow::{Context, Result, ensure};
@@ -121,10 +122,14 @@ const QUICK_URL: &str = "https://termius.spacelibre.cn/quick";
 
 // The WebView never supplies a target or any part of the command line.
 pub fn open_browser() -> Result<()> {
+    open_url(QUICK_URL)
+}
+
+fn open_url(target: &str) -> Result<()> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
-        let url: Vec<u16> = QUICK_URL.encode_utf16().chain([0]).collect();
+        let url: Vec<u16> = target.encode_utf16().chain([0]).collect();
         // Both strings are terminated and live until ShellExecuteW returns.
         let result = unsafe {
             ShellExecuteW(
@@ -145,7 +150,7 @@ pub fn open_browser() -> Result<()> {
         } else {
             "/usr/bin/xdg-open"
         };
-        let mut child = std::process::Command::new(open).arg(QUICK_URL).spawn()?;
+        let mut child = std::process::Command::new(open).arg(target).spawn()?;
         std::thread::spawn(move || {
             let _ = child.wait();
         });
@@ -154,12 +159,26 @@ pub fn open_browser() -> Result<()> {
 }
 
 pub fn run(path: &std::path::Path, payload: Value) -> Result<Value> {
-    process(path, payload, send)
+    let launch = (payload["intent"] == "quick")
+        .then(handoff::Launch::bind)
+        .and_then(Result::ok);
+    let mut data = process(path, payload, launch.as_ref().map(|l| l.port), send)?;
+    if let Some(password) = data["quick"].as_str() {
+        let opened = if let Some(launch) = launch {
+            launch.start(password, open_url).is_ok()
+        } else {
+            let _ = open_browser();
+            false
+        };
+        data["opened"] = json!(opened);
+    }
+    Ok(data)
 }
 
 fn process(
     path: &std::path::Path,
     payload: Value,
+    port: Option<u16>,
     send: impl Fn(&str, &Action) -> Result<Vec<u8>>,
 ) -> Result<Value> {
     use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -259,6 +278,7 @@ fn process(
             let action = Action::Quick {
                 os,
                 digest: crate::records::quick_digest(&password),
+                port,
             };
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
@@ -343,6 +363,7 @@ fn process(
                 &Action::Quick {
                     os,
                     digest: personal::fresh()?,
+                    port: None,
                 },
             )?)?;
             ensure!(issued["account"] == "PC");
@@ -504,6 +525,7 @@ fn recover_on_another_machine_without_uploading_its_local_profiles() -> Result<(
     let data = process(
         &path,
         json!({"intent":"restore","profiles":[profile],"selected":[],"history":[],"recovery":key}),
+        None,
         |bearer, action| {
             let Action::Restore { code, .. } = action else {
                 anyhow::bail!("unexpected upload")
@@ -520,6 +542,7 @@ fn recover_on_another_machine_without_uploading_its_local_profiles() -> Result<(
     process(
         &path,
         json!({"intent":"resume","profiles":[profile],"selected":[],"history":[]}),
+        None,
         |bearer, action| {
             assert!(bearer.starts_with(&format!("PC.{id}.")));
             assert!(matches!(action,Action::Sync{hosts} if hosts.is_empty()));
@@ -560,7 +583,8 @@ fn resume_only_the_same_device_and_consent() -> Result<()> {
                 assert_eq!(bearer, token);
                 Value::Null
             }
-            Action::Quick { os, digest } => {
+            Action::Quick { os, digest, port } => {
+                assert_eq!(*port, Some(49200));
                 assert_eq!(bearer, token);
                 *code.borrow_mut() = digest.clone();
                 json!({"peer":{"os":os,"ip":"192.0.2.5"},"account":"user","rows":[],"expires":now()?+600})
@@ -580,6 +604,7 @@ fn resume_only_the_same_device_and_consent() -> Result<()> {
         process(
             &path,
             json!({"intent":intent,"profiles":profiles,"selected":selected,"history":[]}),
+            Some(49200),
             transport,
         )
     };

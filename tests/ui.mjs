@@ -121,6 +121,7 @@ try {
             result = {
               account: "PC",
               quick: "quick-0000000000",
+              opened: !window.blockLaunch,
               peer: { os: "Windows", ip: "192.0.2.1" },
               rows: [],
               approved: [],
@@ -278,13 +279,22 @@ try {
   page.once("dialog", (d) => d.accept());
   await btn("停止同步").click();
   await page.locator("[name=personal]").waitFor();
-  await btn("快捷登录").click();
-  await page.waitForFunction(() => window.quickOpen);
-  assert.deepEqual(await page.evaluate(() => window.quickOpen), {
-    payload: {},
-    copied: "quick-0000000000",
+  await page.evaluate(() => {
+    window.copied = "unchanged";
   });
-  await page.getByRole("status").filter({ hasText: "已复制" }).waitFor();
+  await btn("快捷登录").click();
+  const manual = page.locator("details input[name=pair]");
+  await manual.waitFor({ state: "attached" });
+  assert.equal(await manual.isVisible(), false);
+  assert.equal(await page.evaluate(() => window.quickOpen), undefined);
+  assert.equal(await page.evaluate(() => window.copied), "unchanged");
+  await page.evaluate(() => {
+    window.blockLaunch = true;
+  });
+  await btn("快捷登录").click();
+  await manual.waitFor();
+  assert.equal(await manual.inputValue(), "quick-0000000000");
+  assert.equal(await page.evaluate(() => window.copied), "unchanged");
   await page.locator(".sync-option input").waitFor();
   assert.equal(await page.locator(".sync-option input").isChecked(), false);
   await btn("自动同步全部 SSH 主机 · 1").click();

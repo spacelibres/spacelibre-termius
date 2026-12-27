@@ -301,7 +301,8 @@ try {
       .update("spacelibre-quick-v1/" + password)
       .digest("base64url"),
   };
-  const opened = await desktop(pc, quick);
+  const port = new URL(url).port === "51111" ? 51112 : 51111;
+  const opened = await desktop(pc, { ...quick, port });
   assert.equal(opened.status, 200);
   assert.equal((await opened.json()).account, "PC");
   const redeem = (origin) =>
@@ -311,6 +312,51 @@ try {
       body: JSON.stringify({ op: "login", password }),
     });
   assert.equal((await redeem("https://untrusted.invalid")).status, 403);
+  // Follow the desktop's top-level POST in a clean browser without typing.
+  const auto = await browser.newPage();
+  const launch = url + "/api/v1/quick/launch";
+  const origin = "http://127.0.0.1:" + port;
+  const post = (source, code = password) =>
+    fetch(launch, {
+      method: "POST",
+      redirect: "manual",
+      headers: { Origin: source },
+      body: new URLSearchParams({ password: code }),
+    });
+  assert.equal((await post("https://untrusted.invalid")).status, 403);
+  assert.equal(
+    (await post("http://127.0.0.1:51113")).headers.has("set-cookie"),
+    false,
+  );
+  assert.equal((await fetch(launch)).status, 405);
+  await auto.route(origin + "/quick/test", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      headers: { "referrer-policy": "origin", "cache-control": "no-store" },
+      body: `<form method="post" action="${launch}"><input type="hidden" name="password" value="${password}"></form><script>history.replaceState(null,"","/");document.forms[0].submit()</script>`,
+    }),
+  );
+  const locations = [];
+  auto.on("request", (request) => locations.push(request.url()));
+  await auto.goto(origin + "/quick/test", { waitUntil: "commit" });
+  await auto.locator(".quick-workspace").waitFor();
+  assert.equal(auto.url(), url + "/quick");
+  assert.ok(
+    locations.includes(launch) &&
+      locations.every((location) => !location.includes(password)),
+  );
+  const cookie = (await auto.context().cookies(url)).find(
+    (item) => item.name === "sl-sync",
+  );
+  assert.ok(cookie?.httpOnly && cookie.sameSite === "Strict");
+  assert.equal((await post(origin)).headers.has("set-cookie"), false);
+  assert.equal((await redeem(url)).status, 403);
+  await auto.reload();
+  await auto.locator(".quick-workspace").waitFor();
+  await auto.close();
+  // Older clients and manual fallback still use the ordinary same-origin API.
+  assert.equal((await desktop(pc, quick)).status, 200);
+  assert.equal((await post(origin)).headers.has("set-cookie"), false);
   const fresh = await browser.newPage({
     locale: "zh-CN",
     viewport: { width: 1280, height: 820 },

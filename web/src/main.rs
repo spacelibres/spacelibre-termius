@@ -537,6 +537,7 @@ async fn run() -> Result<()> {
         .route("/api/v1/register", post(portal::register))
         .route("/api/v1/session", post(remember::http))
         .route("/api/v1/quick", post(desktop::quick::http))
+        .route("/api/v1/quick/launch", post(desktop::quick::launch))
         .route("/mcp", post(portal::http))
         .route("/api/v1/hosts", post(api::hosts))
         .route("/api/v1/inventory", post(api::inventory))

@@ -105,6 +105,8 @@ pub enum Action {
     Quick {
         os: Os,
         digest: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        port: Option<u16>,
     },
     Restore {
         os: Os,

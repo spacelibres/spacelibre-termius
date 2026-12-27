@@ -372,6 +372,7 @@ mod tests {
             super::super::process(
                 file,
                 json!({"intent":intent,"recovery":code,"profiles":if file==origin{json!([{"id":"h","host":h}])}else{json!([{"id":"local","host":{"name":"Local","user":"dev","address":"local.invalid","port":22}}])},"selected":[],"history":[]}),
+                None,
                 send,
             )
         };
