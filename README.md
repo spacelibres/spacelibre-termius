@@ -94,6 +94,8 @@ The Rust WebAssembly client uses xterm.js. The gateway runs OpenSSH and can see 
 
 ## Automatic updates
 
+The first download with Windows tray restore is v0.0.59. The v0.0.58 source tag failed a dependency audit and was never published as an update. Clients on v0.0.57 can update directly. On Linux keep your existing Secret Service collection available when opening the vault.
+
 **Fast reopen on Windows.** From v0.0.58, closing an idle window normally keeps the desktop in the notification area. Click your usual shortcut to reopen it. Right-click the tray icon for **Quit spacelibre SSH** or to turn off **Keep running in the system tray**. On a registered default installation you can opt in to **Start in the background at Windows sign-in**. No web gateway or administrator account is needed.
 
 **First launch on Windows.** The v0.0.57 installer prepares WebView2 during interactive installation. Leave **Run** selected and click **Finish** to use the prepared window. Setup may take longer on a cold machine. Silent installation and the portable ZIP start normally when opened.

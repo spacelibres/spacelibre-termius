@@ -26,14 +26,28 @@ pub fn directory() -> Result<PathBuf> {
 #[cfg(not(test))]
 fn key(create: bool) -> Result<[u8; 32]> {
     use base64::{Engine, engine::general_purpose::STANDARD};
-    use keyring::{Entry, Error};
-    let slot = Entry::new("cn.spacelibre.ssh", "vault-v1")?;
+    #[cfg(target_os = "macos")]
+    use keyring::Error;
+    #[cfg(target_os = "linux")]
+    use keyring_core::{Error, api::CredentialStoreApi};
+
+    const SERVICE: &str = "cn.spacelibre.ssh";
+    const USER: &str = "vault-v1";
+    #[cfg(target_os = "macos")]
+    let slot = keyring::Entry::new(SERVICE, USER)?;
+    #[cfg(target_os = "linux")]
+    let slot = {
+        // keyring 3 recorded an explicit target. Do not match an entry in
+        // another collection that happens to have the same service and user.
+        let modifiers = std::collections::HashMap::from([("target", "default")]);
+        dbus_secret_service_keyring_store::Store::new()?.build(SERVICE, USER, Some(&modifiers))?
+    };
     match slot.get_password() {
         Ok(encoded) => STANDARD
             .decode(encoded)?
             .try_into()
             .map_err(|_| anyhow!("Invalid keychain entry")),
-        Err(Error::NoEntry) if create && !directory()?.join("vault.bin").exists() => {
+        Err(Error::NoEntry) if create && !directory()?.join("vault.bin").try_exists()? => {
             let bytes = XChaCha20Poly1305::generate_key(&mut OsRng);
             slot.set_password(&STANDARD.encode(bytes))?;
             Ok(bytes.into())

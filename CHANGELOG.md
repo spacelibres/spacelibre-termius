@@ -4,6 +4,19 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.59] - 2026-12-28
+
+### Windows tray restore and Linux vault compatibility
+
+- Ship the Windows tray, shortcut restore and optional sign-in preparation from the v0.0.58 source tag. That build did not ship because the lockfile audit flagged an unused asynchronous dependency (RUSTSEC-2026-0724).
+- Select the encrypted synchronous Linux Secret Service store directly. Keep the previous item identifiers and data format. Refuse to replace the key when the vault path cannot be checked. CI shows the selected Linux features and audits both lockfiles.
+
+### Verification
+
+- RustSec checked 396 desktop and 321 web packages successfully. The first isolated Linux run lacked a default collection. After assigning the disposable session collection, both versions read each other's test vaults and the missing-key test passed twice.
+- Windows release verification, docs, loopback SSH/SFTP, 23 locales, WASM, mobile launcher and setup/uninstall passed. On this PC the local installer showed the window 37 ms after Finish and the WebView at 99 ms. Three restores took 16–17 ms. Clearing Run released the preload.
+- Vite still warns about bundle size. Physical keyrings, Windows sign-in and Hello hardware were not tested. Two live update checks remain for publication.
+
 ## [0.0.58] - 2026-12-28
 
 ### Keep the Windows workspace ready

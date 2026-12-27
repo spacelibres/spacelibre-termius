@@ -67,4 +67,4 @@ jobs:
       - run: cargo install cargo-audit --locked --version 0.23.0
       - run: cargo audit --file Cargo.lock
       - run: cargo audit --file web/Cargo.lock
-      - run: cargo tree --locked --target x86_64-unknown-linux-gnu -p keyring
+      - run: cargo tree --locked --target x86_64-unknown-linux-gnu -e features -i dbus-secret-service
