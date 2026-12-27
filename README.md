@@ -94,6 +94,8 @@ The Rust WebAssembly client uses xterm.js. The gateway runs OpenSSH and can see 
 
 ## Automatic updates
 
+**First launch on Windows.** The v0.0.57 installer prepares WebView2 during interactive installation. Leave **Run** selected and click **Finish** to use the prepared window. Setup may take longer on a cold machine. Silent installation and the portable ZIP start normally when opened.
+
 **Windows shortcuts from v0.0.56.** Keep using the original desktop shortcut. With automatic updates enabled, a verified cached desktop refreshes the standard per-user installation in the background after the window renders. The first handoff may take longer. Later launches open that version directly without starting a Web SSH server. See [scope and recovery](docs/updates.md#update-a-desktop-client).
 
 Since v0.0.29, release builds and the gateway's `serve` process check GitHub for verified updates. On v0.0.34 or later, close all tabs, SFTP and editors, clear search and Quick Connect, then leave the desktop idle for a few seconds. It will restart when ready. Earlier clients need one exit and relaunch. From v0.0.45, network failures can switch the manifest and packages to the website. Earlier installations need one manual website download if GitHub is already unreachable. Regular gateways restart manually. The managed Linux service waits for idle sessions. Use **Settings → Software updates** to check now or disable automatic downloads.

@@ -6,6 +6,8 @@
 
 运行 `spacelibre-gateway --help` 查看命令和参数，用 `spacelibre-gateway --version` 查看实际生效版本。[命令和接口速查](reference.zh-CN.md)列出命令、网关路由和配置变量。[更新指南](updates.zh-CN.md)说明如何检查更新与安排重启。管理菜单和一次性管理命令不会启动后台下载。
 
+桌面安装不会启动 Web 网关。桌面端首次后台检查更新的两秒延迟不适用于 `serve`。托管网关仍按 Webhook 通知和会话空闲策略切换。两种网关模式的发布验证见[更新指南](updates.zh-CN.md)。
+
 [Linux 部署](updates.zh-CN.md)通过 `spacelibre-gateway release-hook` 接收签名通知，使用 `spacelibre-gateway serve-managed DIR [port] [https://external-origin]` 提供可自动重启的网页与 MCP 网关。使用正式构建并由 systemd 管理。仅独立接收进程在回环端口 18788 上提供 `POST /hooks/github`。原 `serve` 仍需手动重启切换。
 
 ## 设备同步

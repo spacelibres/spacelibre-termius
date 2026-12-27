@@ -569,7 +569,7 @@ async fn run() -> Result<()> {
             .with_graceful_shutdown(deployment::wait_for_update(sessions))
             .await?;
     } else {
-        updates::background();
+        updates::background(std::time::Duration::ZERO);
         axum::serve(listener, app).await?;
     }
     Ok(())

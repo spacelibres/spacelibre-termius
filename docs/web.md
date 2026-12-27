@@ -6,6 +6,8 @@ The Rust WebAssembly client manages sessions and messages in your browser. A nat
 
 Run `spacelibre-gateway --help` for syntax or `spacelibre-gateway --version` for the active version. See the [command and API reference](reference.md) and [update guide](updates.md). One-shot commands and the management menu do not start automatic downloads.
 
+Desktop setup never starts the web gateway. The desktop's two-second delay before its first background update check does not apply to `serve`. The managed gateway retains its webhook and idle-session policy. Verify the two gateway paths with the release tests in the [update guide](updates.md).
+
 The [Linux deployment](updates.md) uses `spacelibre-gateway release-hook` for signed release notifications and `spacelibre-gateway serve-managed DIR [port] [https://external-origin]` for the supervised web and MCP gateway. Use the release build with systemd. Only the separate notification process serves `POST /hooks/github` on loopback port 18788. Regular `serve` keeps its existing manual restart behavior.
 
 ## Device sync

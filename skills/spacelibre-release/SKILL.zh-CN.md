@@ -9,6 +9,7 @@ description: 维护 spacelibre SSH 的版本、GitHub 发布、更新签名、�
 
 遵循[项目规则](https://github.com/spacelibres/spacelibre-termius/blob/main/AGENTS.zh-CN.md)、[测试流程](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/maintenance.zh-CN.md)和[更新指南](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/updates.zh-CN.md)。核对检出路径与版本。每个验证里程碑同步双语、测试、版本与依赖锁，保留附注标签。集成失败时暂停二进制发布。
 
+- 从 v0.0.57 起，用全新的 Windows 配置测试交互式安装。分开记录到达完成页、点击完成到工作区显示的耗时。核实勾选运行会复用隐藏界面，取消勾选后进程退出且未打开保险库，静默安装跳过预加载。在有 WebView2 的环境运行 `cargo test --locked --test install_start -- --ignored`。
 - 从 v0.0.56 起，用已有的 Windows 开始菜单快捷方式验证升级。缓存新版显示界面后，对照签名清单核验安装目录的桌面程序摘要，检查上一版备份并记录两次直接启动耗时，确认没有启动网关监听。隔离验证文件占用和停用更新。
 - 核对安装包工作流和集成测试对应的提交。使用授权签名机发布，按原公钥验签并检查安装包、便携版摘要、Latest 和旧版客户端升级。区分更新签名与系统发布者信任。
 - 确认 GitHub 发布事件通过 HTTPS 返回 202。核对 https://termius.spacelibre.cn 的 `/api/v1/version` 和 MCP app_info。在指定主机检查三个 systemd 服务与签名渠道状态。Webhook 只通知刷新。验签通过且会话空闲后才切换。保留账号、信任记录、管理员入口和上一版验证过的程序。

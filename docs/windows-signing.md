@@ -2,6 +2,12 @@
 
 **English** · [简体中文](windows-signing.zh-CN.md) · [Wiki](https://github.com/spacelibres/spacelibre-termius/wiki) · [Downloads](https://github.com/spacelibres/spacelibre-termius/releases/latest)
 
+## First launch after interactive setup
+
+Only the interactive Windows installer uses the internal arguments `--prepare-install`, `--wait-install` and `--finish-install`, each with the setup window handle. The first starts the hidden installed executable and loads packaged assets in WebView2. This can create the local web profile. The second waits on a Windows event for the first renderer request, for at most 15 seconds. No active preparation means no wait. Finish with Run checked signals the same process or starts normally if it is gone. Only then can the application access the vault or start update checks. With Run unchecked, the hidden process exits after the installer closes and a two-second grace period. Silent setup skips preparation.
+
+For regression testing run `cargo test --locked --test install_start -- --ignored` on Windows with WebView2. For interactive timing use a fresh profile and isolated installation. Record setup time separately from Finish to visible window and visible workspace. Check that the window PID stays the same and the vault lock is absent before Finish. Repeat with Run unchecked and with silent setup.
+
 ## First download
 
 On the [latest release](https://github.com/spacelibres/spacelibre-termius/releases/latest) choose the x64 setup EXE for a Start menu installation or the portable ZIP for a folder you manage yourself. Both contain the desktop and gateway. From v0.0.36 the release notes show the SHA-256 for both files. In PowerShell, substitute your downloaded filename.

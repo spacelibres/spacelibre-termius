@@ -18,6 +18,7 @@ VIAddVersionKey "LegalCopyright" "spacelibre"
 !define MUI_ICON "..\dist\app.ico"
 !define MUI_UNICON "..\dist\app.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${BIN}"
+!define MUI_FINISHPAGE_RUN_PARAMETERS "--finish-install $HWNDPARENT"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -55,6 +56,9 @@ Section
   SetShellVarContext current
   SetOutPath "$INSTDIR"
   File "${BINPATH}"
+  ; Only interactive setup prepares the local renderer. Rust waits for Run.
+  IfSilent +2
+  Exec '"$INSTDIR\${BIN}" --prepare-install $HWNDPARENT'
   File "${GATEWAYPATH}"
   File "..\output\manual\web.md"
   File "..\output\manual\README.md"
@@ -78,6 +82,8 @@ Section
     WriteRegDWORD HKCU "${KEY}" "NoModify" 1
     WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
   done:
+    IfSilent +2
+    ExecWait '"$INSTDIR\${BIN}" --wait-install $HWNDPARENT'
 !endif
 SectionEnd
 

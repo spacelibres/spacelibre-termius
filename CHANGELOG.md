@@ -4,6 +4,19 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.57] - 2026-12-27
+
+### Prepare the Windows interface during setup
+
+- Start the hidden desktop renderer while interactive Windows setup unpacks the remaining files. The checked Run action activates it. Unchecked Run discards the preparation. Silent installation skips it.
+- Wait for Run before cache activation, vault access and background work. Keep a normal launch fallback. Strip installer arguments before handing off to a newer signed release.
+
+### Verification
+
+- Rust activation and cancellation tests, the isolated WebView2 process test and Clippy passed. An early five-second preparation limit expired on one cold run. Setup now waits for local IPC for up to 15 seconds when a renderer exists. Automatic desktop network checks start two seconds after the UI is ready.
+- Six fresh Windows installations with immediate Finish clicks reached the completion page in 1.54–2.10 s. Windows appeared in 22–37 ms and the workspace in 62–87 ms after Finish, compared with 379 ms and 1.26 s in one v0.0.56 run. These are local timings. Unchecked Run exited without opening the vault. An initial harness path error was corrected before measuring.
+- The normal fallback opened in 1.19 s with the preload absent. Full Windows release checks, 23 locales, isolated silent install, startup and uninstall passed. Vite warned about web bundle size. No physical non-Windows timing tests. Live update checks require publication.
+
 ## [0.0.56] - 2026-12-27
 
 ### Refresh the Windows desktop launcher

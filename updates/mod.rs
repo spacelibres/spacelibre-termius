@@ -788,11 +788,14 @@ pub fn request(action: &str) -> Result<serde_json::Value> {
     }
     Ok(serde_json::to_value(status(&dir))?)
 }
-pub fn background() {
+pub fn background(initial_delay: Duration) {
     if cfg!(debug_assertions) {
         return;
     }
-    thread::spawn(|| {
+    thread::spawn(move || {
+        if !initial_delay.is_zero() {
+            thread::sleep(initial_delay);
+        }
         let Ok(dir) = root() else { return };
         loop {
             let _ = run_check(&dir, false, VERSION);
@@ -817,7 +820,17 @@ pub fn bootstrap(desktop: bool) {
     };
     let exe = path.join(&release.names[usize::from(!desktop)]);
     let mut command = Command::new(exe);
-    command.args(env::args_os().skip(1));
+    let mut args = env::args_os().skip(1).peekable();
+    // Setup has already received Run. A newer cache must not wait a second
+    // time for the same (now closed) installer or inherit its window handle.
+    if !(cfg!(windows)
+        && desktop
+        && args
+            .peek()
+            .is_some_and(|arg| arg == "--prepare-install" || arg == "--finish-install"))
+    {
+        command.args(args);
+    }
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;

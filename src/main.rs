@@ -4,6 +4,8 @@ mod activate;
 mod askpass;
 mod hello;
 #[cfg(windows)]
+mod install_start;
+#[cfg(windows)]
 mod launch_window;
 #[cfg(windows)]
 mod launcher;
@@ -43,6 +45,8 @@ struct Request {
 }
 
 enum Message {
+    #[cfg(windows)]
+    Installer(bool),
     Access(Result<fs::File>),
     Loaded(Result<Value>),
     Request(Request),
@@ -617,18 +621,21 @@ fn show_error(e: anyhow::Error) {
 }
 
 fn desktop() -> Result<()> {
-    let smoke = cfg!(debug_assertions) && std::env::args().nth(1).as_deref() == Some("--smoke");
-    let root = if smoke {
-        let d = std::env::temp_dir().join(format!("spacelibre-test-{}", std::process::id()));
-        fs::create_dir_all(&d)?;
-        d
-    } else {
-        vault::directory()?
+    #[cfg(windows)]
+    let (gate, mut renderer) = match install_start::launch() {
+        install_start::Launch::Normal => (None, None),
+        install_start::Launch::Prepare(gate, renderer) => (Some(gate), Some(renderer)),
+        install_start::Launch::Exit => return Ok(()),
     };
+    #[cfg(windows)]
+    let preparing = gate.is_some();
+    #[cfg(not(windows))]
+    let preparing = false;
+    let smoke = cfg!(debug_assertions) && std::env::args().nth(1).as_deref() == Some("--smoke");
     let events = EventLoopBuilder::<Message>::with_user_event().build();
     let icon = Icon::from_rgba(include_bytes!("../dist/icon.rgba").to_vec(), 64, 64)?;
     let window = WindowBuilder::new()
-        .with_visible(!smoke)
+        .with_visible(!smoke && !preparing)
         .with_background_color((241, 245, 249, 255))
         .with_title(concat!("spacelibre SSH   ·   ", env!("CARGO_PKG_VERSION")))
         .with_inner_size(LogicalSize::new(1280., 820.))
@@ -636,14 +643,28 @@ fn desktop() -> Result<()> {
         .with_window_icon(Some(icon))
         .build(&events)?;
     #[cfg(windows)]
-    let mut panel = (!smoke)
+    let mut panel = (!smoke && !preparing)
         .then(|| launch_window::Panel::show(&window))
         .flatten();
+    let root = if smoke {
+        let d = std::env::temp_dir().join(format!("spacelibre-test-{}", std::process::id()));
+        fs::create_dir_all(&d)?;
+        d
+    } else {
+        vault::directory()?
+    };
     let proxy = events.create_proxy();
     let sender = proxy.clone();
     let dir = root.clone();
     let handoff = std::env::args().nth(1).as_deref() == Some("--after-update");
     thread::spawn(move || {
+        #[cfg(windows)]
+        if let Some(gate) = gate {
+            let start = gate.wait();
+            if sender.send_event(Message::Installer(start)).is_err() || !start {
+                return;
+            }
+        }
         // The original launcher must verify a cached release before opening any
         // user data. The UI stays responsive even while waiting for the old lock.
         #[cfg(windows)]
@@ -657,6 +678,21 @@ fn desktop() -> Result<()> {
     });
     let mut lock = None;
     let mut context = WebContext::new(Some(root.join("webview")));
+    // The hidden renderer loads packaged assets only. Its startup IPC stays
+    // pending until Run, cache verification and exclusive vault access.
+    let mut preload = if preparing {
+        create_webview(&window, &mut context, proxy.clone(), smoke).ok()
+    } else {
+        None
+    };
+    // Don't make setup wait for IPC from a failed WebView. Retry normally
+    // after Run so that cancellation never produces an error dialog.
+    #[cfg(windows)]
+    if preload.is_none()
+        && let Some(signal) = renderer.take()
+    {
+        signal.ready();
+    }
     let mut web = None;
     let mut app = None;
     let mut pending = None;
@@ -676,13 +712,27 @@ fn desktop() -> Result<()> {
         } else {
             ControlFlow::Wait
         };
-        // The WebView and vault race only after the single-window lock. Until
+        // A preloaded WebView must not receive data before vault access. Until
         // both are ready no requests except the initial handshake are accepted.
         match event {
+            #[cfg(windows)]
+            Event::UserEvent(Message::Installer(start)) => {
+                renderer = None;
+                if start {
+                    window.set_visible(true);
+                    panel = launch_window::Panel::show(&window);
+                    window.set_focus();
+                } else {
+                    *flow = ControlFlow::Exit;
+                }
+                return;
+            }
             Event::UserEvent(Message::Access(result)) => {
                 let opened = result.and_then(|file| {
                     lock = Some(file);
-                    create_webview(&window, &mut context, proxy.clone(), smoke)
+                    preload.take().map(Ok).unwrap_or_else(|| {
+                        create_webview(&window, &mut context, proxy.clone(), smoke)
+                    })
                 });
                 match opened {
                     Ok(view) => web = Some(view),
@@ -727,6 +777,10 @@ fn desktop() -> Result<()> {
             }
             Event::UserEvent(Message::Request(r)) if app.is_none() => {
                 if r.op == "startup" && pending.is_none() {
+                    #[cfg(windows)]
+                    if let Some(renderer) = &renderer {
+                        renderer.ready();
+                    }
                     pending = Some(r);
                 } else {
                     reply(&proxy, r.rid, Err(anyhow::anyhow!(tr("App locked"))));
@@ -771,7 +825,8 @@ fn desktop() -> Result<()> {
                         drop(panel.take());
                         launcher::background();
                     }
-                    updates::background();
+                    // Keep the first interaction free of network and update I/O.
+                    updates::background(std::time::Duration::from_secs(2));
                 }
             }
             #[cfg(windows)]

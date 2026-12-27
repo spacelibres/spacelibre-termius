@@ -8,6 +8,12 @@ v0.0.29 的安装包、启用工具和程序没有 Windows 发布者签名。看
 
 Windows 通过 Authenticode 验证程序的发布者。应用内 Ed25519 签名用于验证更新清单，不能代替 Windows 的发布者证书。根据[微软的 SmartScreen 说明](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)，公开受信任的有效签名可显示已验证的发布者，新文件仍可能因下载信誉不足而收到提示。自签名证书无法建立面向公众的信任。
 
+## 交互式安装后的首次启动
+
+只有 Windows 交互式安装器使用内部参数 `--prepare-install`、`--wait-install` 和 `--finish-install`，每个参数后跟安装窗口句柄。第一步隐藏启动已安装的桌面程序，用 WebView2 加载内置资源，可能创建本地网页配置目录。第二步通过 Windows 事件等待界面首次请求，上限为 15 秒。没有活动预加载时跳过等待。勾选运行并点击完成后，第三步通知同一进程继续，若进程已退出则正常启动。此时才允许访问保险库或检查更新。取消勾选运行后，隐藏进程在安装器关闭并经过两秒交接宽限期后退出。静默安装跳过预加载。
+
+在有 WebView2 的 Windows 上运行 `cargo test --locked --test install_start -- --ignored` 进行回归测试。用新配置和隔离安装目录测量交互式安装，分别记录安装时间、点击完成到窗口出现和到工作区显示的耗时。核对窗口进程号保持不变，完成前没有保险库窗口锁。另测取消勾选运行和静默安装。
+
 ## Windows 首次下载
 
 从 v0.0.36 起，在 [GitHub 最新正式版](https://github.com/spacelibres/spacelibre-termius/releases/latest) 顶部选择 Windows x64 安装包（`-setup.exe`）或便携版（`-windows-x64.zip`）。两种下载均包含桌面程序和网关。安装包还会创建开始菜单入口。发布页列出各文件的 SHA-256，下载后可在文件所在目录用 PowerShell 查看摘要，例如以下命令检查 v0.0.36 安装包。
