@@ -5,6 +5,8 @@ mod askpass;
 mod hello;
 #[cfg(windows)]
 mod launch_window;
+#[cfg(windows)]
+mod launcher;
 mod link;
 mod records;
 #[path = "../updates/mod.rs"]
@@ -767,6 +769,7 @@ fn desktop() -> Result<()> {
                             return;
                         }
                         drop(panel.take());
+                        launcher::background();
                     }
                     updates::background();
                 }

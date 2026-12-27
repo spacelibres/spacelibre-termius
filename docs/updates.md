@@ -35,7 +35,7 @@ cargo test --release --locked --bin spacelibre-termius release_asset_api_fallbac
 
 ## Update a desktop client
 
-From v0.0.55 the Windows desktop displays a native startup indicator before it verifies cached files or waits for the previous process. Signature, checksum and single-window checks still precede vault access. Probes stay headless. The installed launcher can be older than the active cached desktop. Any delay inside that older executable occurs before the new window can appear. Desktop network checks begin after the UI renders. The gateway keeps its existing schedule.
+From v0.0.55 the Windows desktop displays a native startup indicator before it verifies cached files or waits for the previous process. Signature, checksum and single-window checks still precede vault access. Probes stay headless. An older installed launcher can delay the first handoff. Desktop network checks begin after the UI renders. The gateway keeps its existing schedule.
 
 Since v0.0.29, release builds and the gateway service check GitHub at startup and about every 15 minutes. Programs running under one OS account share the cache, preference and recent check results. Use **Settings → Software updates** to check now or stop automatic downloads. A manual check can still download and trigger an idle restart. A prepared version can activate on the next launch.
 
@@ -44,6 +44,14 @@ From **v0.0.34**, the desktop checks every two seconds for a prepared update. Cl
 The launcher rechecks the signature, version and files and probes the new desktop. The request contains only a version number. The new window waits up to 15 seconds for the old lock. If validation, probing or spawning fails, the old window stays open. Try a manual check or reopen from the original shortcut. A running v0.0.29–v0.0.33 client needs one exit and relaunch.
 
 Administrators schedule gateway restarts to protect other users. Reopen the browser or mobile client to load the new WASM. The browser cannot update the server. Native mobile launchers follow their own distribution channels.
+
+## Windows shortcut after an automatic update
+
+From v0.0.56 an enabled, non-elevated Windows x64 desktop that has rendered from its own signed cache starts one background worker. This also covers a handoff from an older updater. It checks the current user's NSIS registration and the default `%LOCALAPPDATA%\Programs\spacelibre SSH` directory. It reads the actual desktop product and version instead of the installer version. It rechecks the pinned release signature and all files, then checks the staged desktop copy against the manifest. It saves the old executable as `previous-launcher.exe.bak` in the platform cache and atomically replaces only `spacelibre-termius.exe`. The shortcut, gateway, uninstaller, vault and uninstall record stay in place.
+
+The next launch goes directly to this version. Only newer candidates need package verification. Network checks follow rendering. Neither the worker nor normal desktop startup starts a web server. Download staging can run a short headless gateway version probe that exits without listening. The separate Web shortcut still starts the gateway.
+
+Same or newer installations, unknown products, signed Windows publishers, linked directories, portable-only and nonstandard installations do not get overwritten. Automatic downloads must be enabled. The administrator switch below also prevents refresh. A busy destination gets bounded retries. On failure the original remains available and the next eligible cached start can retry. Other platforms keep cache activation. Test with `cargo test --locked --bin spacelibre-termius launcher` on Windows, then check the shortcut target, file hash, backup and two direct launches after a real signed update.
 
 ## First install and older releases
 
@@ -71,7 +79,7 @@ To troubleshoot a cached release, set `SPACELIBRE_DISABLE_UPDATES=1` temporarily
 | Linux | `$XDG_DATA_HOME/spacelibre/updates-v1/linux-amd64` or `~/.local/share/spacelibre/updates-v1/linux-amd64` |
 | macOS | `~/Library/Application Support/spacelibre/updates-v1/macos-universal` |
 
-To remove a cached version, stop the gateway and all clients first, then move the specific `vVERSION` directory elsewhere. Disable background downloads to stay on an earlier version. This does not roll back data formats. The updater normally keeps two verified cached versions and the original installation. Vaults live separately. Check for other users of the same account's cache before removing it after uninstalling. Check GitHub HTTPS access, disk space and permissions on failure. Keep certificate verification enabled.
+To remove a cached version, stop the gateway and all clients first, then move the specific `vVERSION` directory elsewhere. Disable background downloads to stay on an earlier version. This does not roll back data formats. The updater normally keeps two verified cached versions. Removing a cache entry does not undo a Windows launcher replacement. To return to an earlier desktop, stop the application, move newer cached releases aside and reinstall a verified earlier package with automatic downloads disabled. The single backup is for recovery and is replaced on the next promotion. Vaults live separately. Check for other users of the same account's cache before removing it after uninstalling. Check GitHub HTTPS access, disk space and permissions on failure. Keep certificate verification enabled.
 
 ## GitHub release events
 

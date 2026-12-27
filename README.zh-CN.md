@@ -30,6 +30,8 @@ Linux [网站服务](docs/updates.zh-CN.md)直接运行 Rust 网关，GitHub 通
 
 ## 自动升级
 
+**从 v0.0.56 起的 Windows 快捷方式。** 继续使用原来的客户端快捷方式即可。开启自动更新后，已通过校验的缓存新版在界面显示后，后台更新默认用户安装目录里的启动程序。首次交接可能稍慢，之后直接打开这个版本。桌面端无需启动 Web SSH 服务器。详见[适用范围与恢复](docs/updates.zh-CN.md#用户操作)。
+
 从 v0.0.29 起，桌面发行版和运行 `serve` 的网关在后台检查并下载通过签名校验的正式版。从 v0.0.34 起，桌面端下载成功后会在空闲时自动启动新版，保留原入口。关闭所有会话标签、SFTP 和编辑窗口，清空查询和快速连接输入，等待几秒即可。更早的桌面版本首次过渡仍要退出再打开一次。从 v0.0.45 起，清单和升级包均能在网络故障时切换到网站。如果旧版已经无法访问 GitHub，需从网站手动下载一次新版。普通网关由管理员安排重启，托管 Linux 网关等待会话空闲后切换。桌面端可在 **设置 → 软件更新** 手动检查或关闭自动下载。更新附件 `.update`、`.signed` 和 `.json` 由客户端读取，无需手动解包运行。
 
 **已在使用 v0.0.29 或更高版本的用户无需运行启用工具。** Windows v0.0.29 历史附件没有发布者签名。如果系统提示“发布者未知”，请选择“不运行”，保留 SmartScreen 防护。详见[Windows 发布者签名](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/windows-signing.zh-CN.md)。旧版过渡、发布和回退见[更新指南](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/updates.zh-CN.md)。

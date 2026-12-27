@@ -4,6 +4,19 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.56] - 2026-12-27
+
+### Refresh the Windows desktop launcher
+
+- After a signed cached desktop renders, refresh an older, unsigned default per-user installation in the background. Keep the original shortcut and a single previous-launcher backup. Subsequent launches skip the same-version handoff. No web server is required.
+- Check the registered product, version, paths, signed package and staged copy. Protect signed publishers, disabled updates, newer versions and busy files.
+
+### Verification
+
+- Four Windows launcher tests and Clippy passed. The first run found a destination handle blocking replacement. Closing it before the atomic rename and checking file identity fixed the failure. Tests cover consecutive updates, rollback protection, tampering, opt-out and a busy target.
+- An isolated v0.0.35 installation copy upgraded through signed v0.0.54 and v0.0.55 packages. Both desktop files matched their releases byte for byte. Three isolated v0.0.56 launches showed the window in 697, 47 and 34 ms and the ready WebView in 1684, 652 and 443 ms on this PC.
+- Windows release checks, 23 locales and isolated install, launch and uninstall passed. Vite warned about web bundle size. No physical non-Windows testing. Published channel checks require the release.
+
 ## [0.0.55] - 2026-12-27
 
 ### Faster desktop startup feedback

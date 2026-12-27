@@ -1,5 +1,5 @@
-//! Shared by the native desktop and gateway. The installed binary remains a
-//! fallback. Only a completely verified, newer directory can take over.
+//! Shared by desktop and gateway. Only a completely verified, newer directory
+//! can take over. The Windows desktop may later refresh its installed launcher.
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use flate2::read::GzDecoder;
@@ -96,7 +96,7 @@ pub(super) struct Manifest {
 pub(super) struct Package {
     #[serde(flatten)]
     pub(super) archive: Entry,
-    files: Vec<Entry>,
+    pub(super) files: Vec<Entry>,
 }
 #[derive(Deserialize)]
 pub(super) struct Entry {
@@ -106,7 +106,7 @@ pub(super) struct Entry {
 
 pub(super) struct Release {
     pub(super) version: String,
-    package: Package,
+    pub(super) package: Package,
     pub(super) names: Vec<String>,
 }
 pub(super) fn pin() -> Result<Vec<u8>> {
@@ -189,7 +189,7 @@ pub(super) fn verify(file: &mut File, entry: &Entry) -> Result<()> {
     );
     Ok(())
 }
-fn verified(dir: &Path, version: &str, key: &[u8], target: &str) -> Result<Release> {
+pub(super) fn verified(dir: &Path, version: &str, key: &[u8], target: &str) -> Result<Release> {
     let raw = bounded(File::open(dir.join("signed.json"))?, MAX_INDEX)?;
     let release = decode(&raw, key, target)?;
     ensure!(release.version == version, "Wrong update directory");
@@ -284,7 +284,7 @@ fn dedicated_gateway_always_probes_the_gateway() {
 
 // Windows can hold the freshly probed executables briefly after process exit.
 // Retry the same atomic rename only, never download or verification errors.
-fn retry_rename(
+pub(super) fn retry_rename(
     mut rename: impl FnMut() -> io::Result<()>,
     windows: bool,
     sleep: impl Fn(Duration),
