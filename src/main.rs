@@ -3,6 +3,8 @@
 mod activate;
 mod askpass;
 mod hello;
+#[cfg(windows)]
+mod launch_window;
 mod link;
 mod records;
 #[path = "../updates/mod.rs"]
@@ -39,6 +41,8 @@ struct Request {
 }
 
 enum Message {
+    Access(Result<fs::File>),
+    Loaded(Result<Value>),
     Request(Request),
     Reply(Value),
     Saved(u64, String, bool, bool, Result<()>),
@@ -55,6 +59,7 @@ struct FileWorker {
 }
 
 struct App {
+    initial: Option<Value>,
     language: String,
     gate: hello::Gate,
     #[cfg(windows)]
@@ -177,8 +182,14 @@ impl App {
             }
             return reply(&self.proxy, r.rid, Ok(json!(self.language)));
         }
-        if r.op == "locked" {
-            return reply(&self.proxy, r.rid, Ok(json!(self.gate.locked)));
+        if r.op == "startup" {
+            let result = startup(
+                &self.language,
+                self.gate.locked,
+                &mut self.initial,
+                &self.path,
+            );
+            return reply(&self.proxy, r.rid, result);
         }
         #[cfg(windows)]
         if r.op == "verify" {
@@ -358,7 +369,6 @@ impl App {
         let p = &r.payload;
         let id = p["session"].as_str().unwrap_or("");
         match r.op.as_str() {
-            "load" => return vault::load(&self.path),
             "lock" => {
                 ensure!(!self.saving && !self.unsaved, tr("Save failed"));
                 self.gate.lock()?
@@ -511,46 +521,48 @@ fn updated_window_waits_for_previous_process_lock() {
     drop(replacement);
 }
 
-fn desktop() -> Result<()> {
-    let smoke = cfg!(debug_assertions) && std::env::args().nth(1).as_deref() == Some("--smoke");
-    let root = if smoke {
-        let d = std::env::temp_dir().join(format!("spacelibre-test-{}", std::process::id()));
-        fs::create_dir_all(&d)?;
-        d
-    } else {
-        vault::directory()?
-    };
-    let lock = window_lock(
-        &root.join("window.lock"),
-        std::env::args().nth(1).as_deref() == Some("--after-update"),
-    )?;
-    let events = EventLoopBuilder::<Message>::with_user_event().build();
-    let icon = Icon::from_rgba(include_bytes!("../dist/icon.rgba").to_vec(), 64, 64)?;
-    let window = WindowBuilder::new()
-        .with_visible(!smoke)
-        .with_title(concat!("spacelibre SSH   ·   ", env!("CARGO_PKG_VERSION")))
-        .with_inner_size(LogicalSize::new(1280., 820.))
-        .with_min_inner_size(LogicalSize::new(800., 540.))
-        .with_window_icon(Some(icon))
-        .build(&events)?;
-    let saved = vault::load(&root.join("vault.bin"))?;
-    let mut app = App {
-        language: saved["language"].as_str().unwrap_or("auto").to_owned(),
-        gate: hello::Gate::startup(saved["hello"] == true),
-        #[cfg(windows)]
-        hwnd: window.hwnd(),
-        proxy: events.create_proxy(),
-        path: root.join("vault.bin"),
-        sessions: HashMap::new(),
-        credits: HashMap::new(),
-        saving: false,
-        unsaved: false,
-        queued: Default::default(),
-        files: HashMap::new(),
-    };
-    let proxy = events.create_proxy();
-    let mut context = WebContext::new(Some(root.join("webview")));
-    let mut builder = WebViewBuilder::new_with_web_context(&mut context);
+fn startup(
+    language: &str,
+    locked: bool,
+    initial: &mut Option<Value>,
+    path: &std::path::Path,
+) -> Result<Value> {
+    let mut snapshot = json!({"language":language,"locked":locked,"vault":null});
+    if !locked {
+        snapshot["vault"] = match initial.take() {
+            Some(value) => value,
+            None => vault::load(path)?,
+        };
+    }
+    Ok(snapshot)
+}
+
+#[test]
+fn startup_snapshot_is_single_use_and_never_unlocks_the_vault() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let path = tmp.path().join("vault.bin");
+    let mut first = Some(json!({"schema":1,"hosts":["local"]}));
+    let locked = startup("ar", true, &mut first, &path)?;
+    assert_eq!(locked, json!({"language":"ar","locked":true,"vault":null}));
+    assert_eq!(
+        startup("ar", false, &mut first, &path)?["vault"]["hosts"][0],
+        "local"
+    );
+    assert!(first.is_none());
+    assert!(startup("ar", false, &mut first, &path)?["vault"].is_null());
+    fs::write(&path, b"bad vault")?;
+    assert!(startup("ar", true, &mut first, &path)?["vault"].is_null());
+    assert!(startup("ar", false, &mut first, &path).is_err());
+    Ok(())
+}
+
+fn create_webview(
+    window: &tao::window::Window,
+    context: &mut WebContext,
+    proxy: Proxy,
+    smoke: bool,
+) -> Result<wry::WebView> {
+    let mut builder = WebViewBuilder::new_with_web_context(context);
     if smoke {
         builder = builder.with_initialization_script(include_str!("../tests/desktop.js"));
         thread::spawn(|| {
@@ -564,7 +576,9 @@ fn desktop() -> Result<()> {
         !cfg!(debug_assertions)
     ));
     #[cfg(windows)]
-    let builder = builder.with_browser_accelerator_keys(false);
+    let builder = builder
+        .with_browser_accelerator_keys(false)
+        .with_visible(false);
     let builder = builder
         .with_custom_protocol("spacelibre".into(), |_, req| asset(req.uri().path()))
         .with_navigation_handler(|url| {
@@ -588,12 +602,175 @@ fn desktop() -> Result<()> {
         builder.build_gtk(window.default_vbox().context("GTK container unavailable")?)?
     };
     #[cfg(not(target_os = "linux"))]
-    let web = builder.build(&window)?;
-    updates::background();
+    let web = builder.build(window)?;
+    Ok(web)
+}
+
+fn show_error(e: anyhow::Error) {
+    rfd::MessageDialog::new()
+        .set_title("spacelibre SSH")
+        .set_description(format!("{e:#}"))
+        .set_level(rfd::MessageLevel::Error)
+        .show();
+}
+
+fn desktop() -> Result<()> {
+    let smoke = cfg!(debug_assertions) && std::env::args().nth(1).as_deref() == Some("--smoke");
+    let root = if smoke {
+        let d = std::env::temp_dir().join(format!("spacelibre-test-{}", std::process::id()));
+        fs::create_dir_all(&d)?;
+        d
+    } else {
+        vault::directory()?
+    };
+    let events = EventLoopBuilder::<Message>::with_user_event().build();
+    let icon = Icon::from_rgba(include_bytes!("../dist/icon.rgba").to_vec(), 64, 64)?;
+    let window = WindowBuilder::new()
+        .with_visible(!smoke)
+        .with_background_color((241, 245, 249, 255))
+        .with_title(concat!("spacelibre SSH   ·   ", env!("CARGO_PKG_VERSION")))
+        .with_inner_size(LogicalSize::new(1280., 820.))
+        .with_min_inner_size(LogicalSize::new(800., 540.))
+        .with_window_icon(Some(icon))
+        .build(&events)?;
+    #[cfg(windows)]
+    let mut panel = (!smoke)
+        .then(|| launch_window::Panel::show(&window))
+        .flatten();
+    let proxy = events.create_proxy();
+    let sender = proxy.clone();
+    let dir = root.clone();
+    let handoff = std::env::args().nth(1).as_deref() == Some("--after-update");
+    thread::spawn(move || {
+        // The original launcher must verify a cached release before opening any
+        // user data. The UI stays responsive even while waiting for the old lock.
+        #[cfg(windows)]
+        updates::bootstrap(true);
+        let lock = window_lock(&dir.join("window.lock"), handoff);
+        let acquired = lock.is_ok();
+        if sender.send_event(Message::Access(lock)).is_err() || !acquired {
+            return;
+        }
+        let _ = sender.send_event(Message::Loaded(vault::load(&dir.join("vault.bin"))));
+    });
+    let mut lock = None;
+    let mut context = WebContext::new(Some(root.join("webview")));
+    let mut web = None;
+    let mut app = None;
+    let mut pending = None;
+    let mut ready = false;
+    let mut deadline = None;
     events.run(move |event, _, flow| {
-        let _keep_alive = (&lock, &window, &context);
-        *flow = ControlFlow::Wait;
+        let _keep_alive = &lock;
+        *flow = if let Some(limit) = deadline {
+            if std::time::Instant::now() >= limit {
+                // A broken renderer must not leave a permanent loading panel.
+                deadline = None;
+                show_error(anyhow::anyhow!("{} · WebView", tr("Failed")));
+                *flow = ControlFlow::Exit;
+                return;
+            }
+            ControlFlow::WaitUntil(limit)
+        } else {
+            ControlFlow::Wait
+        };
+        // The WebView and vault race only after the single-window lock. Until
+        // both are ready no requests except the initial handshake are accepted.
         match event {
+            Event::UserEvent(Message::Access(result)) => {
+                let opened = result.and_then(|file| {
+                    lock = Some(file);
+                    create_webview(&window, &mut context, proxy.clone(), smoke)
+                });
+                match opened {
+                    Ok(view) => web = Some(view),
+                    Err(e) => {
+                        show_error(e);
+                        *flow = ControlFlow::Exit;
+                    }
+                }
+                return;
+            }
+            Event::UserEvent(Message::Loaded(result)) => {
+                let saved = match result {
+                    Ok(saved) => saved,
+                    Err(e) => {
+                        show_error(e);
+                        *flow = ControlFlow::Exit;
+                        return;
+                    }
+                };
+                let mut opened = App {
+                    language: saved["language"].as_str().unwrap_or("auto").to_owned(),
+                    gate: hello::Gate::startup(saved["hello"] == true),
+                    #[cfg(windows)]
+                    hwnd: window.hwnd(),
+                    proxy: proxy.clone(),
+                    initial: (saved["hello"] != true).then_some(saved),
+                    path: root.join("vault.bin"),
+                    sessions: HashMap::new(),
+                    credits: HashMap::new(),
+                    saving: false,
+                    unsaved: false,
+                    queued: Default::default(),
+                    files: HashMap::new(),
+                };
+
+                if let Some(request) = pending.take() {
+                    opened.handle(request);
+                }
+                app = Some(opened);
+                deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs(30));
+                return;
+            }
+            Event::UserEvent(Message::Request(r)) if app.is_none() => {
+                if r.op == "startup" && pending.is_none() {
+                    pending = Some(r);
+                } else {
+                    reply(&proxy, r.rid, Err(anyhow::anyhow!(tr("App locked"))));
+                }
+                return;
+            }
+            #[cfg(windows)]
+            Event::WindowEvent {
+                event: WindowEvent::Resized(size),
+                ..
+            } if panel.is_some() => {
+                if let Some(panel) = &panel {
+                    panel.resize(size.width, size.height);
+                }
+                return;
+            }
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } if app.is_none() => {
+                *flow = ControlFlow::Exit;
+                return;
+            }
+            _ => {}
+        }
+        let (Some(app), Some(web)) = (&mut app, &web) else {
+            return;
+        };
+        match event {
+            Event::UserEvent(Message::Request(r)) if r.op == "ready" => {
+                if !ready {
+                    ready = true;
+                    deadline = None;
+                    *flow = ControlFlow::Wait;
+                    #[cfg(windows)]
+                    {
+                        if let Err(e) = web.set_visible(true) {
+                            show_error(e.into());
+                            *flow = ControlFlow::Exit;
+                            return;
+                        }
+                        drop(panel.take());
+                    }
+                    updates::background();
+                }
+            }
             #[cfg(windows)]
             Event::UserEvent(Message::Verified(seq, unlock, result)) => {
                 app.gate.complete(unlock, result.is_ok());
@@ -704,12 +881,16 @@ fn main() {
         activate::run();
         return;
     }
+    // Probes and gateway helpers must remain headless. Unix exec must happen
+    // before the platform event loop starts.
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--update-probe")) {
+        updates::bootstrap(true);
+        return;
+    }
+    #[cfg(not(windows))]
     updates::bootstrap(true);
     if let Err(e) = desktop() {
-        rfd::MessageDialog::new()
-            .set_title("spacelibre SSH")
-            .set_description(format!("{e:#}"))
-            .set_level(rfd::MessageLevel::Error)
-            .show();
+        show_error(e);
     }
 }

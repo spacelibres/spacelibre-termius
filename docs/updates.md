@@ -35,6 +35,8 @@ cargo test --release --locked --bin spacelibre-termius release_asset_api_fallbac
 
 ## Update a desktop client
 
+From v0.0.55 the Windows desktop displays a native startup indicator before it verifies cached files or waits for the previous process. Signature, checksum and single-window checks still precede vault access. Probes stay headless. The installed launcher can be older than the active cached desktop. Any delay inside that older executable occurs before the new window can appear. Desktop network checks begin after the UI renders. The gateway keeps its existing schedule.
+
 Since v0.0.29, release builds and the gateway service check GitHub at startup and about every 15 minutes. Programs running under one OS account share the cache, preference and recent check results. Use **Settings → Software updates** to check now or stop automatic downloads. A manual check can still download and trigger an idle restart. A prepared version can activate on the next launch.
 
 From **v0.0.34**, the desktop checks every two seconds for a prepared update. Close all tabs (including disconnected ones), SFTP and editors, save changes, clear search and Quick Connect, unlock the application and leave it idle for at least three seconds. Clicking, typing and scrolling reset the timer. Save errors, outstanding requests, Windows Hello and active connections delay restart. When automatic downloads are off, an update prepared by another process will not restart this window automatically.

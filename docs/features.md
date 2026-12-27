@@ -22,6 +22,10 @@ Three Linux systemd units run the Rust gateway. The isolated download worker pub
 
 ## Desktop reliability
 
+- On Windows, the desktop paints the application icon and a moving activity bar in the main window while checking cached updates, waiting for the previous window and loading WebView2. You can resize or close the window while it waits for the lock. The bar indicates activity, not download progress. There is no minimum display time. Older installed launchers still perform their own verification before the new process starts.
+- After acquiring the window lock, a Rust worker reads the vault while the desktop builds its WebView. A single `startup` response supplies the language and lock state. An unlocked desktop uses the same snapshot once. A Windows Hello lock withholds the vault until verification and rereads it after unlock. A read error stops startup without overwriting the vault. The UI sends `ready` after rendering the workspace, lock or error. If no signal arrives within 30 seconds after vault and WebView initialization, the app reports a WebView failure and exits.
+- The snapshot and background update scheduling apply to Windows, macOS and Linux. The native indicator is Windows-only. Browser, mobile and gateway startup are unchanged. Tests cover snapshot reuse, locked access, invalid data and browser reload. For Windows verification, hold the isolated profile's window lock during an update handoff and check that the icon, animation, resize and close work before releasing the lock.
+
 Palette changes update the wordmark, theme colors and favicon before the same paint. The UI suite checks the exact planet stroke in all six palettes.
 
 - **SSH engine diagnostics** in Settings runs the installed executable with `-V`, `-Q` and an isolated `-G`. The report separates supported algorithms and built-in defaults. Null or missing lists mean the query was unavailable. It does not describe a negotiated connection or evaluate user configuration. The gateway supports the same local report.

@@ -55,31 +55,31 @@ try {
             }),
           );
         }
+        if (["startup", "language", "ready", "load", "locked"].includes(op))
+          (window.bootCalls ??= []).push(op);
         let result =
-          op === "load"
-            ? JSON.parse(localStorage.vault || "null")
-            : op === "known"
-              ? [
-                  {
-                    host: "[example.test]:2222",
-                    algorithm: "ssh-ed25519",
-                    marker: null,
-                    fingerprint: "SHA256:aBc" + "A".repeat(40),
-                  },
-                  {
-                    host: "old.example.test",
-                    algorithm: "ssh-rsa",
-                    marker: "@revoked",
-                    fingerprint: "SHA256:" + "b".repeat(43),
-                  },
-                  {
-                    host: "*.example.test",
-                    algorithm: "ssh-ed25519",
-                    marker: "@cert-authority",
-                    fingerprint: "SHA256:" + "c".repeat(43),
-                  },
-                ]
-              : null;
+          op === "known"
+            ? [
+                {
+                  host: "[example.test]:2222",
+                  algorithm: "ssh-ed25519",
+                  marker: null,
+                  fingerprint: "SHA256:aBc" + "A".repeat(40),
+                },
+                {
+                  host: "old.example.test",
+                  algorithm: "ssh-rsa",
+                  marker: "@revoked",
+                  fingerprint: "SHA256:" + "b".repeat(43),
+                },
+                {
+                  host: "*.example.test",
+                  algorithm: "ssh-ed25519",
+                  marker: "@cert-authority",
+                  fingerprint: "SHA256:" + "c".repeat(43),
+                },
+              ]
+            : null;
         if (op === "openQuick") {
           window.quickOpen = { payload, copied: window.copied };
         }
@@ -173,7 +173,15 @@ try {
             });
           result = { ...window.updateState };
         }
-        if (op === "locked") result = window.locked;
+        if (op === "startup") {
+          const vault = JSON.parse(localStorage.vault || "null");
+          window.locked ??= vault?.hello === true;
+          result = {
+            language: vault?.language || "auto",
+            locked: !!window.locked,
+            vault: window.locked ? null : vault,
+          };
+        }
         if (op === "language")
           result = JSON.parse(localStorage.vault || "{}").language || "auto";
         if (op === "files") {
@@ -239,6 +247,13 @@ try {
     };
   });
   await page.goto(server.resolvedUrls.local[0]);
+  await page.waitForFunction(() => window.bootCalls?.includes("ready"));
+  assert.deepEqual(
+    await page.evaluate(() =>
+      window.bootCalls.slice(0, window.bootCalls.indexOf("ready") + 1),
+    ),
+    ["startup", "language", "ready"],
+  );
   await btn("新建分组").click();
   await input("name").fill("网络");
   await input("proxyType").selectOption("socks5");
@@ -741,6 +756,17 @@ try {
   const palettes = JSON.parse(readFileSync("ui/vi/palette-tokens.json"));
   page.once("dialog", (d) => d.accept());
   await btn("启用 Windows Hello 应用锁").click();
+  await page.waitForFunction(() => JSON.parse(localStorage.vault).hello);
+  await page.reload();
+  await btn("使用 Windows Hello 解锁").waitFor();
+  assert.equal(await page.locator("nav").count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.bootCalls), [
+    "startup",
+    "language",
+    "ready",
+  ]);
+  await btn("使用 Windows Hello 解锁").click();
+  await nav("设置");
   await btn("锁定应用").click();
   await page.keyboard.press("Escape");
   await btn("使用 Windows Hello 解锁").click();

@@ -2452,15 +2452,21 @@ function upsertTab(tabs: Tab[], t: Tab) {
 const root = document.querySelector("#app")!;
 async function boot() {
   try {
-    const pref = window.ipc ? await call<Preference>("language") : "auto";
-    const resolved = await setLanguage(pref || "auto");
-    if (window.ipc) await call("language", resolved);
-    if (window.ipc && (await call<boolean>("locked"))) {
+    const snapshot = window.ipc
+      ? await call<{
+          language: Preference;
+          locked: boolean;
+          vault: Vault | null;
+        }>("startup")
+      : null;
+    const resolved = await setLanguage(snapshot?.language || "auto");
+    if (window.ipc) void call("language", resolved).catch(report);
+    if (snapshot?.locked) {
       theme(initial);
       render(<Locked unlock={() => void boot()} />, root);
       return;
     }
-    const vault = window.ipc ? await call<Vault | null>("load") : null;
+    const vault = snapshot?.vault;
     if (vault && vault.schema !== 1)
       throw Error(tr("Incompatible vault version"));
     theme(vault || initial);
@@ -2469,6 +2475,10 @@ async function boot() {
     root.textContent =
       tr("Cannot open the local vault. The original file was preserved.") +
       errorText(e);
+  } finally {
+    window.ipc?.postMessage(
+      JSON.stringify({ rid: 0, op: "ready", payload: {} }),
+    );
   }
 }
 void boot();

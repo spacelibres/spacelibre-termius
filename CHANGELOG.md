@@ -4,6 +4,19 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.55] - 2026-12-27
+
+### Faster desktop startup feedback
+
+- Draw the Windows icon and activity bar in the main window before cache verification, update handoff and WebView2 initialization. Keep verification intact and the window responsive during the lock wait. Report a WebView failure if the renderer never acknowledges startup.
+- Read the vault in parallel with WebView startup after acquiring the window lock. Reuse the first unlocked snapshot, keep locked records out of the renderer and defer background update checks until the interface renders.
+
+### Verification
+
+- In six alternating isolated Windows runs, v0.0.55 painted its native indicator 71–111 ms after entering the process. Median full UI paint was 619 ms versus 603 ms for v0.0.54. This improves early feedback. It does not establish a faster full render or include delays in an older launcher.
+- Rust snapshot and WebView2 smoke tests, Clippy and the 23-locale UI suite passed. A held lock allowed resize and close. An initial external timing run timed out on close, and a capture missed the icon until the measurement tool accounted for 150% display scaling. No physical Windows Hello or non-Windows desktop timing tests.
+- Full Windows release checks and isolated install, launch and uninstall passed. Two handoff tests including Windows process creation showed the panel in 704 and 129 ms. A separate build withholding the ready signal reported failure and exited after 31 seconds. Vite warned about web bundle size. Published channel tests require the release.
+
 ## [0.0.54] - 2026-12-27
 
 ### One-click browser sign-in
