@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "Fusionner les dossiers et vérifier les fichiers existants",
   "Include all subfolders": "Inclure tous les sous-dossiers",
   "Keep unfinished queue in vault": "Conserver la file en attente dans le coffre",
-  "Inspect certificate": "Examiner le certificat"
+  "Inspect certificate": "Examiner le certificat",
+  "Keep running in the system tray": "Rester actif dans la zone de notification",
+  "Start in the background at Windows sign-in": "Démarrer en arrière-plan à l’ouverture de session Windows"
 }

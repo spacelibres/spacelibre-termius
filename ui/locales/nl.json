@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "Mappen samenvoegen en bestaande bestanden controleren",
   "Include all subfolders": "Alle submappen opnemen",
   "Keep unfinished queue in vault": "Onvoltooide wachtrij in kluis bewaren",
-  "Inspect certificate": "Certificaat bekijken"
+  "Inspect certificate": "Certificaat bekijken",
+  "Keep running in the system tray": "Actief blijven in het systeemvak",
+  "Start in the background at Windows sign-in": "Op de achtergrond starten bij aanmelding bij Windows"
 }

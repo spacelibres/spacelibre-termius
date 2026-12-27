@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "ادغام پوشه‌ها و بررسی فایل‌های موجود",
   "Include all subfolders": "شامل همه زیرپوشه‌ها",
   "Keep unfinished queue in vault": "نگهداری صف ناتمام در مخزن",
-  "Inspect certificate": "بررسی گواهی"
+  "Inspect certificate": "بررسی گواهی",
+  "Keep running in the system tray": "ادامهٔ اجرا در سینی سیستم",
+  "Start in the background at Windows sign-in": "هنگام ورود به Windows در پس‌زمینه اجرا شود"
 }

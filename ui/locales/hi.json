@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "फ़ोल्डर मिलाएँ और मौजूदा फ़ाइलें जाँचें",
   "Include all subfolders": "सभी सबफ़ोल्डर शामिल करें",
   "Keep unfinished queue in vault": "अधूरी कतार वॉल्ट में रखें",
-  "Inspect certificate": "प्रमाणपत्र देखें"
+  "Inspect certificate": "प्रमाणपत्र देखें",
+  "Keep running in the system tray": "सिस्टम ट्रे में चालू रखें",
+  "Start in the background at Windows sign-in": "Windows में साइन इन करने पर पृष्ठभूमि में शुरू करें"
 }

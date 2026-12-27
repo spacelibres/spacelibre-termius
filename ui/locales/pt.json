@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "Mesclar pastas e verificar arquivos existentes",
   "Include all subfolders": "Incluir todas as subpastas",
   "Keep unfinished queue in vault": "Manter fila pendente no cofre",
-  "Inspect certificate": "Verificar certificado"
+  "Inspect certificate": "Verificar certificado",
+  "Keep running in the system tray": "Continuar em execução na bandeja do sistema",
+  "Start in the background at Windows sign-in": "Iniciar em segundo plano ao entrar no Windows"
 }

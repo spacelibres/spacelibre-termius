@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "合并目录并校验同名文件",
   "Include all subfolders": "包含所有子目录",
   "Keep unfinished queue in vault": "在保险库中保留未完成队列",
-  "Inspect certificate": "查看证书"
+  "Inspect certificate": "查看证书",
+  "Keep running in the system tray": "关闭窗口后保留在系统托盘",
+  "Start in the background at Windows sign-in": "登录 Windows 时在后台启动"
 }

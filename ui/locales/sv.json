@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "Slå ihop mappar och verifiera befintliga filer",
   "Include all subfolders": "Inkludera alla undermappar",
   "Keep unfinished queue in vault": "Behåll oavslutad kö i valvet",
-  "Inspect certificate": "Granska certifikat"
+  "Inspect certificate": "Granska certifikat",
+  "Keep running in the system tray": "Fortsätt köra i meddelandefältet",
+  "Start in the background at Windows sign-in": "Starta i bakgrunden vid inloggning i Windows"
 }

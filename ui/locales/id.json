@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "Gabungkan folder dan verifikasi berkas yang ada",
   "Include all subfolders": "Sertakan semua subfolder",
   "Keep unfinished queue in vault": "Simpan antrean tertunda di brankas",
-  "Inspect certificate": "Periksa sertifikat"
+  "Inspect certificate": "Periksa sertifikat",
+  "Keep running in the system tray": "Tetap berjalan di baki sistem",
+  "Start in the background at Windows sign-in": "Mulai di latar belakang saat masuk ke Windows"
 }

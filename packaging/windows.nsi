@@ -92,6 +92,17 @@ Section "Uninstall"
   SetShellVarContext current
   ReadRegStr $0 HKCU "${KEY}" "InstallLocation"
   StrCmp $0 $INSTDIR 0 files
+    IfFileExists "$INSTDIR\${BIN}" 0 unregister
+    ClearErrors
+    ExecWait '"$INSTDIR\${BIN}" --quit' $1
+    IfErrors stop
+    StrCmp $1 0 unregister
+  stop:
+    Abort
+  unregister:
+    ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP}"
+    StrCmp $1 '"$INSTDIR\${BIN}" --background' 0 +2
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP}"
     Delete "$SMPROGRAMS\${APP}.lnk"
     Delete "$SMPROGRAMS\spacelibre SSH Web.lnk"
     DeleteRegKey HKCU "${KEY}"

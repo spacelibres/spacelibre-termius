@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "Klasörleri birleştir ve mevcut dosyaları doğrula",
   "Include all subfolders": "Tüm alt klasörleri dahil et",
   "Keep unfinished queue in vault": "Tamamlanmamış kuyruğu kasada tut",
-  "Inspect certificate": "Sertifikayı incele"
+  "Inspect certificate": "Sertifikayı incele",
+  "Keep running in the system tray": "Sistem tepsisinde çalışmaya devam et",
+  "Start in the background at Windows sign-in": "Windows oturumu açıldığında arka planda başlat"
 }

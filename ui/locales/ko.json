@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "폴더 병합 및 기존 파일 확인",
   "Include all subfolders": "모든 하위 폴더 포함",
   "Keep unfinished queue in vault": "완료되지 않은 대기열을 보관함에 저장",
-  "Inspect certificate": "인증서 확인"
+  "Inspect certificate": "인증서 확인",
+  "Keep running in the system tray": "창을 닫아도 시스템 트레이에서 계속 실행",
+  "Start in the background at Windows sign-in": "Windows 로그인 시 백그라운드에서 시작"
 }

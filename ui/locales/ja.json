@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "フォルダーを統合して既存ファイルを検証",
   "Include all subfolders": "すべてのサブフォルダーを含める",
   "Keep unfinished queue in vault": "未完了のキューを保管庫に保存",
-  "Inspect certificate": "証明書を確認"
+  "Inspect certificate": "証明書を確認",
+  "Keep running in the system tray": "閉じてもタスクトレイで実行を続ける",
+  "Start in the background at Windows sign-in": "Windows サインイン時にバックグラウンドで起動"
 }

@@ -4,6 +4,19 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.58] - 2026-12-28
+
+### Keep the Windows workspace ready
+
+- Close an idle desktop to the system tray by default. Reopen the same window from the original shortcut. Offer a full quit, a persistent close preference and optional sign-in preparation for registered installations. Restore the Windows Hello gate before revealing a protected workspace.
+- Keep background updates hidden. Add a profile-scoped activation signal, uninstall cleanup and tray translations for all 23 locales. Preserve the installer preload and active-session close prompts.
+
+### Verification
+
+- Clippy and isolated WebView2 tests passed. Three warm opens on this PC took 36–40 ms and reused the same process and renderer. A launch during preparation took 909 ms. After the first renderer request it took 50 ms. The first build failed on digest formatting. Reusing the existing hex encoder fixed it.
+- Windows release verification, docs, 23 locales, RTL, desktop and web tests, isolated setup and uninstall passed. From Finish the local installer showed a window in 49 ms and the WebView in 311 ms. Three tray restores took 29–36 ms. Clearing Run ended preparation without opening the vault.
+- Vite warned about chunk size. No real Windows sign-out, sign-in registration change, hardware Hello or non-Windows desktop test here. The two live update checks require a published channel.
+
 ## [0.0.57] - 2026-12-27
 
 ### Prepare the Windows interface during setup

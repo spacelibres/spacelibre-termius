@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "מיזוג תיקיות ובדיקת קבצים קיימים",
   "Include all subfolders": "כלילת כל תיקיות המשנה",
   "Keep unfinished queue in vault": "שמירת התור שלא הושלם בכספת",
-  "Inspect certificate": "בדיקת אישור"
+  "Inspect certificate": "בדיקת אישור",
+  "Keep running in the system tray": "המשך לפעול במגש המערכת",
+  "Start in the background at Windows sign-in": "הפעלה ברקע בעת כניסה ל־Windows"
 }

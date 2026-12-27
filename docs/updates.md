@@ -37,6 +37,8 @@ cargo test --release --locked --bin spacelibre-termius release_asset_api_fallbac
 
 From v0.0.55 the Windows desktop displays a native startup indicator before it verifies cached files or waits for the previous process. Signature, checksum and single-window checks still precede vault access. Probes stay headless. An older installed launcher can delay the first handoff. Desktop network checks begin after the UI renders. The gateway keeps its existing schedule.
 
+A Windows desktop already running in the tray stays hidden through an eligible automatic restart. It passes `--after-update --background` only to the verified, probed desktop and refreshes the original shortcut target after startup. The lock, save and session checks still apply. Quit from the tray before manually installing or replacing a running executable. Verify that reopening from the original shortcut restores a single window.
+
 From v0.0.57 the desktop waits two seconds after the UI reports ready before its first automatic network check. A manual check is still immediate. Interactive Windows setup may load packaged UI assets earlier, but it waits for the Run action before cache selection, vault access or updates. A newer verified cache starts without setup arguments, so the user only confirms once. A normal shortcut or in-app update never runs the installer preparation step.
 
 Since v0.0.29, release builds and the gateway service check GitHub at startup and about every 15 minutes. Programs running under one OS account share the cache, preference and recent check results. Use **Settings → Software updates** to check now or stop automatic downloads. A manual check can still download and trigger an idle restart. A prepared version can activate on the next launch.

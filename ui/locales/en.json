@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "Merge folders and verify existing files",
   "Include all subfolders": "Include all subfolders",
   "Keep unfinished queue in vault": "Keep unfinished queue in vault",
-  "Inspect certificate": "Inspect certificate"
+  "Inspect certificate": "Inspect certificate",
+  "Keep running in the system tray": "Keep running in the system tray",
+  "Start in the background at Windows sign-in": "Start in the background at Windows sign-in"
 }

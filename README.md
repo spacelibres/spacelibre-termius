@@ -94,6 +94,8 @@ The Rust WebAssembly client uses xterm.js. The gateway runs OpenSSH and can see 
 
 ## Automatic updates
 
+**Fast reopen on Windows.** From v0.0.58, closing an idle window normally keeps the desktop in the notification area. Click your usual shortcut to reopen it. Right-click the tray icon for **Quit spacelibre SSH** or to turn off **Keep running in the system tray**. On a registered default installation you can opt in to **Start in the background at Windows sign-in**. No web gateway or administrator account is needed.
+
 **First launch on Windows.** The v0.0.57 installer prepares WebView2 during interactive installation. Leave **Run** selected and click **Finish** to use the prepared window. Setup may take longer on a cold machine. Silent installation and the portable ZIP start normally when opened.
 
 **Windows shortcuts from v0.0.56.** Keep using the original desktop shortcut. With automatic updates enabled, a verified cached desktop refreshes the standard per-user installation in the background after the window renders. The first handoff may take longer. Later launches open that version directly without starting a Web SSH server. See [scope and recovery](docs/updates.md#update-a-desktop-client).

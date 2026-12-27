@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "Hợp nhất thư mục và kiểm tra tệp hiện có",
   "Include all subfolders": "Bao gồm tất cả thư mục con",
   "Keep unfinished queue in vault": "Giữ hàng đợi chưa hoàn tất trong kho",
-  "Inspect certificate": "Xem chứng chỉ"
+  "Inspect certificate": "Xem chứng chỉ",
+  "Keep running in the system tray": "Tiếp tục chạy trong khay hệ thống",
+  "Start in the background at Windows sign-in": "Khởi động trong nền khi đăng nhập Windows"
 }

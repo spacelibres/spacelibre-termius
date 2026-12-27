@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "دمج المجلدات والتحقق من الملفات الموجودة",
   "Include all subfolders": "تضمين كل المجلدات الفرعية",
   "Keep unfinished queue in vault": "حفظ قائمة الانتظار غير المكتملة في الخزنة",
-  "Inspect certificate": "فحص الشهادة"
+  "Inspect certificate": "فحص الشهادة",
+  "Keep running in the system tray": "متابعة التشغيل في علبة النظام",
+  "Start in the background at Windows sign-in": "التشغيل في الخلفية عند تسجيل الدخول إلى Windows"
 }

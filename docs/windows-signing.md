@@ -2,6 +2,10 @@
 
 **English** · [简体中文](windows-signing.zh-CN.md) · [Wiki](https://github.com/spacelibres/spacelibre-termius/wiki) · [Downloads](https://github.com/spacelibres/spacelibre-termius/releases/latest)
 
+## Tray and sign-in
+
+The optional sign-in command uses the current user's Windows Run entry named `spacelibre SSH`, pointing to the registered, default per-user desktop with `--background`. The tray never registers a cached version or the web gateway. Turn it off before uninstalling an old installer. The v0.0.58 uninstaller requests a normal quit and removes only its matching sign-in entry. If exit is refused or takes over five seconds, finish active work, quit and retry. The isolated smoke test uses `SPACELIBRE_EXIT_ON_CLOSE=1` to shut down without a tray.
+
 ## First launch after interactive setup
 
 Only the interactive Windows installer uses the internal arguments `--prepare-install`, `--wait-install` and `--finish-install`, each with the setup window handle. The first starts the hidden installed executable and loads packaged assets in WebView2. This can create the local web profile. The second waits on a Windows event for the first renderer request, for at most 15 seconds. No active preparation means no wait. Finish with Run checked signals the same process or starts normally if it is gone. Only then can the application access the vault or start update checks. With Run unchecked, the hidden process exits after the installer closes and a two-second grace period. Silent setup skips preparation.

@@ -2,6 +2,7 @@
 //! Exercise real WebView2 startup through the installer's three process modes.
 use anyhow::{Result, ensure};
 use std::{
+    fs,
     path::Path,
     process::{Child, Command},
     ptr::null_mut,
@@ -140,6 +141,90 @@ fn installer_reuses_the_hidden_renderer_only_on_run() -> Result<()> {
         assert_eq!(desktop(warm.0.id()), window);
         assert!(root.join("window.lock").exists());
         eprintln!("Run to visible WebView2: {:?}", begin.elapsed());
+        PostMessageW(window, WM_CLOSE, 0, 0);
+    }
+    // Explorer may not be available on a hosted worker. In that case
+    // closing must still let the desktop exit normally.
+    if unsafe { !GetShellWindow().is_null() } {
+        wait_for(|| unsafe { IsWindowVisible(window) == 0 })?;
+        let child_view = view(window);
+        ensure!(
+            warm.0.try_wait()?.is_none(),
+            "Closing the idle desktop lost the warm process"
+        );
+        for _ in 0..3 {
+            let start = Instant::now();
+            let shortcut = invoke(local.path(), &[])?;
+            wait_for(|| unsafe {
+                IsWindowVisible(window) != 0 && IsWindowVisible(child_view) != 0
+            })?;
+            eprintln!("Shortcut to warm workspace: {:?}", start.elapsed());
+            exits(shortcut)?;
+            assert_eq!(desktop(warm.0.id()), window);
+            assert_eq!(view(window), child_view);
+            // SAFETY: close only the verified test-owned window.
+            unsafe {
+                PostMessageW(window, WM_CLOSE, 0, 0);
+            }
+            wait_for(|| unsafe { IsWindowVisible(window) == 0 })?;
+        }
+        exits(invoke(local.path(), &["--quit"])?)?;
+    }
+    exits(warm)
+}
+
+fn wait_for(mut done: impl FnMut() -> bool) -> Result<()> {
+    let start = Instant::now();
+    while !done() {
+        ensure!(start.elapsed().as_secs() < 20, "Window state timeout");
+        thread::sleep(Duration::from_millis(4));
+    }
+    Ok(())
+}
+
+fn invoke(local: &Path, args: &[&str]) -> Result<Process> {
+    Ok(Process(
+        Command::new(env!("CARGO_BIN_EXE_spacelibre-termius"))
+            .args(args)
+            .env("LOCALAPPDATA", local)
+            .env_remove("SPACELIBRE_EXIT_ON_CLOSE")
+            .env("SPACELIBRE_DISABLE_UPDATES", "1")
+            .spawn()?,
+    ))
+}
+
+#[test]
+#[ignore = "requires the Windows WebView2 runtime"]
+fn background_launch_prepares_only_the_renderer_until_open() -> Result<()> {
+    let local = tempfile::tempdir()?;
+    let other = tempfile::tempdir()?;
+    let mut warm = invoke(local.path(), &["--background"])?;
+    let pid = warm.0.id();
+    wait_for(|| !desktop(pid).is_null())?;
+    let window = desktop(pid);
+    let root = local.path().join("spacelibre/terminal");
+    // Wait for the renderer's IPC handshake. A WRY_WEBVIEW host alone
+    // does not mean the page has finished loading.
+    wait_for(|| unsafe {
+        !GetPropW(window, windows_sys::w!("spacelibre.SSH.prepared")).is_null()
+    })?;
+    // A corrupt vault would terminate a normal launch. Preparation must
+    // leave it entirely alone, including when invoked twice.
+    fs::write(root.join("vault.bin"), b"invalid")?;
+    exits(invoke(local.path(), &["--background"])?)?;
+    exits(invoke(other.path(), &["--quit"])?)?;
+    assert!(warm.0.try_wait()?.is_none());
+    assert_eq!(unsafe { IsWindowVisible(window) }, 0);
+    fs::remove_file(root.join("vault.bin"))?;
+    let start = Instant::now();
+    let open = invoke(local.path(), &[])?;
+    wait_for(|| unsafe { IsWindowVisible(view(window)) != 0 })?;
+    eprintln!("Open prepared workspace: {:?}", start.elapsed());
+    exits(open)?;
+    assert_eq!(desktop(pid), window);
+    fs::write(root.join("exit-on-close"), b"")?;
+    // SAFETY: this is still the test-owned window.
+    unsafe {
         PostMessageW(window, WM_CLOSE, 0, 0);
     }
     exits(warm)

@@ -69,6 +69,10 @@ impl Gate {
         );
         Ok(changed)
     }
+    #[cfg(windows)]
+    pub fn enabled(&self) -> bool {
+        self.enabled
+    }
     pub fn lock(&mut self) -> Result<()> {
         ensure!(
             self.enabled && !self.busy,

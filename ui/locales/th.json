@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "รวมโฟลเดอร์และตรวจสอบไฟล์ที่มีอยู่",
   "Include all subfolders": "รวมโฟลเดอร์ย่อยทั้งหมด",
   "Keep unfinished queue in vault": "เก็บคิวที่ยังไม่เสร็จในคลัง",
-  "Inspect certificate": "ตรวจสอบใบรับรอง"
+  "Inspect certificate": "ตรวจสอบใบรับรอง",
+  "Keep running in the system tray": "ทำงานต่อในถาดระบบ",
+  "Start in the background at Windows sign-in": "เริ่มทำงานเบื้องหลังเมื่อลงชื่อเข้าใช้ Windows"
 }

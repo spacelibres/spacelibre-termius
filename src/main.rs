@@ -11,6 +11,8 @@ mod launch_window;
 mod launcher;
 mod link;
 mod records;
+#[cfg(windows)]
+mod tray;
 #[path = "../updates/mod.rs"]
 mod updates;
 use spacelibre_termius::i18n::tr;
@@ -47,6 +49,8 @@ struct Request {
 enum Message {
     #[cfg(windows)]
     Installer(bool),
+    #[cfg(windows)]
+    Tray(tray::Action),
     Access(Result<fs::File>),
     Loaded(Result<Value>),
     Request(Request),
@@ -473,7 +477,7 @@ fn asset(path: &str) -> Response<Cow<'static, [u8]>> {
 
 // Only an already verified, newer cache entry can be launched. Neither a path
 // nor command-line arguments come from the webview or the status file.
-fn restart_desktop(requested: &str) -> Result<()> {
+fn restart_desktop(requested: &str, hidden: bool) -> Result<()> {
     let (directory, release) = updates::candidate(
         &updates::root()?,
         env!("CARGO_PKG_VERSION"),
@@ -484,9 +488,12 @@ fn restart_desktop(requested: &str) -> Result<()> {
     ensure!(requested == release.version, "Update changed");
     let binary = directory.join(&release.names[0]);
     updates::probe(&binary, &release.version)?;
-    std::process::Command::new(binary)
-        .arg("--after-update")
-        .spawn()?;
+    let mut command = std::process::Command::new(binary);
+    command.arg("--after-update");
+    if hidden {
+        command.arg("--background");
+    }
+    command.spawn()?;
     Ok(())
 }
 
@@ -631,11 +638,32 @@ fn desktop() -> Result<()> {
     let preparing = gate.is_some();
     #[cfg(not(windows))]
     let preparing = false;
+    let handoff =
+        std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--after-update"));
+    let background = cfg!(windows) && std::env::args_os().skip(1).any(|a| a == "--background");
+    let defer_vault = background && !handoff;
+    #[cfg(windows)]
+    let mut awaiting_open = defer_vault;
+    #[cfg(windows)]
+    let mut tray: Option<tray::Tray> = None;
+    #[cfg(windows)]
+    let mut relocking = false;
+    #[cfg(windows)]
+    {
+        let first = std::env::args_os().nth(1);
+        let quit = first.as_deref() == Some(std::ffi::OsStr::new("--quit"));
+        if !handoff && !preparing && (first.is_none() || background || quit) {
+            let found = tray::existing(background, quit);
+            if found || quit {
+                return Ok(());
+            }
+        }
+    }
     let smoke = cfg!(debug_assertions) && std::env::args().nth(1).as_deref() == Some("--smoke");
     let events = EventLoopBuilder::<Message>::with_user_event().build();
     let icon = Icon::from_rgba(include_bytes!("../dist/icon.rgba").to_vec(), 64, 64)?;
     let window = WindowBuilder::new()
-        .with_visible(!smoke && !preparing)
+        .with_visible(!smoke && !preparing && !background)
         .with_background_color((241, 245, 249, 255))
         .with_title(concat!("spacelibre SSH   ·   ", env!("CARGO_PKG_VERSION")))
         .with_inner_size(LogicalSize::new(1280., 820.))
@@ -643,7 +671,7 @@ fn desktop() -> Result<()> {
         .with_window_icon(Some(icon))
         .build(&events)?;
     #[cfg(windows)]
-    let mut panel = (!smoke && !preparing)
+    let mut panel = (!smoke && !preparing && !background)
         .then(|| launch_window::Panel::show(&window))
         .flatten();
     let root = if smoke {
@@ -656,7 +684,6 @@ fn desktop() -> Result<()> {
     let proxy = events.create_proxy();
     let sender = proxy.clone();
     let dir = root.clone();
-    let handoff = std::env::args().nth(1).as_deref() == Some("--after-update");
     thread::spawn(move || {
         #[cfg(windows)]
         if let Some(gate) = gate {
@@ -674,7 +701,9 @@ fn desktop() -> Result<()> {
         if sender.send_event(Message::Access(lock)).is_err() || !acquired {
             return;
         }
-        let _ = sender.send_event(Message::Loaded(vault::load(&dir.join("vault.bin"))));
+        if !defer_vault {
+            let _ = sender.send_event(Message::Loaded(vault::load(&dir.join("vault.bin"))));
+        }
     });
     let mut lock = None;
     let mut context = WebContext::new(Some(root.join("webview")));
@@ -693,7 +722,7 @@ fn desktop() -> Result<()> {
     {
         signal.ready();
     }
-    let mut web = None;
+    let mut web: Option<wry::WebView> = None;
     let mut app = None;
     let mut pending = None;
     let mut ready = false;
@@ -712,6 +741,14 @@ fn desktop() -> Result<()> {
         } else {
             ControlFlow::Wait
         };
+        #[cfg(windows)]
+        let quitting = matches!(event, Event::UserEvent(Message::Tray(tray::Action::Quit)));
+        #[cfg(not(windows))]
+        let quitting = false;
+        if quitting && app.is_none() {
+            *flow = ControlFlow::Exit;
+            return;
+        }
         // A preloaded WebView must not receive data before vault access. Until
         // both are ready no requests except the initial handshake are accepted.
         match event {
@@ -727,9 +764,52 @@ fn desktop() -> Result<()> {
                 }
                 return;
             }
+            #[cfg(windows)]
+            Event::UserEvent(Message::Tray(action)) if !quitting => {
+                let Some(tray) = tray.as_mut() else { return };
+                match action {
+                    tray::Action::Open => {
+                        tray.show(&window);
+                        if awaiting_open {
+                            awaiting_open = false;
+                            panel = launch_window::Panel::show(&window);
+                            let path = root.join("vault.bin");
+                            let sender = proxy.clone();
+                            thread::spawn(move || {
+                                let _ = sender.send_event(Message::Loaded(vault::load(&path)));
+                            });
+                        } else if ready
+                            && !relocking
+                            && let Some(view) = &web
+                        {
+                            let _ = view.focus();
+                        }
+                    }
+                    tray::Action::Menu => match tray.menu() {
+                        Ok(Some(action)) => {
+                            let _ = proxy.send_event(Message::Tray(action));
+                        }
+                        Ok(None) => {}
+                        Err(e) => show_error(e),
+                    },
+                    tray::Action::RestoreIcon => tray.restore_icon(),
+                    tray::Action::Quit => unreachable!(),
+                }
+                return;
+            }
             Event::UserEvent(Message::Access(result)) => {
+                #[cfg(windows)]
+                if result.is_err() && !handoff && tray::existing(background, false) {
+                    *flow = ControlFlow::Exit;
+                    return;
+                }
                 let opened = result.and_then(|file| {
                     lock = Some(file);
+                    #[cfg(windows)]
+                    if !smoke && std::env::var_os("SPACELIBRE_EXIT_ON_CLOSE").is_none() {
+                        tray = tray::Tray::attach(window.hwnd(), &root, &proxy, background);
+                        ensure!(!background || tray.is_some(), tr("Failed"));
+                    }
                     preload.take().map(Ok).unwrap_or_else(|| {
                         create_webview(&window, &mut context, proxy.clone(), smoke)
                     })
@@ -781,6 +861,10 @@ fn desktop() -> Result<()> {
                     if let Some(renderer) = &renderer {
                         renderer.ready();
                     }
+                    #[cfg(windows)]
+                    if awaiting_open && let Some(tray) = tray.as_mut() {
+                        tray.prepared();
+                    }
                     pending = Some(r);
                 } else {
                     reply(&proxy, r.rid, Err(anyhow::anyhow!(tr("App locked"))));
@@ -810,6 +894,15 @@ fn desktop() -> Result<()> {
             return;
         };
         match event {
+            #[cfg(windows)]
+            Event::UserEvent(Message::Request(r)) if relocking && r.op == "ready" => {
+                relocking = false;
+                deadline = None;
+                *flow = ControlFlow::Wait;
+                if web.set_visible(true).is_err() {
+                    *flow = ControlFlow::Exit;
+                }
+            }
             Event::UserEvent(Message::Request(r)) if r.op == "ready" => {
                 if !ready {
                     ready = true;
@@ -823,6 +916,9 @@ fn desktop() -> Result<()> {
                             return;
                         }
                         drop(panel.take());
+                        if let Some(tray) = tray.as_mut() {
+                            tray.prepared();
+                        }
                         launcher::background();
                     }
                     // Keep the first interaction free of network and update I/O.
@@ -838,6 +934,10 @@ fn desktop() -> Result<()> {
                 *flow = ControlFlow::ExitWithCode(r.payload.as_i64().unwrap_or(99) as i32)
             }
             Event::UserEvent(Message::Request(r)) if r.op == "restart" => {
+                #[cfg(windows)]
+                let hidden = tray.as_ref().is_some_and(|t| t.hidden);
+                #[cfg(not(windows))]
+                let hidden = false;
                 if cfg!(debug_assertions)
                     || app.saving
                     || app.unsaved
@@ -847,7 +947,7 @@ fn desktop() -> Result<()> {
                     || !app.files.is_empty()
                 {
                     reply(&app.proxy, r.rid, Ok(json!(false)));
-                } else if restart_desktop(r.payload.as_str().unwrap_or_default()).is_ok() {
+                } else if restart_desktop(r.payload.as_str().unwrap_or_default(), hidden).is_ok() {
                     *flow = ControlFlow::Exit;
                 } else {
                     reply(
@@ -889,11 +989,45 @@ fn desktop() -> Result<()> {
                     ));
                 }
             }
-            Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
-            } => {
-                if app.saving {
+            _ if quitting
+                || matches!(
+                    event,
+                    Event::WindowEvent {
+                        event: WindowEvent::CloseRequested,
+                        ..
+                    }
+                ) =>
+            {
+                if app.saving || app.gate.busy {
+                    return;
+                }
+                #[cfg(windows)]
+                if !quitting
+                    && ready
+                    && !app.unsaved
+                    && app.queued.is_empty()
+                    && app.sessions.is_empty()
+                    && app.files.is_empty()
+                    && let Some(tray) = tray.as_mut()
+                    && tray.can_hide()
+                {
+                    window.set_visible(false);
+                    tray.hidden = true;
+                    if app.gate.enabled() && !app.gate.locked {
+                        // Mask the old document before reload. Only the locked
+                        // startup handshake can make the WebView visible again.
+                        if app.gate.lock().is_err()
+                            || web.set_visible(false).is_err()
+                            || web.reload().is_err()
+                        {
+                            *flow = ControlFlow::Exit;
+                            return;
+                        }
+                        relocking = true;
+                        let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                        deadline = Some(until);
+                        *flow = ControlFlow::WaitUntil(until);
+                    }
                     return;
                 }
                 if app.unsaved

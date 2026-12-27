@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "Об’єднати теки й перевірити наявні файли",
   "Include all subfolders": "Включити всі вкладені теки",
   "Keep unfinished queue in vault": "Зберігати незавершену чергу в сховищі",
-  "Inspect certificate": "Переглянути сертифікат"
+  "Inspect certificate": "Переглянути сертифікат",
+  "Keep running in the system tray": "Продовжувати роботу в системному треї",
+  "Start in the background at Windows sign-in": "Запускати у фоновому режимі під час входу у Windows"
 }

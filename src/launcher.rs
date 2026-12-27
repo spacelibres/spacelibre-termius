@@ -47,18 +47,27 @@ pub fn background() {
         });
 }
 
-fn refresh() -> Result<()> {
+pub(super) fn installed() -> Result<PathBuf> {
     // SAFETY: the shell checks the current process token, no arguments.
     ensure!(unsafe { IsUserAnAdmin() } == 0, "Elevated process");
-    let root = updates::root()?;
     let install = PathBuf::from(env::var_os("LOCALAPPDATA").context("LOCALAPPDATA")?)
         .join("Programs")
         .join(APP);
     let registration = RegKey::predef(HKEY_CURRENT_USER).open_subkey(UNINSTALL)?;
     registered(&install, |name| Ok(registration.get_value(name)?))?;
+    plain_dir(&install)?;
+    let target = install.join(EXE);
+    ensure!(plain_file(&target)?, "Missing installed desktop");
+    Ok(target)
+}
+
+fn refresh() -> Result<()> {
+    let target = installed()?;
+    let install = target.parent().context("Missing install directory")?;
+    let root = updates::root()?;
     promote(
         &root,
-        &install,
+        install,
         &env::current_exe()?,
         VERSION,
         &updates::pin()?,

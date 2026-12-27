@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "Scal foldery i sprawdź istniejące pliki",
   "Include all subfolders": "Uwzględnij wszystkie podfoldery",
   "Keep unfinished queue in vault": "Zachowaj niedokończoną kolejkę w sejfie",
-  "Inspect certificate": "Sprawdź certyfikat"
+  "Inspect certificate": "Sprawdź certyfikat",
+  "Keep running in the system tray": "Pozostaw w obszarze powiadomień",
+  "Start in the background at Windows sign-in": "Uruchom w tle przy logowaniu do systemu Windows"
 }

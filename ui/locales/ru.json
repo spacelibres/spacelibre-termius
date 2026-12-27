@@ -440,5 +440,7 @@
   "Merge folders and verify existing files": "Объединить папки и проверить имеющиеся файлы",
   "Include all subfolders": "Включить все вложенные папки",
   "Keep unfinished queue in vault": "Хранить незавершённую очередь в хранилище",
-  "Inspect certificate": "Просмотреть сертификат"
+  "Inspect certificate": "Просмотреть сертификат",
+  "Keep running in the system tray": "Оставлять в системном трее",
+  "Start in the background at Windows sign-in": "Запускать в фоне при входе в Windows"
 }
