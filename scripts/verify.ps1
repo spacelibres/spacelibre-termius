@@ -17,6 +17,8 @@ $history = @('scripts/history.mjs')
 if ($Pending) { $history += '--pending' }
 Invoke-CheckedStep node $history
 Invoke-CheckedStep git @('diff','--check')
+Invoke-CheckedStep rustc @('--edition=2024','--test','--out-dir','output','--emit=link=output/retain-test.exe','scripts/retain-build.rs')
+Invoke-CheckedStep './output/retain-test.exe' @()
 Invoke-CheckedStep npm.cmd @('run','build')
 Invoke-CheckedStep npm.cmd @('test')
 Invoke-CheckedStep node @('tests/update-channel.mjs')
@@ -48,4 +50,5 @@ if ($Release) {
     $zip = Join-Path $out.FullName "spacelibre-ssh-$version-windows-x64.zip"
     Compress-Archive -LiteralPath @($exe.FullName,'output/manual/README.md','output/manual/CHANGELOG.md','output/manual/features.md','output/manual/web.md','web/target/release/spacelibre-gateway.exe','output/THIRD-PARTY-NOTICES.txt') -DestinationPath $zip -Force
     Get-FileHash -Algorithm SHA256 -LiteralPath $zip
+    Invoke-CheckedStep npm.cmd @('run','clean:build','--','--verified')
 }

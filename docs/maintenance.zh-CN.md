@@ -8,6 +8,14 @@
 
 检查覆盖路径和 systemd 入口，文件内部仍需代码审查。已有桌面 WebView 的 TypeScript 和 Preact、xterm.js、Java 与 Swift 启动器、打包签名工具、Git 钩子和测试框架仍在使用。Python 与 Paramiko 仅为临时 SSH/SFTP 测试服务所用，应用运行时不得依赖它们。维护这些部分时将可复用逻辑移至 Rust。
 
+## 编译空间管理
+
+使用支持 [build.build-dir](https://doc.rust-lang.org/cargo/reference/config.html#buildbuild-dir) 的稳定版 Cargo。本工程关闭增量编译。桌面中间文件存放在 `target/objects`，网关和 WASM 中间文件存放在 `web/target/objects`。请勿在这些 Cargo 目录中手工保存资料或应用数据。
+
+`npm run release` 或 Windows `./scripts/verify.ps1 -Release` 成功后，Rust 清理工具删除专用的调试和发布缓存子目录，保留最终程序。Windows 完整验证还会移除默认调试版桌面程序副本。下一次构建需要重新编译依赖。单独运行 Cargo 或网关构建时缓存会保留到执行 `npm run clean:build` 或下一次发布流程。旧版目录、链接目录、忙碌的配置和自定义缓存位置不在自动清理范围内。
+
+完整验证运行独立 Rust 测试，覆盖锁、重复清理、发行文件不全与文件选择。清理后检查桌面程序、网关、WASM 及发布包摘要。另见[本地发布包保留规则](updates.zh-CN.md)。
+
 ## 集成检查
 
 Rust 网关测试包含离线 Webhook 验证，浏览器测试覆盖隔离注册、MCP、右键复制粘贴与公开下载目录。逐个验证实际保存的文件名，覆盖服务器未发送 Content-Disposition 的情况。检查明暗主题的门户链接。使用隔离缓存模拟 GitHub 不可达，按签名清单逐个核验镜像文件。SSH 测试使用与 CI 相同的 Python 3.13。SFTP 测试服务独立规范化虚拟 POSIX 路径，不依赖 Windows 盘符语义。按功能同步维护 `skills/` 中四套双语技能，验证 SKILL.md 元数据、指南链接和凭据处理。网站变更检查桌面和移动宽度，并单独验证真实 Webhook。

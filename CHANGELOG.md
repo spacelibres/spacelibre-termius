@@ -4,6 +4,18 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.60] - 2026-12-29
+
+### Retain one local release
+
+- Separate Cargo intermediates from final binaries and disable incremental compilation for this repository. Clean intermediate files after a successful release build or full Windows verification.
+- After publication, keep the latest distribution and prune older local package copies. Preserve notes, unknown files, user installations and updater rollback files.
+
+### Verification
+
+- Windows release verification, both retention tests, a separate junction check, setup and uninstall passed. The two intermediate trees held 8,787 bytes after cleanup. Repeating cleanup preserved the desktop, gateway and WASM SHA-256 hashes. Setup showed the WebView 75 ms after Finish and three tray restores took 22–26 ms.
+- A probe using rustc with a missing output directory failed. The command now creates it via --out-dir. Vite reported a large chunk. The two live update tests and production package pruning require publication. Other desktop platforms were not exercised locally.
+
 ## [0.0.59] - 2026-12-28
 
 ### Windows tray restore and Linux vault compatibility

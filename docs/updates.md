@@ -2,6 +2,10 @@
 
 **English** · [简体中文](updates.zh-CN.md) · [Wiki](https://github.com/spacelibres/spacelibre-termius/wiki) · [Downloads](https://github.com/spacelibres/spacelibre-termius/releases/latest)
 
+## Local package retention
+
+On the signing host use `npm run publish:update`. Its success hook runs the Rust cleaner with `--published` after the publisher confirms GitHub Latest. It requires ten nonempty versioned assets and an identical signed index, keeps this distribution in `output/channel-0.0.N`, and removes redundant CI archives, local unsigned copies through that version and older known release assets. Preserve local notes and later builds. The hook never removes remote releases or installed rollback files. A direct script run skips npm hooks. If cleanup fails after publication, verify Latest before retrying cleanup.
+
 ## Independent website downloads
 
 [Download without signing in](https://termius.spacelibre.cn/downloads). The website serves the files itself. From 0.0.45, desktop and gateway updaters try the direct GitHub release, then the [website manifest](https://termius.spacelibre.cn/releases/spacelibre-update-v1.json), then the GitHub API on network failure. If the website supplies the index, the package starts there too. A reset or timeout starts a fresh attempt on the next source. The same public key, version checks, size limits, digests and startup probes apply. Never retry rejected signatures or failed integrity checks. If GitHub is already blocked on an older client, download the new installer or portable package once.

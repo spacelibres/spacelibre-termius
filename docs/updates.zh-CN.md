@@ -2,6 +2,10 @@
 
 [English](updates.md) · **简体中文** · [中文 Wiki](https://github.com/spacelibres/spacelibre-termius/wiki/Home-zh-CN) · [下载](https://github.com/spacelibres/spacelibre-termius/releases/latest)
 
+## 本地发布包保留规则
+
+在签名主机上执行 `npm run publish:update`。发布程序确认 GitHub Latest 后，成功钩子以 `--published` 运行 Rust 清理工具。工具检查十个带版本号的非空文件与内容一致的签名索引，在 `output/channel-0.0.N` 保留这套发行文件，清除冗余的 CI 压缩包、截至本版本的本地未签名副本和以前版本的已知发行文件。保留本地说明和较新版本。钩子不删除远端发行版和已安装程序的回滚文件。直接运行脚本会跳过 npm 钩子。若发布后清理失败，先核对 Latest 再重试清理。
+
 ## 网站独立下载
 
 [无需登录即可下载](https://termius.spacelibre.cn/downloads)。文件存放在网站服务器上。从 0.0.45 起，桌面和网关更新器先访问 GitHub 正式版，网络故障时尝试[网站清单](https://termius.spacelibre.cn/releases/spacelibre-update-v1.json)，最后再试 GitHub API。如果清单来自网站，更新包也优先从网站获取。遇到连接重置或超时会换源从头下载。所有来源共用原公钥、版本检查、大小限制、摘要和试启动机制。验签或完整性检查失败即停止。旧版若已无法访问 GitHub，先从网站手动下载一次新版安装包或便携包。

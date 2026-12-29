@@ -1,3 +1,8 @@
+[build]
+# Keep Cargo's replaceable intermediates separate from runnable products.
+build-dir = "{workspace-root}/target/objects"
+incremental = false
+
 # Ship both native Windows executables without a separate VC++ Redistributable.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]

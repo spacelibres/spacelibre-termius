@@ -10,6 +10,14 @@ The commit hook compiles the staged `scripts/rust-policy.rs` with rustc. CI repe
 
 The guard checks paths and systemd entry points. Review the actual code too. Pre-existing TypeScript and Preact for the desktop WebView, xterm.js, Java and Swift launchers, build and signing tools, Git hooks and test harnesses remain. Python and Paramiko only serve a disposable SSH/SFTP test fixture. No application service may depend on them. Move reusable logic into Rust when changing these areas.
 
+## Build storage
+
+Use current stable Cargo with [build.build-dir](https://doc.rust-lang.org/cargo/reference/config.html#buildbuild-dir). This checkout disables incremental compilation. Desktop intermediates live under `target/objects` and gateway and WASM intermediates under `web/target/objects`. Keep application data and manual files outside these Cargo directories.
+
+After `npm run release` or successful Windows `./scripts/verify.ps1 -Release`, the Rust retention tool removes the dedicated debug and release cache subdirectories while preserving final binaries. Windows verification also discards the default debug desktop copy. The next build recompiles dependencies. Direct Cargo and gateway commands leave the cache available until `npm run clean:build` or the next release cycle. Older layouts, linked directories, busy profiles and custom cache locations are outside the automatic sweep.
+
+Full verification runs the standalone Rust tests for locking, repeat cleanup, incomplete releases and file selection. Check the release executable, gateway, WASM and package hashes after cleanup. See [package retention](updates.md).
+
 ## Integration checks
 
 Rust gateway tests include offline webhook checks. The browser suite covers disposable registration, MCP access, right-click clipboard actions and the public download catalog. Test the saved filename of each download, including when a server omits Content-Disposition. Check the portal links in light and dark themes. Verify fallback in an isolated cache with GitHub unavailable and verify every mirrored file against the signed manifest. Use Python 3.13 as on CI for the SSH fixture. The SFTP fixture normalizes its virtual POSIX paths independently of Windows drive semantics. Maintain the four bilingual skills under `skills/` with each relevant feature. Validate their SKILL.md frontmatter, linked guides and credential handling. Review site changes at desktop and mobile widths and test the live webhook separately.
