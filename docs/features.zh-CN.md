@@ -4,6 +4,10 @@
 
 2026-12-20 检查了本机 Microsoft Store 包 `Crystalnix.Termius`，版本 `10.4.1.0`，x64。功能条目参照 [Termius Windows](https://www.termius.com/free-ssh-client-for-windows) 和 [Termius 官方功能表](https://termius.com/pricing)。公开功能表随时间和套餐变化，不能证明此安装版本或当前账户拥有每个条目。未登录原软件、读取其用户资料、复制其实现或逐屏比对。
 
+## 本地传输测试
+
+编译期间，回环 SSH/SFTP 测试服务等待每个连接线程最长 180 秒，便于并行编译负载较高时完成调试版传输。正式客户端的超时和主机校验规则不变。
+
 ## 桌面配对与记录
 
 Linux 桌面端通过加密会话读取原 Secret Service 条目，服务为 `cn.spacelibre.ssh`，用户为 `vault-v1`，目标为 `default`。请保留原登录密钥环。保险库已有文件但密钥缺失，或者无法检查文件状态时，客户端不会生成替代密钥。文件格式和 macOS 钥匙串条目不变。Windows、网关、浏览器和移动端不使用此查询。

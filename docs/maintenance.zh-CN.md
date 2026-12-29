@@ -12,9 +12,13 @@
 
 使用支持 [build.build-dir](https://doc.rust-lang.org/cargo/reference/config.html#buildbuild-dir) 的稳定版 Cargo。本工程关闭增量编译。桌面中间文件存放在 `target/objects`，网关和 WASM 中间文件存放在 `web/target/objects`。请勿在这些 Cargo 目录中手工保存资料或应用数据。
 
-`npm run release` 或 Windows `./scripts/verify.ps1 -Release` 成功后，Rust 清理工具删除专用的调试和发布缓存子目录，保留最终程序。Windows 完整验证还会移除默认调试版桌面程序副本。下一次构建需要重新编译依赖。单独运行 Cargo 或网关构建时缓存会保留到执行 `npm run clean:build` 或下一次发布流程。旧版目录、链接目录、忙碌的配置和自定义缓存位置不在自动清理范围内。
+使用 `npm run desktop`、`npm run release`、`npm run gateway` 或 `npm run build:web`。Rust 工具运行对应的内部 `:stage` 子步骤，正常结束和报错返回时都回收缓存。Windows 验证无论是否传入 `-Release` 都会在最后清理。同一轮内的子步骤共享依赖，仅允许在完整流程内调用。
 
-完整验证运行独立 Rust 测试，覆盖锁、重复清理、发行文件不全与文件选择。清理后检查桌面程序、网关、WASM 及发布包摘要。另见[本地发布包保留规则](updates.zh-CN.md)。
+默认目标目录中，桌面编译成功后，按本轮选择保留调试版或发布版程序，清除另一份程序以及生成的依赖清单、符号和中间库。清理后再启动桌面。网关和 WASM 是独立交付物。子步骤失败时不选择替代程序。下次构建要重新编译依赖。
+
+手工运行 Cargo 或强制中断后，必须执行 `npm run clean:build`。直接编译桌面成功后追加 `-- --debug` 或 `-- --verified` 选择调试版或发布版。检查结果，遇到占用时等待构建结束再执行。旧布局、链接、外部目标和自定义缓存需要另行核对。清理本轮自行生成的临时文件。
+
+完整验证运行 Rust 测试，覆盖桌面程序选择、锁、重复清理、发行文件不全与文件选择。清理后检查桌面程序、网关、WASM 及发布包摘要。另见[本地发布包保留规则](updates.zh-CN.md)。
 
 ## 集成检查
 

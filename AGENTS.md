@@ -8,6 +8,12 @@ Apply these rules to every commit. Check the Git status, version, relevant imple
 
 Write new code in Rust. Limit non-Rust application code to browser bindings and rendering required by the WASM client. Keep the desktop engine, SSH, SFTP, account administration, MCP, webhook, deployment logic and updater in Rust. Existing WebView, mobile launcher, test and build files are migration work. Do not expand them into new services or package an interpreter. Review changes inside existing files as well as the source policy check. See the [maintenance guide](docs/maintenance.md).
 
+## Mandatory build cleanup
+
+- Finish every build and test cycle by cleaning its temporary files. Keep one latest successful build per deliverable. After successful publication keep only the newest local package set. Preserve the last working product if the replacement fails.
+- Run `npm run clean:build` after direct Cargo commands and after a failed or interrupted build. Remove any temporary test binaries, scratch targets and package copies you created. Check the output directories before reporting completion. If a build holds a lock, wait and repeat the cleanup.
+- Only clean verified project outputs. Never follow links or delete user data, installed rollback files, shared Cargo caches or another project's files. See [build storage](docs/maintenance.md#build-storage).
+
 ## Before each commit
 
 1. Document actual behavior, configuration, arguments, limits and tests for every affected module using the [maintenance guide](docs/maintenance.md). Keep English as the default and update the matching `.zh-CN.md` version. Updating only the patch, generated references or changelogs is insufficient.

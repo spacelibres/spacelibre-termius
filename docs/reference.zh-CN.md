@@ -2,7 +2,7 @@
 
 [English](reference.md) · **简体中文**
 
-源码版本 `0.0.60`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
+源码版本 `0.0.61`。此页由 `npm run docs:sync` 生成。正式下载版本以 [GitHub Releases](https://github.com/spacelibres/spacelibre-termius/releases/latest) 为准。
 
 ## 桌面端与更新
 
@@ -128,12 +128,15 @@ spacelibre-gateway [command] [arguments...]
 | `npm run test:docs` | `node tests/docs.mjs` |
 | `npm run dev` | `vite --host 127.0.0.1` |
 | `npm run build` | `tsc --noEmit && vite build && node scripts/icon.mjs` |
-| `npm run desktop` | `npm run build && cargo run --locked` |
-| `npm run release` | `npm run build && cargo build --locked --release` |
-| `npm run postrelease` | `npm run clean:build` |
+| `npm run desktop` | `npm run clean:build -- --cycle desktop` |
+| `npm run release` | `npm run clean:build -- --cycle release` |
+| `npm run desktop:stage` | `npm run build && cargo build --locked` |
+| `npm run release:stage` | `npm run build && cargo build --locked --release` |
 | `npm run clean:build` | `rustc --edition=2024 --out-dir output --emit=link=output/retain-build.exe scripts/retain-build.rs && "./output/retain-build.exe"` |
 | `npm run postpublish:update` | `npm run clean:build -- --published` |
 | `npm run test` | `node tests/profiles.mjs && node tests/ui.mjs` |
-| `npm run build:web` | `cargo build --locked --release --lib --target wasm32-unknown-unknown --manifest-path web/Cargo.toml --target-dir web/target && wasm-bindgen --target web --out-dir web/pkg web/target/wasm32-unknown-unknown/release/spacelibre_web.wasm && tsc --noEmit -p web && vite build --config web/vite.config.ts && node web/icons.mjs` |
-| `npm run gateway` | `npm run build:web && cargo build --manifest-path web/Cargo.toml --target-dir web/target --release --locked --bin spacelibre-gateway` |
+| `npm run build:web` | `npm run clean:build -- --cycle build:web` |
+| `npm run gateway` | `npm run clean:build -- --cycle gateway` |
+| `npm run build:web:stage` | `cargo build --locked --release --lib --target wasm32-unknown-unknown --manifest-path web/Cargo.toml --target-dir web/target && wasm-bindgen --target web --out-dir web/pkg web/target/wasm32-unknown-unknown/release/spacelibre_web.wasm && tsc --noEmit -p web && vite build --config web/vite.config.ts && node web/icons.mjs` |
+| `npm run gateway:stage` | `npm run build:web:stage && cargo build --manifest-path web/Cargo.toml --target-dir web/target --release --locked --bin spacelibre-gateway` |
 | `npm run test:web` | `node tests/mcp.mjs && node tests/portal.mjs && node tests/web.mjs` |

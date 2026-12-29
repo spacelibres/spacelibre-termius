@@ -9,6 +9,7 @@ description: 维护 spacelibre SSH 的版本、GitHub 发布、更新签名、�
 
 遵循[项目规则](https://github.com/spacelibres/spacelibre-termius/blob/main/AGENTS.zh-CN.md)、[测试流程](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/maintenance.zh-CN.md)和[更新指南](https://github.com/spacelibres/spacelibre-termius/blob/main/docs/updates.zh-CN.md)。核对检出路径与版本。每个验证里程碑同步双语、测试、版本与依赖锁，保留附注标签。集成失败时暂停二进制发布。
 
+- 每轮编译结束必须清理。手工运行 Cargo 或中断后执行 `npm run clean:build`。遇到占用时等待后重试，检查只剩最新成功的交付物。移除临时测试程序。
 - Windows 发布验证结束后，打包前检查桌面、网关和 WASM 文件。通过 `npm run publish:update` 发布后保留最新一套发行包。验证 `npm run clean:build` 可重复执行。不要清理链接工作区和已安装的回滚文件。
 - 从 v0.0.58 起，使用隔离配置连续三次关闭并重新打开空闲窗口，比较进程号与 WebView2 句柄。验证彻底退出、关闭偏好及单独的后台预加载，测试不修改用户的登录启动设置。分开报告冷启动和托盘唤回。
 - 从 v0.0.57 起，用全新的 Windows 配置测试交互式安装。分开记录到达完成页、点击完成到工作区显示的耗时。核实勾选运行会复用隐藏界面，取消勾选后进程退出且未打开保险库，静默安装跳过预加载。在有 WebView2 的环境运行 `cargo test --locked --test install_start -- --ignored`。

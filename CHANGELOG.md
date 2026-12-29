@@ -4,6 +4,19 @@
 
 Each verified milestone increments the patch by one. Dates use Beijing time. The Chinese archive retains the original release notes. English entries summarize the same versions, changes and verification limits.
 
+## [0.0.61] - 2026-12-30
+
+### Mandatory cleanup after each build
+
+- Require cleanup for each build and test cycle in both repository rulebooks. Extend v0.0.60 storage separation to debug desktop, gateway, WASM and unsuccessful builds. Keep only the selected successful desktop executable and the final gateway and WASM products.
+- Combine the retention work from both tags in this download. Local package rotation runs after confirmed publication.
+
+### Verification
+
+- Two local SSH/SFTP runs failed with a dropped sender and a closed session. Increased the existing test fixture's transport wait from 45 to 180 seconds. The focused retry and full Windows verification then passed with four build jobs and serial Rust tests. Production timeouts are unchanged.
+- All three retention tests, standalone WASM cleanup and a deliberately failed build passed their checks. The failed build reclaimed its scratch files without replacing the previous binaries. Setup, uninstall and repeat cleanup passed. The desktop, gateway and WASM hashes were stable. The window appeared in 61 ms, the WebView in 2,920 ms and three restores took 58–220 ms on this run.
+- Vite reported a large chunk. Other desktop platforms and the interactive npm desktop launch were not tested locally. Two live update tests and package rotation await publication.
+
 ## [0.0.60] - 2026-12-29
 
 ### Retain one local release

@@ -6,6 +6,10 @@ The Windows reference was Microsoft Store package `Crystalnix.Termius` 10.4.1.0 
 
 The 2026-12-21 review used [Termius workspaces](https://termius.com/blog/workspaces-focus-without-losing-context), [Windows Terminal panes](https://learn.microsoft.com/en-us/windows/terminal/panes), [prompt integration](https://learn.microsoft.com/en-us/windows/terminal/tutorials/shell-integration) and [iTerm2](https://iterm2.com/documentation-shell-integration.html) as references for layouts, duplication and prompt navigation. See [desktop usage](../README.md#first-connection).
 
+## Local transfer tests
+
+The loopback SSH/SFTP fixture waits up to 180 seconds for each transport thread during a build. Slow debug transfers can therefore finish under parallel compiler load. The production client's timeouts and host checks are unchanged.
+
 ## Desktop pairing and records
 
 The Linux desktop reads the existing Secret Service item with service `cn.spacelibre.ssh`, user `vault-v1` and target `default` over an encrypted session. Keep the same login keyring. If the vault exists and its key is missing, or the file status cannot be checked, the client refuses to create a replacement. The file format and macOS Keychain entry are unchanged. Windows, the gateway, browsers and mobile do not use this lookup.

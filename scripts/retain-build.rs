@@ -37,7 +37,53 @@ fn local(root: &Path, path: &Path) -> io::Result<bool> {
     Ok(true)
 }
 
-fn clear_profile(root: &Path, profile: &str, verified: bool) -> io::Result<()> {
+const DESKTOP: &str = if cfg!(windows) {
+    "spacelibre-termius.exe"
+} else {
+    "spacelibre-termius"
+};
+
+fn trim_products(root: &Path, profile: &str, keep: Option<&str>) -> io::Result<()> {
+    let output = profile.replace("/objects/", "/");
+    let dir = root.join(&output);
+    let web = profile.starts_with("web/");
+    if !web && env::var_os("CARGO_TARGET_DIR").is_some() {
+        return Ok(());
+    }
+    let byproducts: &[&str] = if web {
+        &[
+            "spacelibre-gateway.d",
+            "spacelibre_gateway.pdb",
+            "libspacelibre_web.d",
+            "libspacelibre_web.rlib",
+            "spacelibre_web.d",
+            "spacelibre_web.pdb",
+        ]
+    } else {
+        &[
+            "spacelibre-termius.d",
+            "spacelibre_termius.pdb",
+            "libspacelibre_termius.d",
+            "libspacelibre_termius.rlib",
+        ]
+    };
+    for name in byproducts {
+        remove_file(root, &dir.join(name))?;
+    }
+    if !web
+        && let Some(keep) = keep
+        && output != format!("target/{keep}")
+    {
+        let replacement = root.join("target").join(keep).join(DESKTOP);
+        if local(root, &replacement)? && replacement.is_file() && replacement.metadata()?.len() > 0
+        {
+            remove_file(root, &dir.join(DESKTOP))?;
+        }
+    }
+    Ok(())
+}
+
+fn clear_profile(root: &Path, profile: &str, keep: Option<&str>) -> io::Result<()> {
     let dir = root.join(profile);
     let lock = dir.join(".cargo-build-lock");
     if !local(root, &lock)? || !lock.is_file() {
@@ -48,20 +94,7 @@ fn clear_profile(root: &Path, profile: &str, verified: bool) -> io::Result<()> {
         eprintln!("Skipping {profile} ({e})");
         return Ok(());
     }
-    if verified
-        && profile == "target/objects/debug"
-        && env::var_os("CARGO_TARGET_DIR").is_none()
-        && local(root, &root.join("target/release/spacelibre-termius.exe"))?
-        && root.join("target/release/spacelibre-termius.exe").is_file()
-    {
-        for name in [
-            "spacelibre-termius.exe",
-            "spacelibre_termius.pdb",
-            "libspacelibre_termius.rlib",
-        ] {
-            remove_file(root, &root.join("target/debug").join(name))?;
-        }
-    }
+    trim_products(root, profile, keep)?;
     // Keep Cargo's lock inode, the profile directory and all release products.
     for name in [".fingerprint", "incremental", "build", "deps", "examples"] {
         let cache = dir.join(name);
@@ -172,21 +205,66 @@ fn main() -> io::Result<()> {
     {
         return Err(io::Error::other("Run in the spacelibre SSH checkout"));
     }
-    let verified = match env::args().skip(1).collect::<Vec<_>>().as_slice() {
-        [] => false,
-        [flag] if flag == "--verified" => true,
+    let args: Vec<_> = env::args().skip(1).collect();
+    let mut stage = None;
+    let mut launch = false;
+    let keep = match args.as_slice() {
+        [] => None,
+        [flag] if flag == "--verified" => Some("release"),
+        [flag] if flag == "--debug" => Some("debug"),
         [flag] if flag == "--published" => {
             let version = manifest
                 .lines()
-                .find_map(|s| s.strip_prefix("version = \"")?.strip_suffix('"'))
+                .find_map(|l| l.strip_prefix("version = \"")?.strip_suffix('"'))
                 .ok_or_else(|| io::Error::other("Missing version"))?;
             published(&root, version)?;
-            false
+            None
+        }
+        [flag, task, ..] if flag == "--cycle" => {
+            let choice = match task.as_str() {
+                "desktop" => {
+                    launch = true;
+                    Some("debug")
+                }
+                "release" => Some("release"),
+                "build:web" | "gateway" => None,
+                _ => return Err(io::Error::other("Unsupported build")),
+            };
+            // The internal stages share intermediates until the outer command ends.
+            // Invoke npm through its current Node executable, without a shell.
+            let result = std::process::Command::new(
+                env::var_os("npm_node_execpath").ok_or_else(|| io::Error::other("Run via npm"))?,
+            )
+            .arg(env::var_os("npm_execpath").ok_or_else(|| io::Error::other("Missing npm"))?)
+            .args(["run", &format!("{task}:stage")])
+            .status();
+            let ok = result.as_ref().is_ok_and(|s| s.success());
+            stage = Some(result);
+            if ok { choice } else { None }
         }
         _ => return Err(io::Error::other("Unexpected argument")),
     };
+    let mut cleanup = Ok(());
     for profile in PROFILES {
-        clear_profile(&root, profile, verified)?;
+        if let Err(e) = clear_profile(&root, profile, keep) {
+            eprintln!("Cleanup failed in {profile}: {e}");
+            cleanup = Err(e);
+        }
+    }
+    cleanup?;
+    if let Some(result) = stage
+        && !result?.success()
+    {
+        return Err(io::Error::other("Build failed"));
+    }
+    if launch {
+        let target = env::var_os("CARGO_TARGET_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| root.join("target"));
+        let status = std::process::Command::new(target.join("debug").join(DESKTOP))
+            .args(&args[2..])
+            .status()?;
+        std::process::exit(status.code().unwrap_or(1));
     }
     Ok(())
 }
@@ -230,17 +308,36 @@ mod tests {
         for profile in PROFILES {
             let cache = tmp.file(&format!("{profile}/deps/old.rlib"));
             let note = tmp.file(&format!("{profile}/keep.txt"));
-            clear_profile(&tmp.0, profile, false).unwrap();
+            clear_profile(&tmp.0, profile, None).unwrap();
             assert!(cache.is_file());
             let path = tmp.file(&format!("{profile}/.cargo-build-lock"));
             let lock = File::options().read(true).write(true).open(path).unwrap();
             lock.lock().unwrap();
-            clear_profile(&tmp.0, profile, false).unwrap();
+            clear_profile(&tmp.0, profile, None).unwrap();
             assert!(cache.is_file());
             drop(lock);
-            clear_profile(&tmp.0, profile, false).unwrap();
-            clear_profile(&tmp.0, profile, false).unwrap();
+            clear_profile(&tmp.0, profile, None).unwrap();
+            clear_profile(&tmp.0, profile, None).unwrap();
             assert!(!cache.exists() && note.is_file());
+        }
+    }
+
+    #[test]
+    fn keep_last_working_executable_until_a_successful_replacement() {
+        let tmp = Fixture::new();
+        let debug = tmp.file(&format!("target/debug/{DESKTOP}"));
+        let extra = tmp.file("target/debug/caller.txt");
+        tmp.file("target/debug/spacelibre_termius.pdb");
+        trim_products(&tmp.0, PROFILES[0], Some("release")).unwrap();
+        assert!(debug.is_file());
+        let release = tmp.file(&format!("target/release/{DESKTOP}"));
+        trim_products(&tmp.0, PROFILES[0], None).unwrap();
+        assert!(debug.is_file() && release.is_file());
+        trim_products(&tmp.0, PROFILES[0], Some("release")).unwrap();
+        assert!(release.is_file() && extra.is_file());
+        if env::var_os("CARGO_TARGET_DIR").is_none() {
+            assert!(!debug.exists());
+            assert!(!tmp.0.join("target/debug/spacelibre_termius.pdb").exists());
         }
     }
 

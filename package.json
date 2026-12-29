@@ -1,6 +1,6 @@
 {
   "name": "spacelibre-termius",
-  "version": "0.0.60",
+  "version": "0.0.61",
   "private": true,
   "type": "module",
   "scripts": {
@@ -14,14 +14,17 @@
     "test:docs": "node tests/docs.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && node scripts/icon.mjs",
-    "desktop": "npm run build && cargo run --locked",
-    "release": "npm run build && cargo build --locked --release",
-    "postrelease": "npm run clean:build",
+    "desktop": "npm run clean:build -- --cycle desktop",
+    "release": "npm run clean:build -- --cycle release",
+    "desktop:stage": "npm run build && cargo build --locked",
+    "release:stage": "npm run build && cargo build --locked --release",
     "clean:build": "rustc --edition=2024 --out-dir output --emit=link=output/retain-build.exe scripts/retain-build.rs && \"./output/retain-build.exe\"",
     "postpublish:update": "npm run clean:build -- --published",
     "test": "node tests/profiles.mjs && node tests/ui.mjs",
-    "build:web": "cargo build --locked --release --lib --target wasm32-unknown-unknown --manifest-path web/Cargo.toml --target-dir web/target && wasm-bindgen --target web --out-dir web/pkg web/target/wasm32-unknown-unknown/release/spacelibre_web.wasm && tsc --noEmit -p web && vite build --config web/vite.config.ts && node web/icons.mjs",
-    "gateway": "npm run build:web && cargo build --manifest-path web/Cargo.toml --target-dir web/target --release --locked --bin spacelibre-gateway",
+    "build:web": "npm run clean:build -- --cycle build:web",
+    "gateway": "npm run clean:build -- --cycle gateway",
+    "build:web:stage": "cargo build --locked --release --lib --target wasm32-unknown-unknown --manifest-path web/Cargo.toml --target-dir web/target && wasm-bindgen --target web --out-dir web/pkg web/target/wasm32-unknown-unknown/release/spacelibre_web.wasm && tsc --noEmit -p web && vite build --config web/vite.config.ts && node web/icons.mjs",
+    "gateway:stage": "npm run build:web:stage && cargo build --manifest-path web/Cargo.toml --target-dir web/target --release --locked --bin spacelibre-gateway",
     "test:web": "node tests/mcp.mjs && node tests/portal.mjs && node tests/web.mjs"
   },
   "dependencies": {

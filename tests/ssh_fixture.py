@@ -269,7 +269,7 @@ def serve(client):
         if channel:
             if forwarding:
                 handler.direct(channel)
-            transport.join(45)
+            transport.join(180)
 
 
 with socket.socket() as listener:

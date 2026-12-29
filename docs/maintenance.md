@@ -14,9 +14,13 @@ The guard checks paths and systemd entry points. Review the actual code too. Pre
 
 Use current stable Cargo with [build.build-dir](https://doc.rust-lang.org/cargo/reference/config.html#buildbuild-dir). This checkout disables incremental compilation. Desktop intermediates live under `target/objects` and gateway and WASM intermediates under `web/target/objects`. Keep application data and manual files outside these Cargo directories.
 
-After `npm run release` or successful Windows `./scripts/verify.ps1 -Release`, the Rust retention tool removes the dedicated debug and release cache subdirectories while preserving final binaries. Windows verification also discards the default debug desktop copy. The next build recompiles dependencies. Direct Cargo and gateway commands leave the cache available until `npm run clean:build` or the next release cycle. Older layouts, linked directories, busy profiles and custom cache locations are outside the automatic sweep.
+Use `npm run desktop`, `npm run release`, `npm run gateway` or `npm run build:web`. The Rust wrapper runs the matching internal `:stage` script, then reclaims caches on success and on ordinary errors. Windows verification uses a final cleanup step even without `-Release`. Internal stages share dependencies within one cycle. Only run them inside a managed cycle.
 
-Full verification runs the standalone Rust tests for locking, repeat cleanup, incomplete releases and file selection. Check the release executable, gateway, WASM and package hashes after cleanup. See [package retention](updates.md).
+For the default target, a successful desktop build selects the debug or release executable, removes the other copy, and discards generated dependency lists, symbol files and library intermediates. Desktop launch follows cleanup. The gateway and WASM are separate deliverables. A failed stage never selects a replacement. A new build must recompile dependencies.
+
+After manual Cargo commands or a forced interruption, run `npm run clean:build`. For a successful direct desktop build, append `-- --debug` or `-- --verified` to select debug or release. Check the result and repeat after any busy profile becomes idle. Older layouts, links, external targets and custom caches require separate review. Remove scratch outputs you created.
+
+Full verification runs Rust tests for desktop selection, locking, repeat cleanup, incomplete releases and file selection. Check the release executable, gateway, WASM and package hashes after cleanup. See [package retention](updates.md).
 
 ## Integration checks
 
